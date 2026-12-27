@@ -1,0 +1,263 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from 'react';
+import { createPortal } from 'react-dom';
+import './SelectDropdown.css';
+
+export interface SelectOption<T extends string = string> {
+  readonly value: T;
+  readonly label: string;
+}
+
+export interface SelectDropdownProps<T extends string = string> {
+  value: T;
+  options: readonly SelectOption<T>[];
+  ariaLabel: string;
+  onChange: (value: T) => void;
+  className?: string;
+}
+
+interface MenuCoords {
+  top: number;
+  left: number;
+  width: number;
+}
+
+export function SelectDropdown<T extends string = string>({
+  value,
+  options,
+  ariaLabel,
+  onChange,
+  className,
+}: SelectDropdownProps<T>): ReactElement {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [menuCoords, setMenuCoords] = useState<MenuCoords>({ top: 0, left: 0, width: 200 });
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const selectedIndex = useMemo(
+    () =>
+      Math.max(
+        0,
+        options.findIndex((o) => o.value === value),
+      ),
+    [options, value],
+  );
+  const selectedOption = options[selectedIndex];
+
+  const updatePosition = useCallback((): void => {
+    const trigger = triggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const estimatedHeight = Math.min(240, options.length * 34 + 16);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+    const top = openUpward
+      ? Math.max(8, rect.top - estimatedHeight - 6)
+      : Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 6);
+
+    setMenuCoords({
+      top,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+      width: Math.max(140, rect.width),
+    });
+  }, [options.length]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+
+    updatePosition();
+    setHighlightedIndex(selectedIndex);
+
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as Node;
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleWindowChange = (): void => {
+      updatePosition();
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('resize', handleWindowChange);
+    window.addEventListener('scroll', handleWindowChange, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('resize', handleWindowChange);
+      window.removeEventListener('scroll', handleWindowChange, true);
+    };
+  }, [isOpen, selectedIndex, updatePosition]);
+
+  const selectByIndex = (index: number): void => {
+    const opt = options[index];
+    if (opt) {
+      onChange(opt.value);
+    }
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (options.length === 0) {
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      if (isOpen) {
+        event.preventDefault();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        return;
+      }
+      setHighlightedIndex((prev) => (prev + 1) % options.length);
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        return;
+      }
+      setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
+      return;
+    }
+
+    if (event.key === 'Home' && isOpen) {
+      event.preventDefault();
+      setHighlightedIndex(0);
+      return;
+    }
+
+    if (event.key === 'End' && isOpen) {
+      event.preventDefault();
+      setHighlightedIndex(options.length - 1);
+      return;
+    }
+
+    if ((event.key === 'Enter' || event.key === ' ') && isOpen) {
+      event.preventDefault();
+      selectByIndex(highlightedIndex);
+    }
+  };
+
+  return (
+    <div className={`ui-select${className ? ` ${className}` : ''}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        className="ui-select__trigger"
+        onClick={() => {
+          setIsOpen((prev) => !prev);
+        }}
+        onKeyDown={handleKeyDown}
+      >
+        <span className="ui-select__value">{selectedOption?.label ?? ''}</span>
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          className={`ui-select__chevron${isOpen ? ' ui-select__chevron--open' : ''}`}
+        >
+          <path
+            d="M6 9l6 6 6-6"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={ariaLabel}
+            className="ui-select__menu"
+            style={{
+              top: `${String(menuCoords.top)}px`,
+              left: `${String(menuCoords.left)}px`,
+              width: `${String(menuCoords.width)}px`,
+            }}
+          >
+            {options.map((opt, index) => {
+              const isSelected = opt.value === value;
+              const isActive = index === highlightedIndex;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`ui-select__option${isActive ? ' ui-select__option--active' : ''}`}
+                  onMouseEnter={() => {
+                    setHighlightedIndex(index);
+                  }}
+                  onClick={() => {
+                    selectByIndex(index);
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {isSelected && (
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      aria-hidden="true"
+                      className="ui-select__tick"
+                    >
+                      <path
+                        d="M5 12.5l4.5 4.5L19 7"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

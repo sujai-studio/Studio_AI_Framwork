@@ -2,15 +2,18 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { detectLocalProviders } from '../adapters';
 import {
   getPresetMeta,
+  pluralize,
   PROVIDER_PRESETS,
   type DetectedLocalProvider,
   type ProviderPreset,
 } from '../core';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { SelectDropdown } from '../ui';
 import './FirstRunModal.css';
 
 const CLOUD_PRESETS = PROVIDER_PRESETS.filter((p) => !p.isLocal && p.preset !== 'custom');
+const CLOUD_PRESET_OPTIONS = CLOUD_PRESETS.map((p) => ({ value: p.preset, label: p.label }));
 
 export function FirstRunModal(): ReactElement | null {
   const hasCompletedOnboarding = useAppStore((s) => s.hasCompletedOnboarding);
@@ -113,7 +116,7 @@ export function FirstRunModal(): ReactElement | null {
             <div key={item.preset} className="first-run-card__row">
               <span>
                 {item.name} ·{' '}
-                {item.available ? `${String(item.model_count)} models` : 'Not detected'}
+                {item.available ? pluralize(item.model_count, 'model') : 'Not detected'}
               </span>
               {item.available && (
                 <button
@@ -132,20 +135,14 @@ export function FirstRunModal(): ReactElement | null {
 
         <div className="first-run-card__section">
           <span className="first-run-card__label">Or Add a Cloud Provider</span>
-          <select
-            className="dock-panel__sub-input"
-            aria-label="Cloud provider preset"
+          <SelectDropdown
+            ariaLabel="Cloud provider preset"
             value={cloudPreset}
-            onChange={(event) => {
-              setCloudPreset(event.target.value as ProviderPreset);
+            options={CLOUD_PRESET_OPTIONS}
+            onChange={(next) => {
+              setCloudPreset(next);
             }}
-          >
-            {CLOUD_PRESETS.map((p) => (
-              <option key={p.preset} value={p.preset}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          />
           <div className="dock-panel__sub-row">
             <input
               type="password"

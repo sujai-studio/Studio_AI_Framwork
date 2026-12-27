@@ -2,12 +2,19 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import {
   getPresetMeta,
+  pluralize,
   PROVIDER_PRESETS,
   type ConnectionTestResult,
   type ProviderConfig,
   type ProviderPreset,
 } from '../core';
 import { useRegistryStore } from '../registry';
+import { SelectDropdown } from '../ui';
+
+const PRESET_OPTIONS = PROVIDER_PRESETS.map((item) => ({
+  value: item.preset,
+  label: `${item.label} (${item.isLocal ? 'Local' : 'Cloud'})`,
+}));
 
 export interface ModelsPanelProps {
   query: string;
@@ -135,7 +142,7 @@ export function ModelsPanel({ query }: ModelsPanelProps): ReactElement {
 
       <div className="dock-panel__subsection">
         <div className="dock-panel__memory-head">
-          <span className="dock-panel__sub-title">Providers ({providers.length})</span>
+          <span className="dock-panel__sub-title">{pluralize(providers.length, 'Provider')}</span>
           <button
             type="button"
             className="dock-panel__use-btn"
@@ -154,20 +161,14 @@ export function ModelsPanel({ query }: ModelsPanelProps): ReactElement {
         {(showAddForm || editingId !== null) && (
           <div className="dock-panel__memory-item">
             {showAddForm && (
-              <select
-                className="dock-panel__sub-input"
-                aria-label="Provider preset"
+              <SelectDropdown
+                ariaLabel="Provider preset"
                 value={preset}
-                onChange={(event) => {
-                  handlePresetChange(event.target.value as ProviderPreset);
+                options={PRESET_OPTIONS}
+                onChange={(next) => {
+                  handlePresetChange(next);
                 }}
-              >
-                {PROVIDER_PRESETS.map((item) => (
-                  <option key={item.preset} value={item.preset}>
-                    {item.label} ({item.isLocal ? 'Local' : 'Cloud'})
-                  </option>
-                ))}
-              </select>
+              />
             )}
             <input
               type="text"

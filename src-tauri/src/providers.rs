@@ -350,12 +350,16 @@ pub async fn provider_test_connection(
         .map_err(|err| format!("Failed to build HTTP client: {err}"))?;
 
     match fetch_models_internal(&client, &kind, &normalized, api_key.as_deref()).await {
-        Ok(models) => Ok(ConnectionTestResult {
-            ok: true,
-            status: "success".to_string(),
-            message: format!("Connected ({} models available)", models.len()),
-            model_count: models.len(),
-        }),
+        Ok(models) => {
+            let count = models.len();
+            let noun = if count == 1 { "model" } else { "models" };
+            Ok(ConnectionTestResult {
+                ok: true,
+                status: "success".to_string(),
+                message: format!("Connected ({count} {noun} available)"),
+                model_count: count,
+            })
+        }
         Err((status, message)) => Ok(ConnectionTestResult {
             ok: false,
             status,

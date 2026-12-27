@@ -1,3 +1,4 @@
+export { pluralize } from './format';
 export { getPresetMeta, isLocalhostUrl, PROVIDER_PRESETS } from './providers';
 export type {
   ConnectionStatus,

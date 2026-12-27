@@ -12,6 +12,7 @@ import {
   updateMemory,
   type MemoryRecord,
 } from '../adapters';
+import { pluralize } from '../core';
 import { useOrbStore } from '../orb';
 import { filterManifests, useRegistryStore, type ManifestType } from '../registry';
 import { useAppStore } from '../store';
@@ -211,9 +212,9 @@ export function FixedDock(): ReactElement {
               )}
               <span className="dock-panel__meta">
                 {activeType === 'memory'
-                  ? `${String(memories.length)} facts`
+                  ? pluralize(memories.length, 'fact')
                   : activeType === 'models'
-                    ? `${String(providerModels.length)} models`
+                    ? pluralize(providerModels.length, 'model')
                     : `${String(enabledCount)}/${String(categoryManifests.length)} enabled`}
               </span>
             </div>
