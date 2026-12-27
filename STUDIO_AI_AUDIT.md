@@ -8,12 +8,14 @@
 ## 1. Stack, Versions, Folder Structure & Architecture
 
 ### Versions
+
 - **Desktop Runtime:** Tauri `2` (`tauri = 2`, `tauri-build = 2`, `@tauri-apps/api ^2.2.0`, `@tauri-apps/cli ^2.2.0`)
 - **Frontend:** React `^19.0.0`, TypeScript `^5.7.3` (strict), Vite `^6.1.0`, Zustand `^5.0.3`, Three.js `^0.188.0`, `@react-three/fiber ^9.8.2`, `marked ^18.4.4`, `dompurify ^3.5.2`
 - **Tooling:** ESLint `^9.20.0`, `typescript-eslint ^8.24.0`, Prettier `^3.5.0`, Vitest `^3.0.5` (`jsdom ^26.0.0`)
 - **Rust Backend (`src-tauri/Cargo.toml`):** `reqwest 0.12` (`json`, `stream`, `rustls-tls`), `tokio 1`, `futures-util 0.3`, `rusqlite 0.32` (`bundled`), `keyring 3` (`windows-native`), `rfd 0.15`, `serde` / `serde_json`
 
 ### Folder Structure & Architecture
+
 - `src/app/` — Responsive CSS Grid shell (`App.tsx`, `App.css`)
 - `src/brand/` — Top-left `LogoCard` with active model status, theme switch, and `Settings` popover
 - `src/orb/` — Full-viewport transparent R3F GPU `ParticleSphere`, GLSL curl-noise shaders, `orbStateMachine`, `useOrbStore`, `OrbDevPanel`
@@ -30,24 +32,24 @@
 
 ## 2. Feature Table
 
-| Feature / Control | Status | File Path(s) | Evidence |
-| --- | --- | --- | --- |
-| Responsive CSS Grid shell & dark/light themes | **Working** | `src/app/App.tsx`, `src/theme/tokens.css`, `src/app/App.test.tsx` | Verified by Vitest (`App.test.tsx`, 4/4 pass) and Vite build |
-| `LogoCard` status, theme toggle, Settings popover | **Working** | `src/brand/LogoCard.tsx`, `src/app/App.test.tsx` | Verified by Vitest (`developerMode` switch, theme toggle) |
-| GPU Particle Sphere (Fibonacci + curl-noise morph) | **Partial** | `src/orb/ParticleSphere.tsx`, `src/orb/particleShaders.ts` | Geometry, disposal, and visibility pause tested in `jsdom` (R3F `<Canvas>` mocked); WebGL2 rendering **Not tested** live |
-| `OrbDevPanel` & FPS badge (gated by Developer Mode) | **Working** | `src/orb/OrbDevPanel.tsx`, `src/orb/OrbArea.tsx` | Tested in `ParticleSphere.test.tsx` & `App.test.tsx` |
-| `FixedDock` (5 immutable blobs, keyboard nav, Escape) | **Working** | `src/dock/FixedDock.tsx`, `src/dock/FixedDock.test.tsx` | Verified by Vitest (4/4 pass) |
-| `Models` blob (live Ollama `/api/tags` sync) | **Partial** | `src/registry/useRegistryStore.ts`, `src/adapters/ollama.ts` | Unit-tested with mocked `invoke`; live `GET /api/tags` returned `qwen3:4b` in prior check; UI click in Tauri window **Not tested** |
-| `ChatPanel` streaming, Markdown, copy button, Retry | **Partial** | `src/chat/ChatPanel.tsx`, `src/chat/MarkdownContent.tsx` | 5/5 Vitest tests pass (mocked `chatWithOllama`); live `qwen3:4b` timed out at 60s in `curl` during `thinking` |
-| Multi-turn tool loop & inline `Approve`/`Deny` | **Partial** | `src/chat/useChatStore.ts`, `src/chat/toolRunner.ts` | Unit-tested with mocked `listFolderFiles`; live multi-turn tool execution **Not tested** |
-| Read-only folder picker & `read_file` / `list_files` | **Not tested** | `src-tauri/src/tools.rs`, `src/adapters/tools.ts` | Compiles via `cargo check`; `rfd` dialog & FS reads not run |
-| Brave `web_search` + OS Keychain (`keyring`) | **Not tested** | `src-tauri/src/tools.rs`, `src/dock/FixedDock.tsx` | Compiles via `cargo check`; no live Brave key or keychain test |
-| SQLite Fact Memory CRUD & prompt injection | **Not tested** | `src-tauri/src/memory.rs`, `src/adapters/memory.ts` | Compiles via `cargo check`; SQLite file I/O not run live |
-| Voice: Mic `AnalyserNode` -> Orb bands | **Not tested** | `src/adapters/voice.ts`, `src/chat/ChatPanel.tsx` | Compiles & passes lint; `getUserMedia` not run in WebView2 |
-| Voice: Offline Speech-to-Text (STT) | **Missing** | `src/chat/ChatPanel.tsx` | Relies on `SpeechRecognition`, typically unavailable in WebView2 |
-| Voice: TTS (`speechSynthesis`) | **Partial** | `src/adapters/voice.ts` | Implemented, **Not tested** in WebView2; cannot drive orb FFT |
-| `Agents` blob (`Studio Assistant`) | **Mocked** | `src/registry/sampleManifests.ts` | Toggle exists in UI, but `useChatStore` ignores `agent.assistant` |
-| `src/core/` orchestration layer | **Missing** | `src/core/index.ts` | Contains only `export {};` |
+| Feature / Control                                     | Status         | File Path(s)                                                      | Evidence                                                                                                                           |
+| ----------------------------------------------------- | -------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Responsive CSS Grid shell & dark/light themes         | **Working**    | `src/app/App.tsx`, `src/theme/tokens.css`, `src/app/App.test.tsx` | Verified by Vitest (`App.test.tsx`, 4/4 pass) and Vite build                                                                       |
+| `LogoCard` status, theme toggle, Settings popover     | **Working**    | `src/brand/LogoCard.tsx`, `src/app/App.test.tsx`                  | Verified by Vitest (`developerMode` switch, theme toggle)                                                                          |
+| GPU Particle Sphere (Fibonacci + curl-noise morph)    | **Partial**    | `src/orb/ParticleSphere.tsx`, `src/orb/particleShaders.ts`        | Geometry, disposal, and visibility pause tested in `jsdom` (R3F `<Canvas>` mocked); WebGL2 rendering **Not tested** live           |
+| `OrbDevPanel` & FPS badge (gated by Developer Mode)   | **Working**    | `src/orb/OrbDevPanel.tsx`, `src/orb/OrbArea.tsx`                  | Tested in `ParticleSphere.test.tsx` & `App.test.tsx`                                                                               |
+| `FixedDock` (5 immutable blobs, keyboard nav, Escape) | **Working**    | `src/dock/FixedDock.tsx`, `src/dock/FixedDock.test.tsx`           | Verified by Vitest (4/4 pass)                                                                                                      |
+| `Models` blob (live Ollama `/api/tags` sync)          | **Partial**    | `src/registry/useRegistryStore.ts`, `src/adapters/ollama.ts`      | Unit-tested with mocked `invoke`; live `GET /api/tags` returned `qwen3:4b` in prior check; UI click in Tauri window **Not tested** |
+| `ChatPanel` streaming, Markdown, copy button, Retry   | **Partial**    | `src/chat/ChatPanel.tsx`, `src/chat/MarkdownContent.tsx`          | 5/5 Vitest tests pass (mocked `chatWithOllama`); live `qwen3:4b` timed out at 60s in `curl` during `thinking`                      |
+| Multi-turn tool loop & inline `Approve`/`Deny`        | **Partial**    | `src/chat/useChatStore.ts`, `src/chat/toolRunner.ts`              | Unit-tested with mocked `listFolderFiles`; live multi-turn tool execution **Not tested**                                           |
+| Read-only folder picker & `read_file` / `list_files`  | **Not tested** | `src-tauri/src/tools.rs`, `src/adapters/tools.ts`                 | Compiles via `cargo check`; `rfd` dialog & FS reads not run                                                                        |
+| Brave `web_search` + OS Keychain (`keyring`)          | **Not tested** | `src-tauri/src/tools.rs`, `src/dock/FixedDock.tsx`                | Compiles via `cargo check`; no live Brave key or keychain test                                                                     |
+| SQLite Fact Memory CRUD & prompt injection            | **Not tested** | `src-tauri/src/memory.rs`, `src/adapters/memory.ts`               | Compiles via `cargo check`; SQLite file I/O not run live                                                                           |
+| Voice: Mic `AnalyserNode` -> Orb bands                | **Not tested** | `src/adapters/voice.ts`, `src/chat/ChatPanel.tsx`                 | Compiles & passes lint; `getUserMedia` not run in WebView2                                                                         |
+| Voice: Offline Speech-to-Text (STT)                   | **Missing**    | `src/chat/ChatPanel.tsx`                                          | Relies on `SpeechRecognition`, typically unavailable in WebView2                                                                   |
+| Voice: TTS (`speechSynthesis`)                        | **Partial**    | `src/adapters/voice.ts`                                           | Implemented, **Not tested** in WebView2; cannot drive orb FFT                                                                      |
+| `Agents` blob (`Studio Assistant`)                    | **Mocked**     | `src/registry/sampleManifests.ts`                                 | Toggle exists in UI, but `useChatStore` ignores `agent.assistant`                                                                  |
+| `src/core/` orchestration layer                       | **Missing**    | `src/core/index.ts`                                               | Contains only `export {};`                                                                                                         |
 
 ---
 
@@ -139,45 +141,50 @@ In Rust (`src-tauri`), a `CancellationToken` map keyed by `request_id` is needed
 ## 9. Bugs Ranked by Severity
 
 ### Critical
+
 1. **In-flight Rust HTTP streams are never aborted on Stop** (`src/chat/useChatStore.ts`, `src-tauri/src/ollama.rs`)
-   - *Cause:* `stopStreaming()` only increments `activeRunId` in JS; `ollama_chat` has no `CancellationToken` or abort command.
-   - *Repro:* Send a prompt to `qwen3:4b`, click **Stop**, and observe Ollama continuing to consume CPU/VRAM until completion.
+   - _Cause:_ `stopStreaming()` only increments `activeRunId` in JS; `ollama_chat` has no `CancellationToken` or abort command.
+   - _Repro:_ Send a prompt to `qwen3:4b`, click **Stop**, and observe Ollama continuing to consume CPU/VRAM until completion.
 
 ### High
+
 2. **CSP is disabled (`"csp": null`)** (`src-tauri/tauri.conf.json:24`)
-   - *Cause:* Default Tauri scaffold left `csp: null`.
-   - *Repro:* Inspect `src-tauri/tauri.conf.json`.
+   - _Cause:_ Default Tauri scaffold left `csp: null`.
+   - _Repro:_ Inspect `src-tauri/tauri.conf.json`.
 3. **Sync `rfd::FileDialog` blocks Tauri command thread / potential UI freeze** (`src-tauri/src/tools.rs:64`)
-   - *Cause:* `pick_allowed_folder` is a sync `#[tauri::command]` calling `rfd::FileDialog::new().pick_folder()` instead of `rfd::AsyncFileDialog` or an async thread.
-   - *Repro:* Invoke `pick_allowed_folder` from the Tools dock on Windows.
+   - _Cause:_ `pick_allowed_folder` is a sync `#[tauri::command]` calling `rfd::FileDialog::new().pick_folder()` instead of `rfd::AsyncFileDialog` or an async thread.
+   - _Repro:_ Invoke `pick_allowed_folder` from the Tools dock on Windows.
 4. **Clearing SQLite facts fails silently or leaves partial state on parallel delete error** (`src/dock/FixedDock.tsx:419`)
-   - *Cause:* `Promise.all(memories.map((m) => deleteMemory(m.id)))` issues N individual IPC calls instead of a single `memory_clear` SQLite transaction.
-   - *Repro:* Add multiple facts in Memory and click **Clear facts -> Confirm**.
+   - _Cause:_ `Promise.all(memories.map((m) => deleteMemory(m.id)))` issues N individual IPC calls instead of a single `memory_clear` SQLite transaction.
+   - _Repro:_ Add multiple facts in Memory and click **Clear facts -> Confirm**.
 
 ### Medium
+
 5. **`thinkingMs` timer stops updating if `content` starts or while waiting before first chunk** (`src/chat/useChatStore.ts:380`)
-   - *Cause:* `thinkingMs` is only updated when `chunk.thinking_delta.length > 0`, not on an interval while waiting.
-   - *Repro:* Send a prompt with `qwen3:4b` and watch the timer freeze between chunks.
+   - _Cause:_ `thinkingMs` is only updated when `chunk.thinking_delta.length > 0`, not on an interval while waiting.
+   - _Repro:_ Send a prompt with `qwen3:4b` and watch the timer freeze between chunks.
 6. **`act(...)` warnings in `FixedDock.test.tsx`** (`src/dock/FixedDock.test.tsx`)
-   - *Cause:* `useEffect` async `Promise.all([getAllowedFolder(), hasSearchApiKey()])` resolves after test assertions finish.
-   - *Repro:* Run `npm test` and observe `stderr` warnings in `FixedDock.test.tsx`.
+   - _Cause:_ `useEffect` async `Promise.all([getAllowedFolder(), hasSearchApiKey()])` resolves after test assertions finish.
+   - _Repro:_ Run `npm test` and observe `stderr` warnings in `FixedDock.test.tsx`.
 7. **Placeholder `32x32` solid-color app icons** (`src-tauri/icons/icon.png`, `icon.ico`)
-   - *Cause:* Generated minimal icons during initial scaffold.
-   - *Repro:* Build or launch Tauri window and inspect taskbar/titlebar icon.
+   - _Cause:_ Generated minimal icons during initial scaffold.
+   - _Repro:_ Build or launch Tauri window and inspect taskbar/titlebar icon.
 
 ### Low
+
 8. **`textarea` height does not reset if cleared externally, and `Example` click skips `shift` check** (`src/chat/ChatPanel.tsx`)
-   - *Cause:* `adjustInputHeight` only runs on `onChange`.
-   - *Repro:* Type multi-line text, clear it via another action, or paste long text.
+   - _Cause:_ `adjustInputHeight` only runs on `onChange`.
+   - _Repro:_ Type multi-line text, clear it via another action, or paste long text.
 9. **`Agent` toggle (`Studio Assistant`) has no effect** (`src/registry/sampleManifests.ts`)
-   - *Cause:* Toggle mutates `useRegistryStore`, which `useChatStore` never reads for `agent.assistant`.
-   - *Repro:* Disable `Studio Assistant` in the Agents dock and send a chat message.
+   - _Cause:_ Toggle mutates `useRegistryStore`, which `useChatStore` never reads for `agent.assistant`.
+   - _Repro:_ Disable `Studio Assistant` in the Agents dock and send a chat message.
 
 ---
 
 ## 10. Command Results & What Could Not Be Verified
 
 ### Observed Command Results (This Audit)
+
 - `npm run lint` (`eslint .`) — **Passed** (`exit 0`)
 - `npm run format:check` (`prettier --check .`) — **Passed** (`exit 0`)
 - `npm test` (`vitest run`) — **Passed** (`exit 0`, 5 test files, 22 tests; uses mocked `@tauri-apps/api` and mocked `@react-three/fiber` `<Canvas>`)
@@ -185,6 +192,7 @@ In Rust (`src-tauri`), a `CancellationToken` map keyed by `request_id` is needed
 - `cargo check --manifest-path src-tauri/Cargo.toml` — **Passed** (`exit 0` in 22.20s)
 
 ### Could Not Be Verified
+
 - Launching and interacting with the live Tauri desktop window (`npm run tauri dev`) — headless environment without interactive GUI automation.
 - Live WebGL2 GPU particle rendering, 1.5M-particle `ultra` tier FPS, and visual orb sizing/glow in WebView2.
 - Live `rfd` folder picker, Windows Credential Manager `keyring` persistence, SQLite `memory.db` persistence across restarts, Brave Search HTTP calls, and WebView2 microphone `getUserMedia` / `speechSynthesis`.

@@ -7,6 +7,9 @@ import { FixedDock } from './FixedDock';
 describe('FixedDock', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(adapters, 'getAllowedFolder').mockResolvedValue(null);
+    vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValue(false);
+    vi.spyOn(adapters, 'listMemories').mockResolvedValue([]);
     useRegistryStore.setState({
       manifests: SAMPLE_MANIFESTS,
       ollamaStatus: 'idle',
@@ -24,12 +27,16 @@ describe('FixedDock', () => {
     }
   });
 
-  it('opens a frosted panel on click, filters by search, and toggles manifests', () => {
+  it('opens a frosted panel on click, filters by search, and toggles manifests', async () => {
     render(<FixedDock />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
 
-    expect(screen.getByRole('dialog', { name: 'Tools registry' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Tools registry' })).toBeInTheDocument();
+      expect(screen.getByText('Brave API Key: Not set')).toBeInTheDocument();
+    });
+
     expect(screen.getByText('Ollama Tool Calling')).toBeInTheDocument();
     expect(screen.getByText('Brave Web Search')).toBeInTheDocument();
 
@@ -81,7 +88,7 @@ describe('FixedDock', () => {
     expect(listSpy).toHaveBeenCalledTimes(3);
   });
 
-  it('supports arrow-key navigation across blobs and Escape to close', () => {
+  it('supports arrow-key navigation across blobs and Escape to close', async () => {
     render(<FixedDock />);
 
     const toolsBtn = screen.getByRole('button', { name: 'Tools' });
@@ -99,7 +106,11 @@ describe('FixedDock', () => {
     expect(toolsBtn).toHaveFocus();
 
     fireEvent.click(toolsBtn);
-    const dialog = screen.getByRole('dialog', { name: 'Tools registry' });
+    const dialog = await screen.findByRole('dialog', { name: 'Tools registry' });
+    await waitFor(() => {
+      expect(screen.getByText('Brave API Key: Not set')).toBeInTheDocument();
+    });
+
     fireEvent.keyDown(dialog, { key: 'Escape' });
 
     expect(screen.queryByRole('dialog', { name: 'Tools registry' })).not.toBeInTheDocument();

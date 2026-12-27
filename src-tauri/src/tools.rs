@@ -72,16 +72,17 @@ fn resolve_safe_path(root: &Path, relative_or_subpath: Option<&str>) -> Result<P
 }
 
 #[tauri::command]
-pub fn pick_allowed_folder(state: State<ToolsState>) -> Result<Option<String>, String> {
-    let picked = rfd::FileDialog::new()
+pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<String>, String> {
+    let picked = rfd::AsyncFileDialog::new()
         .set_title("Choose read-only folder for Studio AI")
-        .pick_folder();
+        .pick_folder()
+        .await;
 
     let Some(folder) = picked else {
         return Ok(None);
     };
 
-    let canonical = fs::canonicalize(&folder)
+    let canonical = fs::canonicalize(folder.path())
         .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
 
     let display = canonical.to_string_lossy().to_string();

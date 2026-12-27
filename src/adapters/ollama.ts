@@ -105,19 +105,32 @@ export async function listOllamaModels(baseUrl?: string): Promise<OllamaModel[]>
   }
 }
 
+export async function cancelOllamaChat(requestId: string): Promise<void> {
+  if (!isTauriRuntime() || !requestId) {
+    return;
+  }
+  try {
+    await invoke('cancel_chat', { requestId });
+  } catch {
+    // Ignore if stream already finished
+  }
+}
+
 export async function chatWithOllama(
   request: OllamaChatRequest,
   onChunk?: (chunk: OllamaChatChunkEvent) => void,
   baseUrl?: string,
+  providedRequestId?: string,
 ): Promise<OllamaChatResult> {
   if (!isTauriRuntime()) {
     throw new Error('Ollama backend requires the Tauri desktop runtime (run `npm run tauri dev`).');
   }
 
   const requestId =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    providedRequestId ??
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
-      : `${String(Date.now())}-${String(Math.random())}`;
+      : `${String(Date.now())}-${String(Math.random())}`);
 
   let unlisten: (() => void) | null = null;
 

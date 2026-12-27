@@ -7,6 +7,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(ollama::ActiveChats::default())
         .manage(tools::ToolsState::default())
         .setup(|app| {
             let data_dir = app
@@ -22,6 +23,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ollama::ollama_list_models,
             ollama::ollama_chat,
+            ollama::cancel_chat,
             tools::pick_allowed_folder,
             tools::get_allowed_folder,
             tools::list_folder_files,
@@ -34,6 +36,7 @@ pub fn run() {
             memory::memory_save,
             memory::memory_update,
             memory::memory_delete,
+            memory::memory_clear,
             memory::memory_search,
         ])
         .run(tauri::generate_context!())

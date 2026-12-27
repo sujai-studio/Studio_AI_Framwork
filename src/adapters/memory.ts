@@ -41,6 +41,11 @@ export async function deleteMemory(id: number): Promise<void> {
   await invoke('memory_delete', { id });
 }
 
+export async function clearMemories(): Promise<void> {
+  assertTauri();
+  await invoke('memory_clear');
+}
+
 export async function searchMemories(query: string, limit = 6): Promise<MemoryRecord[]> {
   if (!isTauriRuntime()) {
     return [];

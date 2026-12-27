@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  cancelOllamaChat,
   chatWithOllama,
   getAllowedFolder,
   hasSearchApiKey,
@@ -59,6 +60,7 @@ export interface ChatStoreState {
   deepThinking: boolean;
   isStreaming: boolean;
   activeRunId: number;
+  activeStreamRequestId: string | null;
   pendingApproval: PendingToolApproval | null;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
@@ -206,6 +208,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   deepThinking: false,
   isStreaming: false,
   activeRunId: 0,
+  activeStreamRequestId: null,
   pendingApproval: null,
 
   setActiveModel: (activeModel) => {
@@ -230,6 +233,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       pending.resolve(false);
     }
 
+    const streamRequestId = get().activeStreamRequestId;
+    if (streamRequestId) {
+      void cancelOllamaChat(streamRequestId);
+    }
+
     set((state) => {
       const updated = state.messages.map((msg) =>
         msg.status === 'streaming' ? { ...msg, status: 'stopped' as const } : msg,
@@ -238,6 +246,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       return {
         messages: updated,
         isStreaming: false,
+        activeStreamRequestId: null,
         pendingApproval: null,
         activeRunId: state.activeRunId + 1,
       };
@@ -360,15 +369,35 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       }));
     };
 
+    let thinkingTimerId: ReturnType<typeof setInterval> | null = null;
+
     try {
       let stepCounter = 0;
       let thinkingStartedAt: number | null = null;
+      let contentStarted = false;
       const thinkEnabled = isQwen3Model(model) ? true : get().deepThinking;
+
+      thinkingTimerId = setInterval(() => {
+        if (get().activeRunId !== runId || contentStarted) {
+          return;
+        }
+        if (thinkingStartedAt !== null) {
+          const elapsed = Date.now() - thinkingStartedAt;
+          set((state) => ({
+            messages: state.messages.map((msg) =>
+              msg.id === assistantId ? { ...msg, thinkingMs: elapsed } : msg,
+            ),
+          }));
+        }
+      }, 100);
 
       for (let turn = 0; turn < MAX_TOOL_STEPS; turn += 1) {
         if (get().activeRunId !== runId) {
           return;
         }
+
+        const streamRequestId = createId();
+        set({ activeStreamRequestId: streamRequestId });
 
         const result = await chatWithOllama(
           {
@@ -393,6 +422,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                 currentOrb.setState('thinking');
               }
             } else if (chunk.delta.length > 0) {
+              contentStarted = true;
               const currentOrb = useOrbStore.getState();
               if (currentOrb.state !== 'speaking') {
                 currentOrb.setState('speaking');
@@ -417,7 +447,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                     ...msg,
                     content: msg.content + chunk.delta,
                     thinking: (msg.thinking ?? '') + chunk.thinking_delta,
-                    ...(elapsedMs !== undefined && chunk.thinking_delta.length > 0
+                    ...(elapsedMs !== undefined && !contentStarted
                       ? { thinkingMs: elapsedMs }
                       : {}),
                   };
@@ -425,6 +455,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
               }));
             }
           },
+          undefined,
+          streamRequestId,
         );
 
         if (get().activeRunId !== runId) {
@@ -622,6 +654,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       const errOrb = useOrbStore.getState();
       errOrb.setAudioBands({ low: 0, mid: 0, high: 0 });
       errOrb.triggerError();
+    } finally {
+      if (thinkingTimerId !== null) {
+        clearInterval(thinkingTimerId);
+      }
+      if (get().activeRunId === runId) {
+        set({ activeStreamRequestId: null });
+      }
     }
   },
 

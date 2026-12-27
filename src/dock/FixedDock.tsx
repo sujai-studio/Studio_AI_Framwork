@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import {
+  clearMemories,
   deleteMemory,
   deleteSearchApiKey,
   getAllowedFolder,
@@ -421,7 +422,7 @@ export function FixedDock(): ReactElement {
                           type="button"
                           className="dock-panel__use-btn dock-panel__use-btn--active"
                           onClick={() => {
-                            void Promise.all(memories.map((m) => deleteMemory(m.id)))
+                            void clearMemories()
                               .then(() => {
                                 setMemories([]);
                                 setConfirmClearFacts(false);

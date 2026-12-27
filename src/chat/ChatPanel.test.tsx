@@ -196,6 +196,32 @@ describe('ChatPanel', () => {
         keep_alive: '15m',
       }),
       expect.any(Function),
+      undefined,
+      expect.any(String),
     );
+  });
+
+  it('calls cancelOllamaChat when Stop is clicked during streaming', async () => {
+    const cancelSpy = vi.spyOn(adapters, 'cancelOllamaChat').mockResolvedValueOnce();
+    vi.spyOn(adapters, 'chatWithOllama').mockImplementation(
+      () =>
+        new Promise(() => {
+          // Keep pending until Stop is clicked
+        }),
+    );
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'Long running prompt' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    const stopButton = await screen.findByRole('button', { name: 'Stop generating' });
+    fireEvent.click(stopButton);
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Stopped')).toBeInTheDocument();
+    });
   });
 });

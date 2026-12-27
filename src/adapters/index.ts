@@ -1,5 +1,6 @@
 export {
   OLLAMA_DEFAULT_BASE_URL,
+  cancelOllamaChat,
   chatWithOllama,
   isTauriRuntime,
   listOllamaModels,
@@ -28,7 +29,14 @@ export {
   webSearch,
 } from './tools';
 export type { FileEntry, WebSearchResult } from './tools';
-export { deleteMemory, listMemories, saveMemory, searchMemories, updateMemory } from './memory';
+export {
+  clearMemories,
+  deleteMemory,
+  listMemories,
+  saveMemory,
+  searchMemories,
+  updateMemory,
+} from './memory';
 export type { MemoryRecord } from './memory';
 export {
   getVoiceCapabilities,

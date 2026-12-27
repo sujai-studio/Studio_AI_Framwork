@@ -177,6 +177,24 @@ pub fn memory_delete(db: State<MemoryDb>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn memory_clear(db: State<MemoryDb>) -> Result<(), String> {
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|_| "Memory database lock poisoned".to_string())?;
+
+    let tx = conn
+        .transaction()
+        .map_err(|err| format!("Failed to start memory clear transaction: {err}"))?;
+    tx.execute("DELETE FROM memories", [])
+        .map_err(|err| format!("Failed to clear memories: {err}"))?;
+    tx.commit()
+        .map_err(|err| format!("Failed to commit memory clear transaction: {err}"))?;
+
+    Ok(())
+}
+
+#[tauri::command]
 pub fn memory_search(
     db: State<MemoryDb>,
     query: String,

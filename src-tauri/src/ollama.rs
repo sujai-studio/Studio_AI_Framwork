@@ -1,9 +1,59 @@
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, State};
+use tokio::sync::Notify;
 
 const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
+
+pub struct ActiveChats {
+    tokens: Mutex<HashMap<String, Arc<Notify>>>,
+}
+
+impl Default for ActiveChats {
+    fn default() -> Self {
+        Self {
+            tokens: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl ActiveChats {
+    fn register(&self, request_id: &str) -> Arc<Notify> {
+        let notify = Arc::new(Notify::new());
+        if let Ok(mut guard) = self.tokens.lock() {
+            guard.insert(request_id.to_string(), notify.clone());
+        }
+        notify
+    }
+
+    fn remove(&self, request_id: &str) {
+        if let Ok(mut guard) = self.tokens.lock() {
+            guard.remove(request_id);
+        }
+    }
+
+    fn cancel(&self, request_id: &str) {
+        if let Ok(guard) = self.tokens.lock() {
+            if let Some(notify) = guard.get(request_id) {
+                notify.notify_waiters();
+            }
+        }
+    }
+}
+
+struct ActiveChatGuard<'a> {
+    state: &'a ActiveChats,
+    request_id: String,
+}
+
+impl Drop for ActiveChatGuard<'_> {
+    fn drop(&mut self) {
+        self.state.remove(&self.request_id);
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OllamaModelDetails {
@@ -132,11 +182,15 @@ fn normalize_base_url(base_url: Option<String>) -> String {
 
 fn format_connection_error(err: &reqwest::Error, url: &str) -> String {
     if err.is_connect() || err.is_timeout() {
-        return format!(
-            "Ollama is not running at {url}. Start Ollama and try again."
-        );
+        return format!("Ollama is not running at {url}. Start Ollama and try again.");
     }
     format!("Failed to communicate with Ollama at {url}: {err}")
+}
+
+#[tauri::command]
+pub fn cancel_chat(active_chats: State<ActiveChats>, request_id: String) -> Result<(), String> {
+    active_chats.cancel(&request_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -168,9 +222,16 @@ pub async fn ollama_list_models(base_url: Option<String>) -> Result<Vec<OllamaMo
 #[tauri::command]
 pub async fn ollama_chat(
     app: AppHandle,
+    active_chats: State<'_, ActiveChats>,
     request: OllamaChatRequest,
     base_url: Option<String>,
 ) -> Result<OllamaChatResult, String> {
+    let notify = active_chats.register(&request.request_id);
+    let _guard = ActiveChatGuard {
+        state: &active_chats,
+        request_id: request.request_id.clone(),
+    };
+
     let base = normalize_base_url(base_url);
     let url = format!("{base}/api/chat");
     let stream_enabled = request.stream.unwrap_or(true);
@@ -186,12 +247,14 @@ pub async fn ollama_chat(
     };
 
     let client = reqwest::Client::new();
-    let response = client
-        .post(&url)
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|err| format_connection_error(&err, &base))?;
+    let response = tokio::select! {
+        _ = notify.notified() => {
+            return Err("Chat request cancelled.".to_string());
+        }
+        res = client.post(&url).json(&payload).send() => {
+            res.map_err(|err| format_connection_error(&err, &base))?
+        }
+    };
 
     if !response.status().is_success() {
         let status = response.status();
@@ -200,10 +263,14 @@ pub async fn ollama_chat(
     }
 
     if !stream_enabled {
-        let chunk: OllamaApiChatChunk = response
-            .json()
-            .await
-            .map_err(|err| format!("Invalid response from Ollama /api/chat: {err}"))?;
+        let chunk: OllamaApiChatChunk = tokio::select! {
+            _ = notify.notified() => {
+                return Err("Chat request cancelled.".to_string());
+            }
+            res = response.json() => {
+                res.map_err(|err| format!("Invalid response from Ollama /api/chat: {err}"))?
+            }
+        };
 
         if let Some(err_msg) = chunk.error {
             return Err(format!("Ollama error: {err_msg}"));
@@ -244,7 +311,18 @@ pub async fn ollama_chat(
     let mut buffer = String::new();
     let mut byte_stream = response.bytes_stream();
 
-    while let Some(item) = byte_stream.next().await {
+    loop {
+        let next_item = tokio::select! {
+            _ = notify.notified() => {
+                return Err("Chat request cancelled.".to_string());
+            }
+            item = byte_stream.next() => item,
+        };
+
+        let Some(item) = next_item else {
+            break;
+        };
+
         let bytes = item.map_err(|err| format!("Stream read error from Ollama: {err}"))?;
         buffer.push_str(&String::from_utf8_lossy(&bytes));
 
