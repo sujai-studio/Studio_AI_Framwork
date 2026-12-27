@@ -52,8 +52,10 @@ describe('ChatPanel', () => {
     expect(
       screen.getByRole('button', { name: 'Brainstorm 5 ideas for a project' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Active model' })).toHaveTextContent(
-      'qwen3:4b · Local',
+    expect(screen.getByRole('combobox', { name: 'Active model' })).toHaveTextContent('qwen3:4b');
+    expect(screen.getByRole('combobox', { name: 'Active model' })).toHaveAttribute(
+      'title',
+      'qwen3:4b (Local)',
     );
     expect(screen.getByRole('button', { name: /Voice reaction only/i })).toBeInTheDocument();
   });

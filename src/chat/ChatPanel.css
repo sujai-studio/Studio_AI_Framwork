@@ -399,23 +399,26 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   margin: 0 12px 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-card);
   background: var(--surface-glass-elevated);
   border: 1px solid var(--border-hairline);
-  transition: border-color var(--duration-spring-fast) var(--spring-fluid);
+  transition:
+    border-color var(--duration-ui) var(--spring-fluid),
+    box-shadow var(--duration-ui) var(--spring-fluid);
 }
 
 .chat-panel__composer:focus-within {
   border-color: var(--accent-primary);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .chat-panel__input {
   width: 100%;
-  min-height: 22px;
-  max-height: 136px;
+  min-height: 20px;
+  max-height: 120px;
   resize: none;
   overflow-y: auto;
   border: none;
@@ -423,8 +426,12 @@
   color: var(--text-primary);
   font-family: inherit;
   font-size: 13.5px;
-  line-height: 1.45;
-  padding: 2px;
+  line-height: 20px;
+  padding: 0;
+  outline: none;
+}
+
+.chat-panel__input:focus-visible {
   outline: none;
 }
 
@@ -440,9 +447,8 @@
 }
 
 .chat-panel__model-picker {
-  flex: 1;
   min-width: 0;
-  max-width: 210px;
+  max-width: calc(100% - 108px);
 }
 
 .chat-panel__composer-controls {
@@ -455,8 +461,8 @@
 .chat-panel__icon-btn {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--control-height);
+  height: var(--control-height);
   flex-shrink: 0;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-hairline);
@@ -464,10 +470,10 @@
   color: var(--text-secondary);
   cursor: pointer;
   transition:
-    transform var(--duration-spring-fast) var(--spring-fluid),
-    background-color var(--duration-spring-fast) var(--spring-fluid),
-    border-color var(--duration-spring-fast) var(--spring-fluid),
-    color var(--duration-spring-fast) var(--spring-fluid);
+    transform var(--duration-ui) var(--spring-fluid),
+    background-color var(--duration-ui) var(--spring-fluid),
+    border-color var(--duration-ui) var(--spring-fluid),
+    color var(--duration-ui) var(--spring-fluid);
 }
 
 .chat-panel__icon-btn:hover:not(:disabled) {
@@ -494,6 +500,13 @@
   background: var(--accent-primary);
   border-color: var(--accent-primary);
   color: #ffffff;
+}
+
+.chat-panel__icon-btn--primary:disabled {
+  background: var(--surface-pill);
+  border-color: var(--border-hairline);
+  color: var(--text-muted);
+  opacity: 0.7;
 }
 
 .chat-panel__icon-btn--primary:hover:not(:disabled) {

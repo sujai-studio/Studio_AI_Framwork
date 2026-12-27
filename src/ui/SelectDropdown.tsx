@@ -21,6 +21,9 @@ export interface SelectDropdownProps<T extends string = string> {
   ariaLabel: string;
   onChange: (value: T) => void;
   className?: string;
+  variant?: 'default' | 'pill';
+  dotKind?: 'local' | 'cloud' | null;
+  title?: string;
 }
 
 interface MenuCoords {
@@ -35,6 +38,9 @@ export function SelectDropdown<T extends string = string>({
   ariaLabel,
   onChange,
   className,
+  variant = 'default',
+  dotKind = null,
+  title,
 }: SelectDropdownProps<T>): ReactElement {
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -168,8 +174,12 @@ export function SelectDropdown<T extends string = string>({
     }
   };
 
+  const rootClasses = ['ui-select', variant === 'pill' ? 'ui-select--pill' : '', className ?? '']
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className={`ui-select${className ? ` ${className}` : ''}`}>
+    <div className={rootClasses}>
       <button
         ref={triggerRef}
         type="button"
@@ -177,12 +187,16 @@ export function SelectDropdown<T extends string = string>({
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        title={title}
         className="ui-select__trigger"
         onClick={() => {
           setIsOpen((prev) => !prev);
         }}
         onKeyDown={handleKeyDown}
       >
+        {dotKind && (
+          <span className={`ui-select__dot ui-select__dot--${dotKind}`} aria-hidden="true" />
+        )}
         <span className="ui-select__value">{selectedOption?.label ?? ''}</span>
         <svg
           width="12"

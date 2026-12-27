@@ -64,6 +64,11 @@
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
 
   --spring-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-ui: 180ms;
   --duration-spring: 420ms;
-  --duration-spring-fast: 260ms;
+  --duration-spring-fast: 180ms;
+
+  --control-height: 28px;
+  --control-height-lg: 44px;
+  --focus-ring-soft: 0 0 0 3px var(--accent-soft);
 }

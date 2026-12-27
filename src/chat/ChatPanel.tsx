@@ -126,7 +126,7 @@ export function ChatPanel(): ReactElement {
       providerModels.length > 0
         ? providerModels.map((m) => ({
             value: `${m.providerId}::${m.id}`,
-            label: `${m.name} · ${m.isLocal ? 'Local' : 'Cloud'}`,
+            label: m.name,
           }))
         : [{ value: '', label: 'No model' }],
     [providerModels],
@@ -206,7 +206,7 @@ export function ChatPanel(): ReactElement {
       return;
     }
     el.style.height = 'auto';
-    el.style.height = `${String(Math.min(el.scrollHeight, 136))}px`;
+    el.style.height = `${String(Math.min(el.scrollHeight, 120))}px`;
   };
 
   const handleSubmit = (): void => {
@@ -793,6 +793,13 @@ export function ChatPanel(): ReactElement {
           <div className="chat-panel__model-picker">
             <SelectDropdown
               ariaLabel="Active model"
+              variant="pill"
+              dotKind={activeModel ? (activeModel.isLocal ? 'local' : 'cloud') : null}
+              title={
+                activeModel
+                  ? `${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'})`
+                  : 'No model connected'
+              }
               value={activeModelValue}
               options={modelOptions}
               onChange={(nextVal) => {
