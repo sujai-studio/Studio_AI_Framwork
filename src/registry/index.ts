@@ -7,5 +7,10 @@ export type {
   SettingsSchema,
 } from './manifest';
 export { SAMPLE_MANIFESTS } from './sampleManifests';
-export { useRegistryStore } from './useRegistryStore';
-export type { OllamaSyncStatus, RegistryStoreState } from './useRegistryStore';
+export { DEFAULT_PROVIDERS, useRegistryStore } from './useRegistryStore';
+export type {
+  AddProviderInput,
+  ModelSyncStatus,
+  RegistryStoreState,
+  UpdateProviderInput,
+} from './useRegistryStore';

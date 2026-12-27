@@ -20,7 +20,7 @@ import { useAppStore } from '../store';
 import { MarkdownContent } from './MarkdownContent';
 import {
   hasLegacyLeakedHistory,
-  resolveActiveModelName,
+  resolveActiveProviderModel,
   stripInlineThinkTags,
   supportsThinkToggle,
   useChatStore,
@@ -80,27 +80,30 @@ export function ChatPanel(): ReactElement {
   const isSheetOpen = useAppStore((state) => state.isSheetOpen);
   const toggleSheet = useAppStore((state) => state.toggleSheet);
 
-  const manifests = useRegistryStore((state) => state.manifests);
+  const providerModels = useRegistryStore((state) => state.providerModels);
   const messages = useChatStore((state) => state.messages);
   const preferredModel = useChatStore((state) => state.activeModel);
   const deepThinking = useChatStore((state) => state.deepThinking);
   const toggleDeepThinking = useChatStore((state) => state.toggleDeepThinking);
   const isStreaming = useChatStore((state) => state.isStreaming);
+  const isSlowLoading = useChatStore((state) => state.isSlowLoading);
   const pendingApproval = useChatStore((state) => state.pendingApproval);
+  const pendingCloudConsent = useChatStore((state) => state.pendingCloudConsent);
   const sendMessage = useChatStore((state) => state.sendMessage);
   const stopStreaming = useChatStore((state) => state.stopStreaming);
   const retryLast = useChatStore((state) => state.retryLast);
   const clearHistory = useChatStore((state) => state.clearHistory);
   const respondToApproval = useChatStore((state) => state.respondToApproval);
+  const respondToCloudConsent = useChatStore((state) => state.respondToCloudConsent);
 
   const setOrbState = useOrbStore((state) => state.setState);
   const setOrbEnergy = useOrbStore((state) => state.setEnergy);
   const setAudioBands = useOrbStore((state) => state.setAudioBands);
 
   const activeModel = useMemo(
-    () => resolveActiveModelName(preferredModel),
+    () => resolveActiveProviderModel(preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [manifests, preferredModel],
+    [providerModels, preferredModel],
   );
 
   const showThinkToggle = useMemo(() => supportsThinkToggle(activeModel), [activeModel]);
@@ -301,8 +304,17 @@ export function ChatPanel(): ReactElement {
       <header className="chat-panel__header">
         <div className="chat-panel__header-left">
           <h2 className="chat-panel__title">Chat</h2>
-          <span className="chat-panel__model-pill" title={activeModel ?? 'No local model active'}>
-            {activeModel ?? 'No model'}
+          <span
+            className="chat-panel__model-pill"
+            title={
+              activeModel
+                ? `${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'})`
+                : 'No model connected'
+            }
+          >
+            {activeModel
+              ? `${activeModel.name} · ${activeModel.isLocal ? 'Local' : 'Cloud'}`
+              : 'No model'}
           </span>
         </div>
 
@@ -374,6 +386,35 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
+      {pendingCloudConsent && (
+        <div className="chat-panel__legacy-banner" role="alertdialog" aria-label="Cloud consent">
+          <span>
+            Sending to <strong>{pendingCloudConsent.providerName}</strong> (Cloud): your chat,
+            connected file contents, and saved memories may be sent to this provider.
+          </span>
+          <div className="chat-step__actions">
+            <button
+              type="button"
+              className="chat-step__approve"
+              onClick={() => {
+                respondToCloudConsent(true);
+              }}
+            >
+              Agree & Send
+            </button>
+            <button
+              type="button"
+              className="chat-step__deny"
+              onClick={() => {
+                respondToCloudConsent(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="chat-panel__messages-wrap">
         <div
           ref={messagesListRef}
@@ -388,8 +429,8 @@ export function ChatPanel(): ReactElement {
               <h3 className="chat-panel__welcome-title">Welcome to Studio AI</h3>
               <p className="chat-panel__welcome-body">
                 {activeModel
-                  ? `Connected to ${activeModel}. Ask anything or try a quick prompt:`
-                  : 'Start Ollama or open the Models dock below, or try a prompt:'}
+                  ? `Connected to ${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'}). Ask anything or try a quick prompt:`
+                  : 'Open the Models dock below to connect a local or cloud model, or try a prompt:'}
               </p>
               <div className="chat-panel__examples">
                 {EXAMPLE_TASKS.map((task) => (
@@ -472,7 +513,9 @@ export function ChatPanel(): ReactElement {
                       {msg.status === 'streaming' &&
                       display.content.length === 0 &&
                       combinedThinking.length === 0 ? (
-                        <span className="chat-msg__thinking">Thinking...</span>
+                        <span className="chat-msg__thinking">
+                          {isSlowLoading ? 'Model is loading or thinking...' : 'Thinking...'}
+                        </span>
                       ) : display.content.length > 0 ? (
                         msg.role === 'assistant' ? (
                           <MarkdownContent content={display.content} />

@@ -45,3 +45,13 @@ export {
   stopSpeakingReply,
 } from './voice';
 export type { MicAudioMonitorHandle, VoiceCapabilities } from './voice';
+export {
+  chatWithProvider,
+  deleteProviderKey,
+  detectLocalProviders,
+  hasProviderKey,
+  listProviderModels,
+  setProviderKey,
+  testProviderConnection,
+} from './providers';
+export type { ProviderChatRequest, RawProviderModelInfo } from './providers';

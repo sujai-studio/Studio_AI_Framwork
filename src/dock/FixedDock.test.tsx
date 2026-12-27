@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../adapters';
-import { SAMPLE_MANIFESTS, useRegistryStore } from '../registry';
+import { DEFAULT_PROVIDERS, SAMPLE_MANIFESTS, useRegistryStore } from '../registry';
+import { useAppStore } from '../store';
 import { FixedDock } from './FixedDock';
 
 describe('FixedDock', () => {
@@ -10,10 +11,14 @@ describe('FixedDock', () => {
     vi.spyOn(adapters, 'getAllowedFolder').mockResolvedValue(null);
     vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValue(false);
     vi.spyOn(adapters, 'listMemories').mockResolvedValue([]);
+    vi.spyOn(adapters, 'hasProviderKey').mockResolvedValue(false);
+    useAppStore.setState({ cloudConsentByProvider: {} });
     useRegistryStore.setState({
       manifests: SAMPLE_MANIFESTS,
-      ollamaStatus: 'idle',
-      ollamaError: null,
+      providers: [...DEFAULT_PROVIDERS],
+      providerModels: [],
+      modelsStatus: 'idle',
+      modelsError: null,
     });
   });
 
@@ -37,55 +42,79 @@ describe('FixedDock', () => {
       expect(screen.getByText('Brave API Key: Not set')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Ollama Tool Calling')).toBeInTheDocument();
+    expect(screen.getByText('Tool Calling')).toBeInTheDocument();
     expect(screen.getByText('Brave Web Search')).toBeInTheDocument();
 
     const searchInput = screen.getByRole('searchbox', { name: 'Search Tools' });
-    fireEvent.change(searchInput, { target: { value: 'ollama' } });
+    fireEvent.change(searchInput, { target: { value: 'tool calling' } });
 
     expect(screen.queryByText('Brave Web Search')).not.toBeInTheDocument();
-    expect(screen.getByText('Ollama Tool Calling')).toBeInTheDocument();
+    expect(screen.getByText('Tool Calling')).toBeInTheDocument();
 
-    const toolToggle = screen.getByRole('switch', { name: 'Toggle Ollama Tool Calling' });
+    const toolToggle = screen.getByRole('switch', { name: 'Toggle Tool Calling' });
     expect(toolToggle).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toolToggle);
     expect(toolToggle).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('loads installed Ollama models in the Models blob and shows clear errors', async () => {
-    const listSpy = vi
-      .spyOn(adapters, 'listOllamaModels')
+  it('loads models, tests provider connections, and adds cloud providers in Models panel', async () => {
+    vi.spyOn(adapters, 'listProviderModels')
       .mockResolvedValueOnce([
         {
-          name: 'llama3.2:latest',
-          size: 2_147_483_648,
-          details: { family: 'llama', parameter_size: '3.2B' },
+          id: 'qwen3:4b',
+          name: 'qwen3:4b',
+          capabilities: { tools: true, reasoning: true, vision: false },
         },
       ])
-      .mockResolvedValueOnce([])
-      .mockRejectedValueOnce(
-        new Error('Ollama is not running at http://localhost:11434. Start Ollama and try again.'),
-      );
+      .mockResolvedValueOnce([
+        {
+          id: 'qwen3:4b',
+          name: 'qwen3:4b',
+          capabilities: { tools: true, reasoning: true, vision: false },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'gpt-4o',
+          name: 'gpt-4o',
+          capabilities: { tools: true, reasoning: false, vision: true },
+        },
+      ]);
+
+    vi.spyOn(adapters, 'testProviderConnection').mockResolvedValueOnce({
+      ok: false,
+      status: 'bad_key',
+      message: 'Invalid or missing API key (HTTP 401/403).',
+      model_count: 0,
+    });
+    const setKeySpy = vi.spyOn(adapters, 'setProviderKey').mockResolvedValueOnce();
 
     render(<FixedDock />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
 
     await waitFor(() => {
-      expect(screen.getByText('llama3.2:latest')).toBeInTheDocument();
+      expect(screen.getByText('qwen3:4b')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('No Ollama models installed');
+      expect(screen.getByText(/Invalid or missing API key/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Provider' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Provider name' }), {
+      target: { value: 'My OpenAI' },
+    });
+    fireEvent.change(screen.getByLabelText('Provider API key'), {
+      target: { value: 'sk-test-secret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Provider' }));
+
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Ollama is not running');
+      expect(setKeySpy).toHaveBeenCalledWith(expect.stringMatching(/^openai-/), 'sk-test-secret');
+      expect(screen.getByText('gpt-4o')).toBeInTheDocument();
     });
-
-    expect(listSpy).toHaveBeenCalledTimes(3);
   });
 
   it('supports arrow-key navigation across blobs and Escape to close', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { resolveActiveModelName, useChatStore } from '../chat';
+import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
@@ -14,8 +14,9 @@ export function LogoCard(): ReactElement {
   const toggleTheme = useAppStore((state) => state.toggleTheme);
   const developerMode = useAppStore((state) => state.developerMode);
   const toggleDeveloperMode = useAppStore((state) => state.toggleDeveloperMode);
+  const resetOnboarding = useAppStore((state) => state.resetOnboarding);
 
-  const manifests = useRegistryStore((state) => state.manifests);
+  const providerModels = useRegistryStore((state) => state.providerModels);
   const preferredModel = useChatStore((state) => state.activeModel);
   const isStreaming = useChatStore((state) => state.isStreaming);
   const clearHistory = useChatStore((state) => state.clearHistory);
@@ -24,9 +25,9 @@ export function LogoCard(): ReactElement {
   const setReducedMotionOverride = useOrbStore((state) => state.setReducedMotionOverride);
 
   const activeModel = useMemo(
-    () => resolveActiveModelName(preferredModel),
+    () => resolveActiveProviderModel(preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [manifests, preferredModel],
+    [providerModels, preferredModel],
   );
 
   const statusText = useMemo(() => {
@@ -40,9 +41,9 @@ export function LogoCard(): ReactElement {
       return 'Thinking...';
     }
     if (activeModel) {
-      return `${activeModel} • Ready`;
+      return `${activeModel.name} • ${activeModel.isLocal ? 'Local' : 'Cloud'}`;
     }
-    return 'Local AI • Connect Ollama';
+    return 'No model connected';
   }, [activeModel, isStreaming, orbState]);
 
   useEffect(() => {
@@ -192,6 +193,19 @@ export function LogoCard(): ReactElement {
                 Clear
               </button>
             )}
+          </div>
+          <div className="settings-popover__row">
+            <span>First-Run Setup</span>
+            <button
+              type="button"
+              className="settings-popover__btn"
+              onClick={() => {
+                setSettingsOpen(false);
+                resetOnboarding();
+              }}
+            >
+              Open
+            </button>
           </div>
         </section>
       )}

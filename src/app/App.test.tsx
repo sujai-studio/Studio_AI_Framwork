@@ -9,7 +9,12 @@ vi.mock('../orb/ParticleSphere', () => ({
 
 describe('App', () => {
   beforeEach(() => {
-    useAppStore.setState({ theme: 'dark', isSheetOpen: false, developerMode: false });
+    useAppStore.setState({
+      theme: 'dark',
+      isSheetOpen: false,
+      developerMode: false,
+      hasCompletedOnboarding: true,
+    });
   });
 
   it('renders the responsive shell regions with dark theme by default', () => {

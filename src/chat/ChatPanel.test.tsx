@@ -12,28 +12,32 @@ describe('ChatPanel', () => {
     window.localStorage.clear();
     Element.prototype.scrollIntoView = vi.fn();
     vi.restoreAllMocks();
-    useAppStore.setState({ isSheetOpen: false });
+    useAppStore.setState({ isSheetOpen: false, cloudConsentByProvider: {} });
     useRegistryStore.setState({
-      manifests: [
-        ...SAMPLE_MANIFESTS,
+      manifests: SAMPLE_MANIFESTS,
+      providerModels: [
         {
-          id: 'ollama.qwen3:4b',
-          type: 'models',
+          id: 'qwen3:4b',
           name: 'qwen3:4b',
-          icon: 'cpu',
-          permissions: ['model:local', 'ollama:chat'],
-          settingsSchema: {},
-          enabled: true,
+          providerId: 'ollama-local',
+          providerName: 'Ollama (Local)',
+          kind: 'ollama',
+          baseUrl: 'http://localhost:11434',
+          isLocal: true,
+          capabilities: { tools: true, reasoning: true, vision: false },
         },
       ],
     });
     useChatStore.setState({
       messages: [],
-      activeModel: 'qwen3:4b',
+      activeModel: 'ollama-local::qwen3:4b',
       deepThinking: false,
       isStreaming: false,
+      isSlowLoading: false,
       activeRunId: 0,
+      activeStreamRequestId: null,
       pendingApproval: null,
+      pendingCloudConsent: null,
     });
   });
 
@@ -50,8 +54,8 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('button', { name: 'Check my Studio AI status' })).toBeInTheDocument();
   });
 
-  it('sends on Enter, streams thinking + reply from Ollama, and saves history', async () => {
-    vi.spyOn(adapters, 'chatWithOllama').mockImplementation((_req, onChunk) => {
+  it('sends on Enter, streams thinking + reply, and saves history', async () => {
+    vi.spyOn(adapters, 'chatWithProvider').mockImplementation((_req, onChunk) => {
       onChunk?.({
         request_id: 'r1',
         delta: '',
@@ -68,13 +72,13 @@ describe('ChatPanel', () => {
       });
       onChunk?.({
         request_id: 'r1',
-        delta: 'Ollama!',
+        delta: 'Provider!',
         thinking_delta: '',
         tool_calls: [],
         done: true,
       });
       return Promise.resolve({
-        content: 'Hello from Ollama!',
+        content: 'Hello from Provider!',
         thinking: 'Reasoning step...',
         tool_calls: [],
         done_reason: 'stop',
@@ -89,12 +93,55 @@ describe('ChatPanel', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Hi there')).toBeInTheDocument();
-      expect(screen.getByText('Hello from Ollama!')).toBeInTheDocument();
+      expect(screen.getByText('Hello from Provider!')).toBeInTheDocument();
       expect(screen.getByText('Reasoning step...')).toBeInTheDocument();
     });
 
     const saved = window.localStorage.getItem('studio-ai.chat-history.v1');
-    expect(saved).toContain('Hello from Ollama!');
+    expect(saved).toContain('Hello from Provider!');
+  });
+
+  it('asks cloud consent before sending the first message to a cloud provider', async () => {
+    useRegistryStore.setState({
+      providerModels: [
+        {
+          id: 'gpt-4o',
+          name: 'gpt-4o',
+          providerId: 'openai-1',
+          providerName: 'OpenAI',
+          kind: 'openai-compat',
+          baseUrl: 'https://api.openai.com/v1',
+          isLocal: false,
+          capabilities: { tools: true, reasoning: false, vision: true },
+        },
+      ],
+    });
+    useChatStore.setState({ activeModel: 'openai-1::gpt-4o' });
+
+    const chatSpy = vi.spyOn(adapters, 'chatWithProvider').mockResolvedValueOnce({
+      content: 'Cloud reply',
+      thinking: '',
+      tool_calls: [],
+      done_reason: 'stop',
+    });
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'Hello cloud' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alertdialog', { name: 'Cloud consent' })).toBeInTheDocument();
+    });
+    expect(chatSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agree & Send' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Cloud reply')).toBeInTheDocument();
+    });
+    expect(chatSpy).toHaveBeenCalledTimes(1);
   });
 
   it('runs multi-step tool loop with user approval', async () => {
@@ -103,7 +150,7 @@ describe('ChatPanel', () => {
     ]);
 
     const chatSpy = vi
-      .spyOn(adapters, 'chatWithOllama')
+      .spyOn(adapters, 'chatWithProvider')
       .mockResolvedValueOnce({
         content: '',
         thinking: '',
@@ -138,7 +185,7 @@ describe('ChatPanel', () => {
 
   it('explains errors clearly and supports Retry', async () => {
     const chatSpy = vi
-      .spyOn(adapters, 'chatWithOllama')
+      .spyOn(adapters, 'chatWithProvider')
       .mockRejectedValueOnce(
         new Error('Ollama is not running at http://localhost:11434. Start Ollama and try again.'),
       )
@@ -156,7 +203,7 @@ describe('ChatPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 
     await waitFor(() => {
-      expect(screen.getByText(/couldn't connect to Ollama/i)).toBeInTheDocument();
+      expect(screen.getByText(/Could not reach/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -169,7 +216,7 @@ describe('ChatPanel', () => {
   });
 
   it('renders sanitized Markdown with code copy button and sends think: true for qwen3', async () => {
-    const chatSpy = vi.spyOn(adapters, 'chatWithOllama').mockResolvedValueOnce({
+    const chatSpy = vi.spyOn(adapters, 'chatWithProvider').mockResolvedValueOnce({
       content: '## Heading\n\n**Bold** item\n\n```ts\nconst x = 1;\n```\n<script>alert(1)</script>',
       thinking: '',
       tool_calls: [],
@@ -194,17 +241,16 @@ describe('ChatPanel', () => {
     expect(chatSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         think: true,
-        keep_alive: '15m',
+        keepAlive: '15m',
       }),
       expect.any(Function),
-      undefined,
       expect.any(String),
     );
   });
 
   it('calls cancelOllamaChat when Stop is clicked during streaming', async () => {
     const cancelSpy = vi.spyOn(adapters, 'cancelOllamaChat').mockResolvedValueOnce();
-    vi.spyOn(adapters, 'chatWithOllama').mockImplementation(
+    vi.spyOn(adapters, 'chatWithProvider').mockImplementation(
       () =>
         new Promise(() => {
           // Keep pending until Stop is clicked

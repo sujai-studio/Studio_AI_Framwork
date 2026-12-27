@@ -5,9 +5,9 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
   {
     id: 'tool.ollama-tools',
     type: 'tools',
-    name: 'Ollama Tool Calling',
+    name: 'Tool Calling',
     icon: 'terminal',
-    permissions: ['ollama:tools'],
+    permissions: ['tools'],
     settingsSchema: {},
     enabled: true,
     description: 'Enable multi-step tool loop with user approval.',
@@ -39,10 +39,10 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
     type: 'agents',
     name: 'Studio Assistant',
     icon: 'layers',
-    permissions: ['ollama:chat', 'memory:read'],
+    permissions: ['chat', 'memory:read'],
     settingsSchema: {},
     enabled: true,
-    description: 'Local conversational assistant powered by Ollama.',
+    description: 'Conversational assistant supporting local and cloud models.',
   },
 
   // Features

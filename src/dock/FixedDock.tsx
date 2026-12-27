@@ -12,11 +12,11 @@ import {
   updateMemory,
   type MemoryRecord,
 } from '../adapters';
-import { resolveActiveModelName, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { filterManifests, useRegistryStore, type ManifestType } from '../registry';
 import { useAppStore } from '../store';
 import { DockIcon } from './DockIcon';
+import { ModelsPanel } from './ModelsPanel';
 import './FixedDock.css';
 
 interface DockBlobConfig {
@@ -64,22 +64,13 @@ export function FixedDock(): ReactElement {
   const manifests = useRegistryStore((s) => s.manifests);
   const toggleManifest = useRegistryStore((s) => s.toggleManifest);
   const setManifestEnabled = useRegistryStore((s) => s.setManifestEnabled);
-  const ollamaStatus = useRegistryStore((s) => s.ollamaStatus);
-  const ollamaError = useRegistryStore((s) => s.ollamaError);
-  const refreshOllamaModels = useRegistryStore((s) => s.refreshOllamaModels);
+  const providerModels = useRegistryStore((s) => s.providerModels);
+  const modelsStatus = useRegistryStore((s) => s.modelsStatus);
+  const refreshAllModels = useRegistryStore((s) => s.refreshAllModels);
 
   const developerMode = useAppStore((s) => s.developerMode);
   const setDeveloperMode = useAppStore((s) => s.setDeveloperMode);
   const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
-
-  const preferredModel = useChatStore((s) => s.activeModel);
-  const setActiveModel = useChatStore((s) => s.setActiveModel);
-
-  const activeModelName = useMemo(
-    () => resolveActiveModelName(preferredModel),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [manifests, preferredModel],
-  );
 
   useEffect(() => {
     setManifestEnabled('feature.developer-mode', developerMode);
@@ -87,7 +78,7 @@ export function FixedDock(): ReactElement {
 
   useEffect(() => {
     if (activeType === 'models') {
-      void refreshOllamaModels();
+      void refreshAllModels();
     } else if (activeType === 'tools') {
       void Promise.all([getAllowedFolder(), hasSearchApiKey()])
         .then(([folder, hasKey]) => {
@@ -105,7 +96,7 @@ export function FixedDock(): ReactElement {
           setMemoryError(err instanceof Error ? err.message : 'Failed to load SQLite memories.');
         });
     }
-  }, [activeType, refreshOllamaModels]);
+  }, [activeType, refreshAllModels]);
 
   const categoryManifests = useMemo(() => {
     if (!activeType) {
@@ -210,33 +201,23 @@ export function FixedDock(): ReactElement {
                 <button
                   type="button"
                   className="dock-panel__refresh"
-                  disabled={ollamaStatus === 'loading'}
+                  disabled={modelsStatus === 'loading'}
                   onClick={() => {
-                    void refreshOllamaModels();
+                    void refreshAllModels();
                   }}
                 >
-                  {ollamaStatus === 'loading' ? 'Refreshing...' : 'Refresh'}
+                  {modelsStatus === 'loading' ? 'Refreshing...' : 'Refresh'}
                 </button>
               )}
               <span className="dock-panel__meta">
                 {activeType === 'memory'
                   ? `${String(memories.length)} facts`
-                  : `${String(enabledCount)}/${String(categoryManifests.length)} enabled`}
+                  : activeType === 'models'
+                    ? `${String(providerModels.length)} models`
+                    : `${String(enabledCount)}/${String(categoryManifests.length)} enabled`}
               </span>
             </div>
           </header>
-
-          {activeType === 'models' && ollamaStatus === 'loading' && (
-            <div className="dock-panel__banner dock-panel__banner--info" role="status">
-              Checking local Ollama models (no API key required)...
-            </div>
-          )}
-
-          {activeType === 'models' && ollamaError && ollamaStatus !== 'loading' && (
-            <div className="dock-panel__banner dock-panel__banner--error" role="alert">
-              {ollamaError}
-            </div>
-          )}
 
           <div className="dock-panel__search-wrap">
             <input
@@ -253,7 +234,10 @@ export function FixedDock(): ReactElement {
           </div>
 
           <div className="dock-panel__list" role="list">
+            {activeType === 'models' && <ModelsPanel query={query} />}
+
             {activeType !== 'memory' &&
+              activeType !== 'models' &&
               (filteredManifests.length === 0 ? (
                 <div className="dock-panel__empty">
                   No matching {activeBlob.label.toLowerCase()}.
@@ -270,21 +254,8 @@ export function FixedDock(): ReactElement {
                       </div>
 
                       <div className="dock-panel__item-actions">
-                        {manifest.comingSoon ? (
+                        {manifest.comingSoon && (
                           <span className="dock-panel__coming-soon">Coming soon</span>
-                        ) : (
-                          manifest.type === 'models' &&
-                          manifest.enabled && (
-                            <button
-                              type="button"
-                              className={`dock-panel__use-btn${activeModelName === manifest.name ? ' dock-panel__use-btn--active' : ''}`}
-                              onClick={() => {
-                                setActiveModel(manifest.name);
-                              }}
-                            >
-                              {activeModelName === manifest.name ? 'Active' : 'Use'}
-                            </button>
-                          )
                         )}
 
                         <button

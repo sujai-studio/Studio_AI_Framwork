@@ -1,5 +1,6 @@
 mod memory;
 mod ollama;
+mod providers;
 mod tools;
 
 use tauri::Manager;
@@ -24,6 +25,13 @@ pub fn run() {
             ollama::ollama_list_models,
             ollama::ollama_chat,
             ollama::cancel_chat,
+            providers::provider_set_key,
+            providers::provider_has_key,
+            providers::provider_delete_key,
+            providers::provider_test_connection,
+            providers::provider_list_models,
+            providers::detect_local_providers,
+            providers::provider_chat,
             tools::pick_allowed_folder,
             tools::get_allowed_folder,
             tools::list_folder_files,

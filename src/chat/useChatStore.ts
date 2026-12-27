@@ -1,15 +1,17 @@
 import { create } from 'zustand';
 import {
   cancelOllamaChat,
-  chatWithOllama,
+  chatWithProvider,
   getAllowedFolder,
   hasSearchApiKey,
   searchMemories,
   type OllamaChatMessage,
   type OllamaToolCall,
 } from '../adapters';
+import type { ProviderModel } from '../core';
 import { useOrbStore } from '../orb';
 import { useRegistryStore } from '../registry';
+import { useAppStore } from '../store';
 import { buildSystemPrompt } from './systemPrompt';
 import {
   describeToolAction,
@@ -41,6 +43,13 @@ export interface PendingToolApproval {
   resolve: (approved: boolean) => void;
 }
 
+export interface PendingCloudConsent {
+  providerId: string;
+  providerName: string;
+  modelName: string;
+  resolve: (agreed: boolean) => void;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -59,9 +68,11 @@ export interface ChatStoreState {
   activeModel: string | null;
   deepThinking: boolean;
   isStreaming: boolean;
+  isSlowLoading: boolean;
   activeRunId: number;
   activeStreamRequestId: string | null;
   pendingApproval: PendingToolApproval | null;
+  pendingCloudConsent: PendingCloudConsent | null;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
   sendMessage: (rawText: string) => Promise<void>;
@@ -69,6 +80,7 @@ export interface ChatStoreState {
   retryLast: () => Promise<void>;
   clearHistory: () => void;
   respondToApproval: (approved: boolean) => void;
+  respondToCloudConsent: (agreed: boolean) => void;
 }
 
 function loadSavedMessages(): ChatMessage[] {
@@ -128,12 +140,18 @@ export function isQwen3Model(model: string | null): boolean {
   return typeof model === 'string' && /qwen3/i.test(model);
 }
 
-export function supportsThinkToggle(model: string | null): boolean {
+export function supportsThinkToggle(model: ProviderModel | string | null): boolean {
   if (!model) {
     return false;
   }
-  // qwen3 must always send think: true so reasoning stays in the separate `thinking` field.
-  return !isQwen3Model(model);
+  const name = typeof model === 'string' ? model : model.id;
+  if (isQwen3Model(name)) {
+    return false;
+  }
+  if (typeof model === 'string') {
+    return true;
+  }
+  return model.capabilities.reasoning;
 }
 
 export function stripInlineThinkTags(raw: string): { content: string; inlineThinking: string } {
@@ -162,53 +180,69 @@ export function hasLegacyLeakedHistory(messages: readonly ChatMessage[]): boolea
   );
 }
 
-export function resolveActiveModelName(preferredModel: string | null): string | null {
-  const manifests = useRegistryStore.getState().manifests;
-  const enabledModels = manifests.filter((m) => m.type === 'models' && m.enabled);
-
-  if (preferredModel) {
-    const found = enabledModels.find(
-      (m) => m.name === preferredModel || m.id === `ollama.${preferredModel}`,
+export function resolveActiveProviderModel(preferred: string | null): ProviderModel | null {
+  const models = useRegistryStore.getState().providerModels;
+  if (models.length === 0) {
+    return null;
+  }
+  if (preferred) {
+    const found = models.find(
+      (m) => `${m.providerId}::${m.id}` === preferred || m.id === preferred || m.name === preferred,
     );
     if (found) {
-      return found.name;
+      return found;
     }
   }
-
-  return enabledModels[0]?.name ?? null;
+  return models[0] ?? null;
 }
 
-export function explainChatError(err: unknown, model: string | null): string {
+export function resolveActiveModelName(preferred: string | null): string | null {
+  return resolveActiveProviderModel(preferred)?.name ?? null;
+}
+
+export function explainChatError(err: unknown, modelLabel: string | null): string {
   const raw = err instanceof Error ? err.message : String(err);
   const lower = raw.toLowerCase();
 
   if (lower.includes('tauri desktop runtime')) {
     return (
-      "I can't reach your local Ollama server from a plain browser tab. " +
-      'Launch the desktop app with `npm run tauri dev` so the Rust backend can connect to http://localhost:11434.'
+      "I can't reach model providers from a plain browser tab. " +
+      'Launch the desktop app with `npm run tauri dev`.'
     );
+  }
+
+  if (lower.includes('401') || lower.includes('403') || lower.includes('api key')) {
+    return (
+      `Authentication failed for ${modelLabel ?? 'this provider'}. ` +
+      'Open the Models dock below to check or replace your API key in the OS keychain.'
+    );
+  }
+
+  if (lower.includes('429') || lower.includes('rate limit')) {
+    return `${modelLabel ?? 'The provider'} is rate limited right now (HTTP 429). Wait a moment and click Retry.`;
+  }
+
+  if (lower.includes('404') || lower.includes('endpoint not found')) {
+    return `The endpoint for ${modelLabel ?? 'this provider'} returned HTTP 404. Check the provider base URL in the Models dock.`;
+  }
+
+  if (lower.includes('timeout') || lower.includes('timed out')) {
+    return `${modelLabel ?? 'The model'} timed out while loading or generating. Wait a moment and click Retry.`;
   }
 
   if (
     lower.includes('not running') ||
+    lower.includes('cannot reach') ||
     lower.includes('econnrefused') ||
     lower.includes('connect')
   ) {
     return (
-      "I couldn't connect to Ollama at http://localhost:11434. " +
-      'Make sure Ollama is running on your machine, then click Retry.'
+      `Could not reach ${modelLabel ?? 'the model provider'}. ` +
+      'Check that your local server is running or you are online, then click Retry.'
     );
   }
 
-  if (lower.includes('not found') || lower.includes('pull')) {
-    const target = model ?? 'qwen3:4b';
-    return (
-      `The model "${target}" isn't installed locally yet. ` +
-      `Run \`ollama pull ${target}\` in your terminal or pick another model from the Models dock.`
-    );
-  }
-
-  return `Something went wrong while talking to ${model ?? 'Ollama'}: ${raw}. You can click Retry to try again.`;
+  return `Request to ${modelLabel ?? 'the provider'} failed: ${raw}. You can click Retry to try again.`;
 }
 
 export const useChatStore = create<ChatStoreState>()((set, get) => ({
@@ -216,9 +250,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   activeModel: null,
   deepThinking: false,
   isStreaming: false,
+  isSlowLoading: false,
   activeRunId: 0,
   activeStreamRequestId: null,
   pendingApproval: null,
+  pendingCloudConsent: null,
 
   setActiveModel: (activeModel) => {
     set({ activeModel });
@@ -236,10 +272,25 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     }
   },
 
+  respondToCloudConsent: (agreed) => {
+    const pending = get().pendingCloudConsent;
+    if (pending) {
+      if (agreed) {
+        useAppStore.getState().grantCloudConsent(pending.providerId);
+      }
+      set({ pendingCloudConsent: null });
+      pending.resolve(agreed);
+    }
+  },
+
   stopStreaming: () => {
     const pending = get().pendingApproval;
     if (pending) {
       pending.resolve(false);
+    }
+    const consent = get().pendingCloudConsent;
+    if (consent) {
+      consent.resolve(false);
     }
 
     const streamRequestId = get().activeStreamRequestId;
@@ -255,8 +306,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       return {
         messages: updated,
         isStreaming: false,
+        isSlowLoading: false,
         activeStreamRequestId: null,
         pendingApproval: null,
+        pendingCloudConsent: null,
         activeRunId: state.activeRunId + 1,
       };
     });
@@ -269,7 +322,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
   clearHistory: () => {
     saveMessages([]);
-    set({ messages: [], isStreaming: false, pendingApproval: null });
+    set({
+      messages: [],
+      isStreaming: false,
+      isSlowLoading: false,
+      pendingApproval: null,
+      pendingCloudConsent: null,
+    });
   },
 
   sendMessage: async (rawText) => {
@@ -278,7 +337,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       return;
     }
 
-    const model = resolveActiveModelName(get().activeModel);
+    const model = resolveActiveProviderModel(get().activeModel);
     const userMessage: ChatMessage = {
       id: createId(),
       role: 'user',
@@ -292,7 +351,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         id: createId(),
         role: 'assistant',
         content:
-          'No local Ollama model is enabled or installed. Open the Models dock below to refresh Ollama, or run `ollama pull qwen3:4b`.',
+          'No model is connected or enabled. Open the Models dock below to connect a local server (Ollama, LM Studio, llama.cpp) or add a cloud API key.',
         createdAt: Date.now(),
         status: 'error',
       };
@@ -305,6 +364,23 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       return;
     }
 
+    if (!model.isLocal && !useAppStore.getState().cloudConsentByProvider[model.providerId]) {
+      const agreed = await new Promise<boolean>((resolve) => {
+        set({
+          pendingCloudConsent: {
+            providerId: model.providerId,
+            providerName: model.providerName,
+            modelName: model.name,
+            resolve,
+          },
+        });
+      });
+
+      if (!agreed) {
+        return;
+      }
+    }
+
     const assistantId = createId();
     const assistantPlaceholder: ChatMessage = {
       id: assistantId,
@@ -313,14 +389,14 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       thinking: '',
       createdAt: Date.now(),
       status: 'streaming',
-      model,
+      model: model.name,
       steps: [],
     };
 
     const runId = get().activeRunId + 1;
-    const toolsEnabled = useRegistryStore
-      .getState()
-      .manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
+    const toolsEnabled =
+      model.capabilities.tools &&
+      useRegistryStore.getState().manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
 
     const [allowedFolder, hasSearchKey, relevantMemories] = await Promise.all([
       getAllowedFolder().catch(() => null),
@@ -329,7 +405,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     ]);
 
     const systemPrompt = buildSystemPrompt({
-      activeModel: model,
+      activeModel: model.name,
       allowedFolder,
       hasSearchKey,
       toolsEnabled,
@@ -350,8 +426,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       saveMessages(next);
       return {
         messages: next,
-        activeModel: model,
+        activeModel: `${model.providerId}::${model.id}`,
         isStreaming: true,
+        isSlowLoading: false,
         activeRunId: runId,
       };
     });
@@ -379,12 +456,19 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     };
 
     let thinkingTimerId: ReturnType<typeof setInterval> | null = null;
+    let slowTimerId: ReturnType<typeof setTimeout> | null = null;
 
     try {
       let stepCounter = 0;
       let thinkingStartedAt: number | null = null;
       let contentStarted = false;
-      const thinkEnabled = isQwen3Model(model) ? true : get().deepThinking;
+      const thinkEnabled = isQwen3Model(model.id) ? true : get().deepThinking;
+
+      slowTimerId = setTimeout(() => {
+        if (get().activeRunId === runId && !contentStarted) {
+          set({ isSlowLoading: true });
+        }
+      }, 10_000);
 
       thinkingTimerId = setInterval(() => {
         if (get().activeRunId !== runId || contentStarted) {
@@ -408,13 +492,16 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         const streamRequestId = createId();
         set({ activeStreamRequestId: streamRequestId });
 
-        const result = await chatWithOllama(
+        const result = await chatWithProvider(
           {
-            model,
+            kind: model.kind,
+            baseUrl: model.baseUrl,
+            providerId: model.providerId,
+            model: model.id,
             messages: historyForApi,
             stream: true,
             think: thinkEnabled,
-            keep_alive: '15m',
+            keepAlive: '15m',
             ...(toolsEnabled ? { tools: [...STUDIO_TOOLS] } : {}),
           },
           (chunk) => {
@@ -423,6 +510,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             }
 
             if (chunk.thinking_delta.length > 0) {
+              set({ isSlowLoading: false });
               if (thinkingStartedAt === null) {
                 thinkingStartedAt = Date.now();
               }
@@ -432,6 +520,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
               }
             } else if (chunk.delta.length > 0) {
               contentStarted = true;
+              set({ isSlowLoading: false });
               const currentOrb = useOrbStore.getState();
               if (currentOrb.state !== 'speaking') {
                 currentOrb.setState('speaking');
@@ -464,7 +553,6 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
               }));
             }
           },
-          undefined,
           streamRequestId,
         );
 
@@ -499,6 +587,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             return {
               messages: next,
               isStreaming: false,
+              isSlowLoading: false,
             };
           });
 
@@ -586,7 +675,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           try {
-            const output = await executeStudioTool(toolName, args, { activeModel: model });
+            const output = await executeStudioTool(toolName, args, { activeModel: model.name });
             updateStep({
               id: stepId,
               name: toolName,
@@ -633,7 +722,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             : msg,
         );
         saveMessages(next);
-        return { messages: next, isStreaming: false };
+        return { messages: next, isStreaming: false, isSlowLoading: false };
       });
       useOrbStore.getState().setState('idle');
     } catch (err) {
@@ -641,7 +730,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         return;
       }
 
-      const explanation = explainChatError(err, model);
+      const explanation = explainChatError(err, model.name);
       set((state) => {
         const next = state.messages.map((msg) =>
           msg.id === assistantId
@@ -656,6 +745,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         return {
           messages: next,
           isStreaming: false,
+          isSlowLoading: false,
           pendingApproval: null,
         };
       });
@@ -667,8 +757,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       if (thinkingTimerId !== null) {
         clearInterval(thinkingTimerId);
       }
+      if (slowTimerId !== null) {
+        clearTimeout(slowTimerId);
+      }
       if (get().activeRunId === runId) {
-        set({ activeStreamRequestId: null });
+        set({ activeStreamRequestId: null, isSlowLoading: false });
       }
     }
   },

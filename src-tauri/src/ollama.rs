@@ -21,7 +21,7 @@ impl Default for ActiveChats {
 }
 
 impl ActiveChats {
-    fn register(&self, request_id: &str) -> Arc<Notify> {
+    pub fn register(&self, request_id: &str) -> Arc<Notify> {
         let notify = Arc::new(Notify::new());
         if let Ok(mut guard) = self.tokens.lock() {
             guard.insert(request_id.to_string(), notify.clone());
@@ -29,7 +29,7 @@ impl ActiveChats {
         notify
     }
 
-    fn remove(&self, request_id: &str) {
+    pub fn remove(&self, request_id: &str) {
         if let Ok(mut guard) = self.tokens.lock() {
             guard.remove(request_id);
         }

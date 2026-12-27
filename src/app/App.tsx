@@ -4,6 +4,7 @@ import { ChatPanel } from '../chat';
 import { FixedDock } from '../dock';
 import { OrbArea } from '../orb';
 import { useAppStore } from '../store';
+import { FirstRunModal } from './FirstRunModal';
 import './App.css';
 
 export function App(): ReactElement {
@@ -24,6 +25,7 @@ export function App(): ReactElement {
       </div>
 
       <FixedDock />
+      <FirstRunModal />
     </main>
   );
 }
