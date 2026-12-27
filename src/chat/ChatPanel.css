@@ -27,7 +27,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 14px 16px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -41,7 +41,16 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+
+.chat-panel__header .chat-panel__icon-btn {
+  border-color: transparent;
+  background: transparent;
+}
+
+.chat-panel__header .chat-panel__icon-btn:hover:not(:disabled) {
+  background: var(--surface-pill);
 }
 
 .chat-panel__menu {

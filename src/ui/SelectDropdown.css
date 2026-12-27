@@ -8,6 +8,11 @@
   max-width: 100%;
 }
 
+.ui-select--ghost {
+  width: auto;
+  max-width: 100%;
+}
+
 .ui-select__trigger {
   width: 100%;
   height: var(--control-height);
@@ -37,6 +42,22 @@
   gap: 6px;
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
+}
+
+.ui-select--ghost .ui-select__trigger {
+  width: auto;
+  max-width: 100%;
+  padding: 0 8px;
+  gap: 6px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.ui-select--ghost .ui-select__trigger:hover {
+  border-color: transparent;
+  background: var(--surface-pill);
 }
 
 .ui-select__dot {

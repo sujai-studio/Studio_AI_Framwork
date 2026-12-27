@@ -21,7 +21,7 @@ export interface SelectDropdownProps<T extends string = string> {
   ariaLabel: string;
   onChange: (value: T) => void;
   className?: string;
-  variant?: 'default' | 'pill';
+  variant?: 'default' | 'pill' | 'ghost';
   dotKind?: 'local' | 'cloud' | null;
   title?: string;
 }
@@ -174,7 +174,11 @@ export function SelectDropdown<T extends string = string>({
     }
   };
 
-  const rootClasses = ['ui-select', variant === 'pill' ? 'ui-select--pill' : '', className ?? '']
+  const rootClasses = [
+    'ui-select',
+    variant === 'pill' ? 'ui-select--pill' : variant === 'ghost' ? 'ui-select--ghost' : '',
+    className ?? '',
+  ]
     .filter(Boolean)
     .join(' ');
 

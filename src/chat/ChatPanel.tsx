@@ -366,6 +366,7 @@ export function ChatPanel(): ReactElement {
         <div className="chat-panel__thread-wrap">
           <SelectDropdown
             ariaLabel="Chat thread"
+            variant="ghost"
             value={activeThreadId ?? 'default'}
             options={
               threads.length > 0
