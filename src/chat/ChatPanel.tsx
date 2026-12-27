@@ -19,6 +19,7 @@ import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { MarkdownContent } from './MarkdownContent';
 import {
+  hasLegacyLeakedHistory,
   resolveActiveModelName,
   stripInlineThinkTags,
   supportsThinkToggle,
@@ -68,6 +69,7 @@ export function ChatPanel(): ReactElement {
   const [fadeTop, setFadeTop] = useState(false);
   const [fadeBottom, setFadeBottom] = useState(false);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [dismissLegacyBanner, setDismissLegacyBanner] = useState(false);
 
   const messagesListRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -102,6 +104,10 @@ export function ChatPanel(): ReactElement {
   );
 
   const showThinkToggle = useMemo(() => supportsThinkToggle(activeModel), [activeModel]);
+  const showLegacyBanner = useMemo(
+    () => !dismissLegacyBanner && hasLegacyLeakedHistory(messages),
+    [dismissLegacyBanner, messages],
+  );
 
   const voiceCaps = useMemo(() => getVoiceCapabilities(), []);
 
@@ -341,6 +347,32 @@ export function ChatPanel(): ReactElement {
           </button>
         )}
       </header>
+
+      {showLegacyBanner && (
+        <div className="chat-panel__legacy-banner" role="status">
+          <span>Older saved replies may include leaked reasoning.</span>
+          <div className="chat-step__actions">
+            <button
+              type="button"
+              className="chat-msg__retry"
+              onClick={() => {
+                clearHistory();
+              }}
+            >
+              Clear old chat
+            </button>
+            <button
+              type="button"
+              className="chat-step__deny"
+              onClick={() => {
+                setDismissLegacyBanner(true);
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="chat-panel__messages-wrap">
         <div

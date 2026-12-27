@@ -153,6 +153,15 @@ export function stripInlineThinkTags(raw: string): { content: string; inlineThin
   };
 }
 
+export function hasLegacyLeakedHistory(messages: readonly ChatMessage[]): boolean {
+  return messages.some(
+    (msg) =>
+      msg.role === 'assistant' &&
+      (!msg.thinking || msg.thinking.trim().length === 0) &&
+      /^(?:okay,\s+the\s+user|let\s+me\s+think|first,\s+i\s+should)/i.test(msg.content.trim()),
+  );
+}
+
 export function resolveActiveModelName(preferredModel: string | null): string | null {
   const manifests = useRegistryStore.getState().manifests;
   const enabledModels = manifests.filter((m) => m.type === 'models' && m.enabled);

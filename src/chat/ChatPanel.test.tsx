@@ -4,6 +4,7 @@ import * as adapters from '../adapters';
 import { SAMPLE_MANIFESTS, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { ChatPanel } from './ChatPanel';
+import { buildSystemPrompt, getShortFolderName } from './systemPrompt';
 import { useChatStore } from './useChatStore';
 
 describe('ChatPanel', () => {
@@ -223,5 +224,37 @@ describe('ChatPanel', () => {
       expect(cancelSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText('Stopped')).toBeInTheDocument();
     });
+  });
+
+  it('uses short folder name in system prompt without verbatim prefix and offers to clear legacy leaked history', () => {
+    expect(getShortFolderName('\\\\?\\D:\\Projects\\Studio_AI')).toBe('Studio_AI');
+    const prompt = buildSystemPrompt({
+      activeModel: 'qwen3:4b',
+      allowedFolder: '\\\\?\\D:\\Projects\\Studio_AI',
+      hasSearchKey: false,
+      toolsEnabled: true,
+      memories: [],
+    });
+    expect(prompt).toContain('"Studio_AI"');
+    expect(prompt).not.toContain('\\\\?\\');
+
+    useChatStore.setState({
+      messages: [
+        {
+          id: 'old-1',
+          role: 'assistant',
+          content: 'Okay, the user asked about the folder.',
+          createdAt: 1,
+          status: 'complete',
+        },
+      ],
+    });
+
+    render(<ChatPanel />);
+    expect(
+      screen.getByText('Older saved replies may include leaked reasoning.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear old chat' }));
+    expect(useChatStore.getState().messages).toHaveLength(0);
   });
 });

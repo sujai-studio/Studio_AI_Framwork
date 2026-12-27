@@ -71,6 +71,11 @@ fn resolve_safe_path(root: &Path, relative_or_subpath: Option<&str>) -> Result<P
     Ok(canonical_target)
 }
 
+fn strip_verbatim_prefix(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+}
+
 #[tauri::command]
 pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
@@ -85,7 +90,7 @@ pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<
     let canonical = fs::canonicalize(folder.path())
         .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
 
-    let display = canonical.to_string_lossy().to_string();
+    let display = strip_verbatim_prefix(&canonical);
     let mut guard = state
         .allowed_folder
         .lock()
@@ -101,7 +106,7 @@ pub fn get_allowed_folder(state: State<ToolsState>) -> Result<Option<String>, St
         .allowed_folder
         .lock()
         .map_err(|_| "Tools state lock poisoned".to_string())?;
-    Ok(guard.as_ref().map(|p| p.to_string_lossy().to_string()))
+    Ok(guard.as_ref().map(|p| strip_verbatim_prefix(p)))
 }
 
 #[tauri::command]

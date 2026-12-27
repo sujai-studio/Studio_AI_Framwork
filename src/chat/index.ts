@@ -1,5 +1,5 @@
 export { ChatPanel } from './ChatPanel';
-export { buildSystemPrompt } from './systemPrompt';
+export { buildSystemPrompt, getShortFolderName } from './systemPrompt';
 export type { SystemPromptOptions } from './systemPrompt';
 export {
   describeToolAction,
@@ -9,6 +9,7 @@ export {
 } from './toolRunner';
 export {
   explainChatError,
+  hasLegacyLeakedHistory,
   isQwen3Model,
   resolveActiveModelName,
   stripInlineThinkTags,
