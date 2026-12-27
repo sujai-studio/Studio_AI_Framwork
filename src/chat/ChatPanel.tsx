@@ -29,9 +29,9 @@ import {
 import './ChatPanel.css';
 
 const EXAMPLE_TASKS: readonly string[] = [
-  'Summarize what Studio AI can do',
-  'Explain curl noise in 3 bullet points',
-  'Check my Studio AI status',
+  'Summarize a document or note',
+  'Draft a clear, polite email',
+  'Brainstorm 5 ideas for a project',
 ] as const;
 
 interface SpeechRecognitionInstance {
@@ -66,12 +66,18 @@ export function ChatPanel(): ReactElement {
   const [isMicListening, setIsMicListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [fadeTop, setFadeTop] = useState(false);
   const [fadeBottom, setFadeBottom] = useState(false);
-  const [confirmClearChat, setConfirmClearChat] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmAction, setConfirmAction] = useState<'clear' | 'delete' | null>(null);
   const [dismissLegacyBanner, setDismissLegacyBanner] = useState(false);
 
+  const menuRef = useRef<HTMLDivElement>(null);
   const messagesListRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -87,8 +93,11 @@ export function ChatPanel(): ReactElement {
   const initializeChatStore = useChatStore((state) => state.initializeChatStore);
   const selectThread = useChatStore((state) => state.selectThread);
   const createThread = useChatStore((state) => state.createThread);
+  const renameThread = useChatStore((state) => state.renameThread);
+  const deleteThread = useChatStore((state) => state.deleteThread);
   const messages = useChatStore((state) => state.messages);
   const preferredModel = useChatStore((state) => state.activeModel);
+  const setActiveModel = useChatStore((state) => state.setActiveModel);
   const deepThinking = useChatStore((state) => state.deepThinking);
   const toggleDeepThinking = useChatStore((state) => state.toggleDeepThinking);
   const isStreaming = useChatStore((state) => state.isStreaming);
@@ -112,6 +121,18 @@ export function ChatPanel(): ReactElement {
     [providerModels, preferredModel],
   );
 
+  const modelOptions = useMemo(
+    () =>
+      providerModels.length > 0
+        ? providerModels.map((m) => ({
+            value: `${m.providerId}::${m.id}`,
+            label: `${m.name} · ${m.isLocal ? 'Local' : 'Cloud'}`,
+          }))
+        : [{ value: '', label: 'No model' }],
+    [providerModels],
+  );
+
+  const activeModelValue = activeModel ? `${activeModel.providerId}::${activeModel.id}` : '';
   const showThinkToggle = useMemo(() => supportsThinkToggle(activeModel), [activeModel]);
   const showLegacyBanner = useMemo(
     () => !dismissLegacyBanner && hasLegacyLeakedHistory(messages),
@@ -153,6 +174,32 @@ export function ChatPanel(): ReactElement {
       stopSpeakingReply();
     };
   }, [initializeChatStore]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined;
+    }
+    const handlePointerDown = (event: MouseEvent): void => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+        setConfirmAction(null);
+        setRenaming(false);
+      }
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        setConfirmAction(null);
+        setRenaming(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const adjustInputHeight = (el: HTMLTextAreaElement | null): void => {
     if (!el) {
@@ -229,9 +276,7 @@ export function ChatPanel(): ReactElement {
           }
         };
         recognition.onerror = () => {
-          setVoiceNote(
-            'Live mic audio is active, but speech-to-text is unavailable in this WebView.',
-          );
+          setVoiceNote('Voice reaction only (no speech-to-text in this WebView).');
         };
         recognition.onend = () => {
           recognitionRef.current = null;
@@ -239,9 +284,7 @@ export function ChatPanel(): ReactElement {
         recognitionRef.current = recognition;
         recognition.start();
       } else {
-        setVoiceNote(
-          'Live mic audio is driving the orb. Offline speech-to-text requires a native STT engine.',
-        );
+        setVoiceNote('Voice reaction only (no speech-to-text installed).');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Microphone access denied.';
@@ -284,6 +327,17 @@ export function ChatPanel(): ReactElement {
     }
   };
 
+  const handleCopyMessage = (msgId: string, text: string): void => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedMsgId(msgId);
+      window.setTimeout(() => {
+        setCopiedMsgId((prev) => (prev === msgId ? null : prev));
+      }, 1400);
+    });
+  };
+
+  const activeThreadTitle = threads.find((t) => t.id === activeThreadId)?.title ?? 'New Chat';
+
   const messageListClasses = [
     'chat-panel__messages',
     fadeTop ? 'chat-panel__messages--fade-top' : '',
@@ -309,86 +363,194 @@ export function ChatPanel(): ReactElement {
       </button>
 
       <header className="chat-panel__header">
-        <div className="chat-panel__header-left">
-          <h2 className="chat-panel__title">Chat</h2>
-          {threads.length > 0 && activeThreadId && (
-            <div style={{ width: '130px' }}>
-              <SelectDropdown
-                ariaLabel="Chat thread"
-                value={activeThreadId}
-                options={threads.map((t) => ({ value: t.id, label: t.title }))}
-                onChange={(nextId) => {
-                  void selectThread(nextId);
-                }}
-              />
-            </div>
-          )}
-          <span
-            className="chat-panel__model-pill"
-            title={
-              activeModel
-                ? `${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'})`
-                : 'No model connected'
+        <div className="chat-panel__thread-wrap">
+          <SelectDropdown
+            ariaLabel="Chat thread"
+            value={activeThreadId ?? 'default'}
+            options={
+              threads.length > 0
+                ? threads.map((t) => ({ value: t.id, label: t.title }))
+                : [{ value: 'default', label: 'New Chat' }]
             }
-          >
-            {activeModel
-              ? `${activeModel.name} · ${activeModel.isLocal ? 'Local' : 'Cloud'}`
-              : 'No model'}
-          </span>
+            onChange={(nextId) => {
+              if (nextId !== 'default') {
+                void selectThread(nextId);
+              }
+            }}
+          />
         </div>
 
-        <div className="chat-step__actions">
+        <div ref={menuRef} className="chat-panel__header-actions">
           <button
             type="button"
-            className="chat-panel__clear-btn"
+            className="chat-panel__icon-btn"
             disabled={isStreaming}
-            title="New chat thread"
-            aria-label="New chat thread"
+            title="New chat"
+            aria-label="New chat"
             onClick={() => {
               void createThread();
             }}
           >
-            +
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 5v14M5 12h14"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
-          {confirmClearChat ? (
-            <div className="chat-step__actions">
-              <button
-                type="button"
-                className="chat-panel__clear-btn"
-                title="Confirm clear chat history"
-                aria-label="Confirm clear chat history"
-                onClick={() => {
-                  clearHistory();
-                  setConfirmClearChat(false);
-                }}
-              >
-                Confirm
-              </button>
-              <button
-                type="button"
-                className="chat-panel__clear-btn"
-                title="Cancel clear chat history"
-                aria-label="Cancel clear chat history"
-                onClick={() => {
-                  setConfirmClearChat(false);
-                }}
-              >
-                Cancel
-              </button>
+
+          <button
+            type="button"
+            className="chat-panel__icon-btn"
+            aria-expanded={menuOpen}
+            aria-label="Chat options"
+            title="Chat options"
+            onClick={() => {
+              setMenuOpen((prev) => !prev);
+              setConfirmAction(null);
+              setRenaming(false);
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
+          </button>
+
+          {menuOpen && (
+            <div className="chat-panel__menu" role="menu" aria-label="Chat menu">
+              {renaming && activeThreadId ? (
+                <div className="chat-panel__menu-confirm">
+                  <input
+                    type="text"
+                    className="dock-panel__sub-input"
+                    aria-label="Rename chat title"
+                    value={renameDraft}
+                    onChange={(event) => {
+                      setRenameDraft(event.target.value);
+                    }}
+                  />
+                  <div className="chat-step__actions">
+                    <button
+                      type="button"
+                      className="chat-step__approve"
+                      onClick={() => {
+                        void renameThread(activeThreadId, renameDraft);
+                        setRenaming(false);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      className="chat-step__deny"
+                      onClick={() => {
+                        setRenaming(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-panel__menu-item"
+                  disabled={!activeThreadId}
+                  onClick={() => {
+                    setRenameDraft(activeThreadTitle);
+                    setRenaming(true);
+                  }}
+                >
+                  Rename chat
+                </button>
+              )}
+
+              {confirmAction === 'clear' ? (
+                <div className="chat-panel__menu-confirm">
+                  <span>Clear messages in this chat?</span>
+                  <div className="chat-step__actions">
+                    <button
+                      type="button"
+                      className="chat-step__approve"
+                      onClick={() => {
+                        clearHistory();
+                        setConfirmAction(null);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      className="chat-step__deny"
+                      onClick={() => {
+                        setConfirmAction(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-panel__menu-item"
+                  disabled={messages.length === 0 || isStreaming}
+                  onClick={() => {
+                    setConfirmAction('clear');
+                  }}
+                >
+                  Clear chat
+                </button>
+              )}
+
+              {confirmAction === 'delete' && activeThreadId ? (
+                <div className="chat-panel__menu-confirm">
+                  <span>Delete this chat permanently?</span>
+                  <div className="chat-step__actions">
+                    <button
+                      type="button"
+                      className="chat-step__approve"
+                      onClick={() => {
+                        void deleteThread(activeThreadId);
+                        setConfirmAction(null);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      className="chat-step__deny"
+                      onClick={() => {
+                        setConfirmAction(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-panel__menu-item chat-panel__menu-item--danger"
+                  disabled={!activeThreadId || isStreaming}
+                  onClick={() => {
+                    setConfirmAction('delete');
+                  }}
+                >
+                  Delete chat
+                </button>
+              )}
             </div>
-          ) : (
-            <button
-              type="button"
-              className="chat-panel__clear-btn"
-              disabled={messages.length === 0 || isStreaming}
-              title="Clear saved chat history"
-              aria-label="Clear chat history"
-              onClick={() => {
-                setConfirmClearChat(true);
-              }}
-            >
-              Clear
-            </button>
           )}
         </div>
       </header>
@@ -399,7 +561,7 @@ export function ChatPanel(): ReactElement {
           <div className="chat-step__actions">
             <button
               type="button"
-              className="chat-msg__retry"
+              className="chat-msg__action-btn"
               onClick={() => {
                 clearHistory();
               }}
@@ -459,12 +621,7 @@ export function ChatPanel(): ReactElement {
         >
           {messages.length === 0 ? (
             <div className="chat-panel__welcome">
-              <h3 className="chat-panel__welcome-title">Welcome to Studio AI</h3>
-              <p className="chat-panel__welcome-body">
-                {activeModel
-                  ? `Connected to ${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'}). Ask anything or try a quick prompt:`
-                  : 'Open the Models dock below to connect a local or cloud model, or try a prompt:'}
-              </p>
+              <p className="chat-panel__welcome-title">How can I help today?</p>
               <div className="chat-panel__examples">
                 {EXAMPLE_TASKS.map((task) => (
                   <button
@@ -481,120 +638,121 @@ export function ChatPanel(): ReactElement {
               </div>
             </div>
           ) : (
-            messages.map((msg) => (
-              <article
-                key={msg.id}
-                className={`chat-msg chat-msg--${msg.role}${msg.status === 'error' ? ' chat-msg--error' : ''}`}
-              >
-                {(() => {
-                  const display =
-                    msg.role === 'assistant'
-                      ? stripInlineThinkTags(msg.content)
-                      : { content: msg.content, inlineThinking: '' };
-                  const combinedThinking = [msg.thinking ?? '', display.inlineThinking]
-                    .filter((part) => part.length > 0)
-                    .join('\n\n');
+            messages.map((msg) => {
+              const display =
+                msg.role === 'assistant'
+                  ? stripInlineThinkTags(msg.content)
+                  : { content: msg.content, inlineThinking: '' };
+              const combinedThinking = [msg.thinking ?? '', display.inlineThinking]
+                .filter((part) => part.length > 0)
+                .join('\n\n');
 
-                  return (
-                    <>
-                      {combinedThinking.length > 0 && (
-                        <details className="chat-msg__thinking-box">
-                          <summary className="chat-msg__thinking-summary">
-                            {msg.status === 'streaming' && display.content.length === 0
-                              ? `Thinking · ${formatThinkingSeconds(msg.thinkingMs)}`
-                              : `Thought for ${formatThinkingSeconds(msg.thinkingMs)}`}
-                          </summary>
-                          <div className="chat-msg__thinking-content">{combinedThinking}</div>
-                        </details>
-                      )}
+              return (
+                <article
+                  key={msg.id}
+                  className={`chat-msg chat-msg--${msg.role}${msg.status === 'error' ? ' chat-msg--error' : ''}`}
+                >
+                  {combinedThinking.length > 0 && (
+                    <details className="chat-msg__thinking-box">
+                      <summary className="chat-msg__thinking-summary">
+                        {msg.status === 'streaming' && display.content.length === 0
+                          ? `Thinking · ${formatThinkingSeconds(msg.thinkingMs)}`
+                          : `Thought for ${formatThinkingSeconds(msg.thinkingMs)}`}
+                      </summary>
+                      <div className="chat-msg__thinking-content">{combinedThinking}</div>
+                    </details>
+                  )}
 
-                      {msg.steps && msg.steps.length > 0 && (
-                        <div className="chat-msg__steps">
-                          {msg.steps.map((step) => (
-                            <div key={step.id} className="chat-step">
-                              <div className="chat-step__row">
-                                <span>{step.description}</span>
-                                <span className="chat-step__status">{step.status}</span>
-                              </div>
-                              {pendingApproval?.stepId === step.id && (
-                                <div className="chat-step__actions">
-                                  <button
-                                    type="button"
-                                    className="chat-step__approve"
-                                    onClick={() => {
-                                      respondToApproval(true);
-                                    }}
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="chat-step__deny"
-                                    onClick={() => {
-                                      respondToApproval(false);
-                                    }}
-                                  >
-                                    Deny
-                                  </button>
-                                </div>
-                              )}
+                  {msg.steps && msg.steps.length > 0 && (
+                    <div className="chat-msg__steps">
+                      {msg.steps.map((step) => (
+                        <div key={step.id} className="chat-step">
+                          <div className="chat-step__row">
+                            <span>{step.description}</span>
+                            <span className="chat-step__status">{step.status}</span>
+                          </div>
+                          {pendingApproval?.stepId === step.id && (
+                            <div className="chat-step__actions">
+                              <button
+                                type="button"
+                                className="chat-step__approve"
+                                onClick={() => {
+                                  respondToApproval(true);
+                                }}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="chat-step__deny"
+                                onClick={() => {
+                                  respondToApproval(false);
+                                }}
+                              >
+                                Deny
+                              </button>
                             </div>
-                          ))}
+                          )}
                         </div>
-                      )}
-
-                      {msg.status === 'streaming' &&
-                      display.content.length === 0 &&
-                      combinedThinking.length === 0 ? (
-                        <span className="chat-msg__thinking">
-                          {isSlowLoading ? 'Model is loading or thinking...' : 'Thinking...'}
-                        </span>
-                      ) : display.content.length > 0 ? (
-                        msg.role === 'assistant' ? (
-                          <MarkdownContent content={display.content} />
-                        ) : (
-                          <div>{display.content}</div>
-                        )
-                      ) : null}
-                    </>
-                  );
-                })()}
-
-                {msg.role === 'assistant' &&
-                  msg.status === 'complete' &&
-                  msg.content.length > 0 &&
-                  voiceCaps.hasSpeechSynthesis && (
-                    <div className="chat-msg__footer">
-                      <button
-                        type="button"
-                        className="chat-msg__retry"
-                        title={speakingMsgId === msg.id ? 'Stop speaking' : 'Read reply aloud'}
-                        onClick={() => {
-                          handleSpeakMessage(msg.id, msg.content);
-                        }}
-                      >
-                        {speakingMsgId === msg.id ? 'Stop voice' : 'Speak'}
-                      </button>
+                      ))}
                     </div>
                   )}
 
-                {(msg.status === 'error' || msg.status === 'stopped') && (
-                  <div className="chat-msg__footer">
-                    <span>{msg.status === 'error' ? 'Error' : 'Stopped'}</span>
-                    <button
-                      type="button"
-                      className="chat-msg__retry"
-                      title="Retry last prompt"
-                      onClick={() => {
-                        void retryLast();
-                      }}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))
+                  {msg.status === 'streaming' &&
+                  display.content.length === 0 &&
+                  combinedThinking.length === 0 ? (
+                    <span className="chat-msg__thinking">
+                      {isSlowLoading ? 'Model is loading or thinking...' : 'Thinking...'}
+                    </span>
+                  ) : display.content.length > 0 ? (
+                    msg.role === 'assistant' ? (
+                      <MarkdownContent content={display.content} />
+                    ) : (
+                      <div>{display.content}</div>
+                    )
+                  ) : null}
+
+                  {msg.role === 'assistant' && msg.status !== 'streaming' && (
+                    <div className="chat-msg__actions">
+                      {display.content.length > 0 && (
+                        <button
+                          type="button"
+                          className="chat-msg__action-btn"
+                          title="Copy reply"
+                          onClick={() => {
+                            handleCopyMessage(msg.id, display.content);
+                          }}
+                        >
+                          {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="chat-msg__action-btn"
+                        title="Retry last prompt"
+                        onClick={() => {
+                          void retryLast();
+                        }}
+                      >
+                        Retry
+                      </button>
+                      {display.content.length > 0 && voiceCaps.hasSpeechSynthesis && (
+                        <button
+                          type="button"
+                          className="chat-msg__action-btn"
+                          title={speakingMsgId === msg.id ? 'Stop speaking' : 'Read reply aloud'}
+                          onClick={() => {
+                            handleSpeakMessage(msg.id, display.content);
+                          }}
+                        >
+                          {speakingMsgId === msg.id ? 'Stop voice' : 'Speak'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })
           )}
           <div ref={messagesEndRef} />
         </div>
@@ -631,104 +789,125 @@ export function ChatPanel(): ReactElement {
           onKeyDown={handleKeyDown}
         />
 
-        {showThinkToggle && (
-          <button
-            type="button"
-            className={`chat-panel__icon-btn${deepThinking ? ' chat-panel__icon-btn--active' : ''}`}
-            aria-pressed={deepThinking}
-            title={
-              deepThinking
-                ? 'Deep thinking is on (slower, shows reasoning)'
-                : 'Deep thinking is off (fast mode)'
-            }
-            aria-label="Deep thinking"
-            onClick={toggleDeepThinking}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        )}
-
-        <button
-          type="button"
-          className={`chat-panel__icon-btn${isMicListening ? ' chat-panel__icon-btn--listening' : ''}`}
-          disabled={!voiceCaps.hasMicAnalyser || isStreaming}
-          title={
-            voiceCaps.hasMicAnalyser
-              ? isMicListening
-                ? 'Stop microphone'
-                : 'Live microphone input'
-              : 'Microphone unavailable in this WebView'
-          }
-          aria-label={
-            voiceCaps.hasMicAnalyser
-              ? isMicListening
-                ? 'Stop microphone'
-                : 'Voice input'
-              : 'Microphone unavailable'
-          }
-          onClick={() => {
-            void handleMicClick();
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect
-              x="9"
-              y="3"
-              width="6"
-              height="11"
-              rx="3"
-              stroke="currentColor"
-              strokeWidth="1.75"
+        <div className="chat-panel__composer-row">
+          <div className="chat-panel__model-picker">
+            <SelectDropdown
+              ariaLabel="Active model"
+              value={activeModelValue}
+              options={modelOptions}
+              onChange={(nextVal) => {
+                setActiveModel(nextVal || null);
+              }}
             />
-            <path
-              d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+          </div>
 
-        {isStreaming ? (
-          <button
-            type="button"
-            className="chat-panel__icon-btn chat-panel__icon-btn--stop"
-            title="Stop generating"
-            aria-label="Stop generating"
-            onClick={stopStreaming}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <rect x="6" y="6" width="12" height="12" rx="2.5" />
-            </svg>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="chat-panel__icon-btn chat-panel__icon-btn--primary"
-            disabled={draft.trim().length === 0}
-            title="Send message (Enter)"
-            aria-label="Send message"
-            onClick={handleSubmit}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 19V5M5 12l7-7 7 7"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        )}
+          <div className="chat-panel__composer-controls">
+            {showThinkToggle && (
+              <button
+                type="button"
+                className={`chat-panel__icon-btn${deepThinking ? ' chat-panel__icon-btn--active' : ''}`}
+                aria-pressed={deepThinking}
+                title={
+                  deepThinking
+                    ? 'Deep thinking is on (slower, shows reasoning)'
+                    : 'Deep thinking is off (fast mode)'
+                }
+                aria-label="Deep thinking"
+                onClick={toggleDeepThinking}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`chat-panel__icon-btn${isMicListening ? ' chat-panel__icon-btn--listening' : ''}`}
+              disabled={!voiceCaps.hasMicAnalyser || isStreaming}
+              title={
+                voiceCaps.hasMicAnalyser
+                  ? isMicListening
+                    ? 'Stop voice reaction'
+                    : 'Voice reaction only'
+                  : 'Voice reaction only (microphone unavailable)'
+              }
+              aria-label={
+                voiceCaps.hasMicAnalyser
+                  ? isMicListening
+                    ? 'Stop voice reaction'
+                    : 'Voice reaction only'
+                  : 'Voice reaction only (microphone unavailable)'
+              }
+              onClick={() => {
+                void handleMicClick();
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect
+                  x="9"
+                  y="3"
+                  width="6"
+                  height="11"
+                  rx="3"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                />
+                <path
+                  d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+
+            {isStreaming ? (
+              <button
+                type="button"
+                className="chat-panel__icon-btn chat-panel__icon-btn--stop"
+                title="Stop generating"
+                aria-label="Stop generating"
+                onClick={stopStreaming}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="2.5" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="chat-panel__icon-btn chat-panel__icon-btn--primary"
+                disabled={draft.trim().length === 0}
+                title="Send message (Enter)"
+                aria-label="Send message"
+                onClick={handleSubmit}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M12 19V5M5 12l7-7 7 7"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </aside>
   );

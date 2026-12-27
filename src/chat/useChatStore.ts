@@ -7,6 +7,7 @@ import {
   chatGetMessages,
   chatListThreads,
   chatMigrateLegacy,
+  chatRenameThread,
   chatUpsertMessage,
   chatWithProvider,
   getAllowedFolder,
@@ -89,6 +90,7 @@ export interface ChatStoreState {
   initializeChatStore: () => Promise<void>;
   selectThread: (threadId: string) => Promise<void>;
   createThread: (title?: string) => Promise<string>;
+  renameThread: (threadId: string, title: string) => Promise<void>;
   deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
@@ -387,6 +389,17 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       messages: [],
     }));
     return created.id;
+  },
+
+  renameThread: async (threadId, title) => {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      return;
+    }
+    await chatRenameThread(threadId, trimmed);
+    set((state) => ({
+      threads: state.threads.map((t) => (t.id === threadId ? { ...t, title: trimmed } : t)),
+    }));
   },
 
   deleteThread: async (threadId) => {

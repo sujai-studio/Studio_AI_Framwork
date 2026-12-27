@@ -41,17 +41,21 @@ describe('ChatPanel', () => {
     });
   });
 
-  it('renders welcome message with 3 clickable example tasks', () => {
+  it('renders short greeting with 3 everyday example tasks and Voice reaction only mic label', () => {
     render(<ChatPanel />);
 
-    expect(screen.getByText('Welcome to Studio AI')).toBeInTheDocument();
+    expect(screen.getByText('How can I help today?')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Summarize what Studio AI can do' }),
+      screen.getByRole('button', { name: 'Summarize a document or note' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Draft a clear, polite email' })).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Explain curl noise in 3 bullet points' }),
+      screen.getByRole('button', { name: 'Brainstorm 5 ideas for a project' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Check my Studio AI status' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Active model' })).toHaveTextContent(
+      'qwen3:4b · Local',
+    );
+    expect(screen.getByRole('button', { name: /Voice reaction only/i })).toBeInTheDocument();
   });
 
   it('sends on Enter, streams thinking + reply, and saves history', async () => {
@@ -268,7 +272,7 @@ describe('ChatPanel', () => {
 
     await waitFor(() => {
       expect(cancelSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('Stopped')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     });
   });
 
