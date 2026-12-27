@@ -68,11 +68,12 @@
 }
 
 .ui-select__dot--local {
-  background: #30d158;
+  background: var(--accent-primary);
 }
 
 .ui-select__dot--cloud {
-  background: var(--accent-primary);
+  background: transparent;
+  border: 1.5px solid var(--accent-primary);
 }
 
 .ui-select__trigger:hover {
