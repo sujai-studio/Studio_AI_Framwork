@@ -117,6 +117,25 @@ describe('FixedDock', () => {
     });
   });
 
+  it('creates, edits, and deletes custom agents in Agents panel', () => {
+    render(<FixedDock />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agents' }));
+    expect(screen.getByRole('dialog', { name: 'Agents registry' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '+ New Agent' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Agent name' }), {
+      target: { value: 'ReadOnly Bot' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Agent instructions' }), {
+      target: { value: 'Only read files.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Web Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Agent' }));
+
+    expect(screen.getByText('ReadOnly Bot')).toBeInTheDocument();
+  });
+
   it('supports arrow-key navigation across blobs and Escape to close', async () => {
     render(<FixedDock />);
 

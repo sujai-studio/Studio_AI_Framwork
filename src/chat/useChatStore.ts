@@ -1,16 +1,26 @@
 import { create } from 'zustand';
 import {
   cancelOllamaChat,
+  chatClearThread,
+  chatCreateThread,
+  chatDeleteThread,
+  chatGetMessages,
+  chatListThreads,
+  chatMigrateLegacy,
+  chatUpsertMessage,
   chatWithProvider,
   getAllowedFolder,
   hasSearchApiKey,
+  isTauriRuntime,
   searchMemories,
+  type ChatMessageRecord,
+  type ChatThreadRecord,
   type OllamaChatMessage,
   type OllamaToolCall,
 } from '../adapters';
 import type { ProviderModel } from '../core';
 import { useOrbStore } from '../orb';
-import { useRegistryStore } from '../registry';
+import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { buildSystemPrompt } from './systemPrompt';
 import {
@@ -21,6 +31,7 @@ import {
 } from './toolRunner';
 
 const STORAGE_KEY = 'studio-ai.chat-history.v1';
+const MIGRATION_FLAG_KEY = 'studio-ai.chat-migrated.v1';
 const MAX_TOOL_STEPS = 5;
 
 export type ChatMessageStatus = 'complete' | 'streaming' | 'stopped' | 'error';
@@ -64,6 +75,8 @@ export interface ChatMessage {
 }
 
 export interface ChatStoreState {
+  threads: readonly ChatThreadRecord[];
+  activeThreadId: string | null;
   messages: readonly ChatMessage[];
   activeModel: string | null;
   deepThinking: boolean;
@@ -73,6 +86,10 @@ export interface ChatStoreState {
   activeStreamRequestId: string | null;
   pendingApproval: PendingToolApproval | null;
   pendingCloudConsent: PendingCloudConsent | null;
+  initializeChatStore: () => Promise<void>;
+  selectThread: (threadId: string) => Promise<void>;
+  createThread: (title?: string) => Promise<string>;
+  deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
   sendMessage: (rawText: string) => Promise<void>;
@@ -245,7 +262,52 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
   return `Request to ${modelLabel ?? 'the provider'} failed: ${raw}. You can click Retry to try again.`;
 }
 
+function toMessageRecord(threadId: string, msg: ChatMessage): ChatMessageRecord {
+  return {
+    id: msg.id,
+    thread_id: threadId,
+    role: msg.role,
+    content: msg.content,
+    thinking: msg.thinking ?? null,
+    thinking_ms: msg.thinkingMs ?? null,
+    status: msg.status === 'streaming' ? 'stopped' : msg.status,
+    model: msg.model ?? null,
+    steps_json: msg.steps ? JSON.stringify(msg.steps) : null,
+    created_at: msg.createdAt,
+  };
+}
+
+function fromMessageRecord(rec: ChatMessageRecord): ChatMessage {
+  let steps: ToolStepRecord[] | undefined;
+  if (rec.steps_json) {
+    try {
+      const parsed: unknown = JSON.parse(rec.steps_json);
+      if (Array.isArray(parsed)) {
+        steps = parsed as ToolStepRecord[];
+      }
+    } catch {
+      steps = undefined;
+    }
+  }
+  return {
+    id: rec.id,
+    role: rec.role === 'user' ? 'user' : 'assistant',
+    content: rec.content,
+    createdAt: rec.created_at,
+    status:
+      rec.status === 'error' || rec.status === 'stopped' || rec.status === 'complete'
+        ? rec.status
+        : 'complete',
+    ...(rec.thinking !== null ? { thinking: rec.thinking } : {}),
+    ...(rec.thinking_ms !== null ? { thinkingMs: rec.thinking_ms } : {}),
+    ...(rec.model !== null ? { model: rec.model } : {}),
+    ...(steps !== undefined ? { steps } : {}),
+  };
+}
+
 export const useChatStore = create<ChatStoreState>()((set, get) => ({
+  threads: [],
+  activeThreadId: null,
   messages: loadSavedMessages(),
   activeModel: null,
   deepThinking: false,
@@ -255,6 +317,91 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   activeStreamRequestId: null,
   pendingApproval: null,
   pendingCloudConsent: null,
+
+  initializeChatStore: async () => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    try {
+      let threads = await chatListThreads();
+      const migratedFlag =
+        typeof window !== 'undefined' && window.localStorage.getItem(MIGRATION_FLAG_KEY) === 'done';
+
+      if (!migratedFlag) {
+        const legacy = loadSavedMessages();
+        if (legacy.length > 0 && threads.length === 0) {
+          const migratedThread = await chatMigrateLegacy(
+            legacy.map((msg) => ({
+              id: msg.id,
+              role: msg.role,
+              content: msg.content,
+              thinking: msg.thinking ?? null,
+              thinking_ms: msg.thinkingMs ?? null,
+              status: msg.status,
+              model: msg.model ?? null,
+              steps_json: msg.steps ? JSON.stringify(msg.steps) : null,
+              created_at: msg.createdAt,
+            })),
+          );
+          if (migratedThread) {
+            threads = [migratedThread];
+          }
+        }
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(MIGRATION_FLAG_KEY, 'done');
+        }
+      }
+
+      if (threads.length === 0) {
+        const first = await chatCreateThread(createId(), 'New Chat');
+        threads = [first];
+      }
+
+      const activeId = threads[0]?.id ?? null;
+      const loadedMessages = activeId
+        ? (await chatGetMessages(activeId)).map(fromMessageRecord)
+        : [];
+      set({ threads, activeThreadId: activeId, messages: loadedMessages });
+    } catch {
+      // Fall back to in-memory/localStorage if SQLite isn't available
+    }
+  },
+
+  selectThread: async (threadId) => {
+    if (get().isStreaming) {
+      get().stopStreaming();
+    }
+    const loaded = (await chatGetMessages(threadId)).map(fromMessageRecord);
+    set({ activeThreadId: threadId, messages: loaded });
+  },
+
+  createThread: async (title = 'New Chat') => {
+    if (get().isStreaming) {
+      get().stopStreaming();
+    }
+    const id = createId();
+    const created = await chatCreateThread(id, title);
+    set((state) => ({
+      threads: [created, ...state.threads],
+      activeThreadId: created.id,
+      messages: [],
+    }));
+    return created.id;
+  },
+
+  deleteThread: async (threadId) => {
+    await chatDeleteThread(threadId);
+    const remaining = get().threads.filter((t) => t.id !== threadId);
+    if (remaining.length === 0) {
+      const fresh = await chatCreateThread(createId(), 'New Chat');
+      set({ threads: [fresh], activeThreadId: fresh.id, messages: [] });
+      return;
+    }
+    const nextActive =
+      get().activeThreadId === threadId ? (remaining[0]?.id ?? null) : get().activeThreadId;
+    const loaded = nextActive ? (await chatGetMessages(nextActive)).map(fromMessageRecord) : [];
+    set({ threads: remaining, activeThreadId: nextActive, messages: loaded });
+  },
 
   setActiveModel: (activeModel) => {
     set({ activeModel });
@@ -322,6 +469,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
   clearHistory: () => {
     saveMessages([]);
+    const threadId = get().activeThreadId;
+    if (threadId) {
+      void chatClearThread(threadId);
+    }
     set({
       messages: [],
       isStreaming: false,
@@ -337,7 +488,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       return;
     }
 
-    const model = resolveActiveProviderModel(get().activeModel);
+    const activeAgent = useAgentStore.getState().getActiveAgent();
+    const model = resolveActiveProviderModel(activeAgent.model ?? get().activeModel);
     const userMessage: ChatMessage = {
       id: createId(),
       role: 'user',
@@ -394,9 +546,21 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     };
 
     const runId = get().activeRunId + 1;
+    const toolsManifestEnabled = useRegistryStore
+      .getState()
+      .manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
+    const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
+      activeAgent.allowedTools.includes(t.function.name),
+    );
     const toolsEnabled =
-      model.capabilities.tools &&
-      useRegistryStore.getState().manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
+      model.capabilities.tools && toolsManifestEnabled && agentAllowedTools.length > 0;
+
+    let threadId = get().activeThreadId;
+    if (!threadId && isTauriRuntime()) {
+      const created = await chatCreateThread(createId(), text.slice(0, 36));
+      threadId = created.id;
+      set((state) => ({ threads: [created, ...state.threads], activeThreadId: created.id }));
+    }
 
     const [allowedFolder, hasSearchKey, relevantMemories] = await Promise.all([
       getAllowedFolder().catch(() => null),
@@ -406,6 +570,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
     const systemPrompt = buildSystemPrompt({
       activeModel: model.name,
+      agentName: activeAgent.name,
+      agentInstructions: activeAgent.instructions,
       allowedFolder,
       hasSearchKey,
       toolsEnabled,
@@ -432,6 +598,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         activeRunId: runId,
       };
     });
+    if (threadId) {
+      void chatUpsertMessage(toMessageRecord(threadId, userMessage));
+    }
 
     const orb = useOrbStore.getState();
     orb.setState('thinking');
@@ -502,7 +671,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             stream: true,
             think: thinkEnabled,
             keepAlive: '15m',
-            ...(toolsEnabled ? { tools: [...STUDIO_TOOLS] } : {}),
+            ...(toolsEnabled ? { tools: [...agentAllowedTools] } : {}),
           },
           (chunk) => {
             if (get().activeRunId !== runId) {
@@ -584,6 +753,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
               };
             });
             saveMessages(next);
+            const savedMsg = next.find((m) => m.id === assistantId);
+            if (threadId && savedMsg) {
+              void chatUpsertMessage(toMessageRecord(threadId, savedMsg));
+            }
             return {
               messages: next,
               isStreaming: false,
@@ -625,6 +798,23 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           let approved = true;
+          if (!activeAgent.allowedTools.includes(toolName)) {
+            const blockedMsg = `Tool "${toolName}" is not allowed for agent "${activeAgent.name}".`;
+            updateStep({
+              id: stepId,
+              name: toolName,
+              description,
+              status: 'denied',
+              output: blockedMsg,
+            });
+            historyForApi.push({
+              role: 'tool',
+              tool_name: toolName,
+              content: blockedMsg,
+            });
+            continue;
+          }
+
           if (toolRequiresApproval(toolName)) {
             updateStep({
               id: stepId,

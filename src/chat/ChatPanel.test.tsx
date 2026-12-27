@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../adapters';
-import { SAMPLE_MANIFESTS, useRegistryStore } from '../registry';
+import { SAMPLE_MANIFESTS, useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { ChatPanel } from './ChatPanel';
 import { buildSystemPrompt, getShortFolderName } from './systemPrompt';
@@ -302,5 +302,46 @@ describe('ChatPanel', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear old chat' }));
     expect(useChatStore.getState().messages).toHaveLength(0);
+  });
+
+  it('enforces active agent allowedTools in code', async () => {
+    useAgentStore.setState({
+      agents: [
+        {
+          id: 'agent.restricted',
+          name: 'Restricted',
+          instructions: 'No web search allowed.',
+          model: null,
+          allowedTools: ['get_studio_status'],
+        },
+      ],
+      activeAgentId: 'agent.restricted',
+    });
+
+    const webSpy = vi.spyOn(adapters, 'webSearch');
+    vi.spyOn(adapters, 'chatWithProvider')
+      .mockResolvedValueOnce({
+        content: '',
+        thinking: '',
+        tool_calls: [{ function: { name: 'web_search', arguments: { query: 'test' } } }],
+        done_reason: 'stop',
+      })
+      .mockResolvedValueOnce({
+        content: 'Web search was blocked by agent policy.',
+        thinking: '',
+        tool_calls: [],
+        done_reason: 'stop',
+      });
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'Search the web' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText('Web search was blocked by agent policy.')).toBeInTheDocument();
+    });
+    expect(webSpy).not.toHaveBeenCalled();
   });
 });

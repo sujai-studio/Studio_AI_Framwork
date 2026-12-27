@@ -2,6 +2,8 @@ import type { MemoryRecord } from '../adapters';
 
 export interface SystemPromptOptions {
   activeModel: string;
+  agentName?: string;
+  agentInstructions?: string;
   allowedFolder: string | null;
   hasSearchKey: boolean;
   toolsEnabled: boolean;
@@ -50,7 +52,10 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
   ];
 
   const sections = [
-    `You are Studio AI running on "${options.activeModel}".`,
+    `You are ${options.agentName ?? 'Studio AI'} running on "${options.activeModel}".`,
+    ...(options.agentInstructions?.trim()
+      ? ['', 'Agent instructions:', options.agentInstructions.trim()]
+      : []),
     '',
     'Rules:',
     ...rules,

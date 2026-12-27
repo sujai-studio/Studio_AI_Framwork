@@ -46,6 +46,14 @@ pub fn run() {
             memory::memory_delete,
             memory::memory_clear,
             memory::memory_search,
+            memory::chat_list_threads,
+            memory::chat_create_thread,
+            memory::chat_rename_thread,
+            memory::chat_delete_thread,
+            memory::chat_get_messages,
+            memory::chat_upsert_message,
+            memory::chat_clear_thread,
+            memory::chat_migrate_legacy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

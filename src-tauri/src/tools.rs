@@ -277,3 +277,25 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
 
     Ok(results)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env::temp_dir;
+
+    #[test]
+    fn resolve_safe_path_blocks_traversal_and_strips_prefix() {
+        let root = temp_dir().join("studio_ai_tools_test");
+        let _ = fs::create_dir_all(&root);
+        let file = root.join("hello.txt");
+        fs::write(&file, "hi").expect("write test file");
+
+        let ok = resolve_safe_path(&root, Some("hello.txt")).expect("resolve inside root");
+        assert!(!strip_verbatim_prefix(&ok).starts_with(r"\\?\"));
+
+        let escape = resolve_safe_path(&root, Some("../Windows/System32"));
+        assert!(escape.is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}

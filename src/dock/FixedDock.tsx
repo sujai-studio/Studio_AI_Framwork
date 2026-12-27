@@ -14,8 +14,9 @@ import {
 } from '../adapters';
 import { pluralize } from '../core';
 import { useOrbStore } from '../orb';
-import { filterManifests, useRegistryStore, type ManifestType } from '../registry';
+import { filterManifests, useAgentStore, useRegistryStore, type ManifestType } from '../registry';
 import { useAppStore } from '../store';
+import { AgentsPanel } from './AgentsPanel';
 import { DockIcon } from './DockIcon';
 import { ModelsPanel } from './ModelsPanel';
 import './FixedDock.css';
@@ -68,6 +69,7 @@ export function FixedDock(): ReactElement {
   const providerModels = useRegistryStore((s) => s.providerModels);
   const modelsStatus = useRegistryStore((s) => s.modelsStatus);
   const refreshAllModels = useRegistryStore((s) => s.refreshAllModels);
+  const agents = useAgentStore((s) => s.agents);
 
   const developerMode = useAppStore((s) => s.developerMode);
   const setDeveloperMode = useAppStore((s) => s.setDeveloperMode);
@@ -215,7 +217,9 @@ export function FixedDock(): ReactElement {
                   ? pluralize(memories.length, 'fact')
                   : activeType === 'models'
                     ? pluralize(providerModels.length, 'model')
-                    : `${String(enabledCount)}/${String(categoryManifests.length)} enabled`}
+                    : activeType === 'agents'
+                      ? pluralize(agents.length, 'agent')
+                      : `${String(enabledCount)}/${String(categoryManifests.length)} enabled`}
               </span>
             </div>
           </header>
@@ -236,9 +240,11 @@ export function FixedDock(): ReactElement {
 
           <div className="dock-panel__list" role="list">
             {activeType === 'models' && <ModelsPanel query={query} />}
+            {activeType === 'agents' && <AgentsPanel query={query} />}
 
             {activeType !== 'memory' &&
               activeType !== 'models' &&
+              activeType !== 'agents' &&
               (filteredManifests.length === 0 ? (
                 <div className="dock-panel__empty">
                   No matching {activeBlob.label.toLowerCase()}.

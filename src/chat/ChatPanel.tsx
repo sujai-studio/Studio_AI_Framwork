@@ -17,6 +17,7 @@ import {
 import { useOrbStore } from '../orb';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { SelectDropdown } from '../ui';
 import { MarkdownContent } from './MarkdownContent';
 import {
   hasLegacyLeakedHistory,
@@ -81,6 +82,11 @@ export function ChatPanel(): ReactElement {
   const toggleSheet = useAppStore((state) => state.toggleSheet);
 
   const providerModels = useRegistryStore((state) => state.providerModels);
+  const threads = useChatStore((state) => state.threads);
+  const activeThreadId = useChatStore((state) => state.activeThreadId);
+  const initializeChatStore = useChatStore((state) => state.initializeChatStore);
+  const selectThread = useChatStore((state) => state.selectThread);
+  const createThread = useChatStore((state) => state.createThread);
   const messages = useChatStore((state) => state.messages);
   const preferredModel = useChatStore((state) => state.activeModel);
   const deepThinking = useChatStore((state) => state.deepThinking);
@@ -140,12 +146,13 @@ export function ChatPanel(): ReactElement {
   }, [messages, scrollToLatest, showJumpToLatest, updateScrollState]);
 
   useEffect(() => {
+    void initializeChatStore();
     return () => {
       recognitionRef.current?.stop();
       micMonitorRef.current?.stop();
       stopSpeakingReply();
     };
-  }, []);
+  }, [initializeChatStore]);
 
   const adjustInputHeight = (el: HTMLTextAreaElement | null): void => {
     if (!el) {
@@ -304,6 +311,18 @@ export function ChatPanel(): ReactElement {
       <header className="chat-panel__header">
         <div className="chat-panel__header-left">
           <h2 className="chat-panel__title">Chat</h2>
+          {threads.length > 0 && activeThreadId && (
+            <div style={{ width: '130px' }}>
+              <SelectDropdown
+                ariaLabel="Chat thread"
+                value={activeThreadId}
+                options={threads.map((t) => ({ value: t.id, label: t.title }))}
+                onChange={(nextId) => {
+                  void selectThread(nextId);
+                }}
+              />
+            </div>
+          )}
           <span
             className="chat-panel__model-pill"
             title={
@@ -318,46 +337,60 @@ export function ChatPanel(): ReactElement {
           </span>
         </div>
 
-        {confirmClearChat ? (
-          <div className="chat-step__actions">
-            <button
-              type="button"
-              className="chat-panel__clear-btn"
-              title="Confirm clear chat history"
-              aria-label="Confirm clear chat history"
-              onClick={() => {
-                clearHistory();
-                setConfirmClearChat(false);
-              }}
-            >
-              Confirm
-            </button>
-            <button
-              type="button"
-              className="chat-panel__clear-btn"
-              title="Cancel clear chat history"
-              aria-label="Cancel clear chat history"
-              onClick={() => {
-                setConfirmClearChat(false);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
+        <div className="chat-step__actions">
           <button
             type="button"
             className="chat-panel__clear-btn"
-            disabled={messages.length === 0 || isStreaming}
-            title="Clear saved chat history"
-            aria-label="Clear chat history"
+            disabled={isStreaming}
+            title="New chat thread"
+            aria-label="New chat thread"
             onClick={() => {
-              setConfirmClearChat(true);
+              void createThread();
             }}
           >
-            Clear
+            +
           </button>
-        )}
+          {confirmClearChat ? (
+            <div className="chat-step__actions">
+              <button
+                type="button"
+                className="chat-panel__clear-btn"
+                title="Confirm clear chat history"
+                aria-label="Confirm clear chat history"
+                onClick={() => {
+                  clearHistory();
+                  setConfirmClearChat(false);
+                }}
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                className="chat-panel__clear-btn"
+                title="Cancel clear chat history"
+                aria-label="Cancel clear chat history"
+                onClick={() => {
+                  setConfirmClearChat(false);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="chat-panel__clear-btn"
+              disabled={messages.length === 0 || isStreaming}
+              title="Clear saved chat history"
+              aria-label="Clear chat history"
+              onClick={() => {
+                setConfirmClearChat(true);
+              }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
       </header>
 
       {showLegacyBanner && (

@@ -55,3 +55,14 @@ export {
   testProviderConnection,
 } from './providers';
 export type { ProviderChatRequest, RawProviderModelInfo } from './providers';
+export {
+  chatClearThread,
+  chatCreateThread,
+  chatDeleteThread,
+  chatGetMessages,
+  chatListThreads,
+  chatMigrateLegacy,
+  chatRenameThread,
+  chatUpsertMessage,
+} from './chatDb';
+export type { ChatMessageRecord, ChatThreadRecord, LegacyChatMessageInput } from './chatDb';
