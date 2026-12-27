@@ -1,0 +1,273 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::State;
+
+const KEYRING_SERVICE: &str = "com.studioai.app";
+const KEYRING_SEARCH_KEY: &str = "brave_search_api_key";
+const MAX_READ_BYTES: usize = 65_536;
+
+pub struct ToolsState {
+    pub allowed_folder: Mutex<Option<PathBuf>>,
+}
+
+impl Default for ToolsState {
+    fn default() -> Self {
+        Self {
+            allowed_folder: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WebSearchResult {
+    pub title: String,
+    pub url: String,
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BraveSearchResponse {
+    web: Option<BraveWebResults>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BraveWebResults {
+    results: Option<Vec<BraveWebItem>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BraveWebItem {
+    title: Option<String>,
+    url: Option<String>,
+    description: Option<String>,
+}
+
+fn resolve_safe_path(root: &Path, relative_or_subpath: Option<&str>) -> Result<PathBuf, String> {
+    let canonical_root = fs::canonicalize(root)
+        .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
+
+    let target = match relative_or_subpath {
+        Some(sub) if !sub.trim().is_empty() => canonical_root.join(sub.trim()),
+        _ => canonical_root.clone(),
+    };
+
+    let canonical_target = fs::canonicalize(&target)
+        .map_err(|err| format!("Path not found or inaccessible: {err}"))?;
+
+    if !canonical_target.starts_with(&canonical_root) {
+        return Err("Access denied: path escapes the allowed folder.".to_string());
+    }
+
+    Ok(canonical_target)
+}
+
+#[tauri::command]
+pub fn pick_allowed_folder(state: State<ToolsState>) -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new()
+        .set_title("Choose read-only folder for Studio AI")
+        .pick_folder();
+
+    let Some(folder) = picked else {
+        return Ok(None);
+    };
+
+    let canonical = fs::canonicalize(&folder)
+        .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
+
+    let display = canonical.to_string_lossy().to_string();
+    let mut guard = state
+        .allowed_folder
+        .lock()
+        .map_err(|_| "Tools state lock poisoned".to_string())?;
+    *guard = Some(canonical);
+
+    Ok(Some(display))
+}
+
+#[tauri::command]
+pub fn get_allowed_folder(state: State<ToolsState>) -> Result<Option<String>, String> {
+    let guard = state
+        .allowed_folder
+        .lock()
+        .map_err(|_| "Tools state lock poisoned".to_string())?;
+    Ok(guard.as_ref().map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub fn list_folder_files(
+    state: State<ToolsState>,
+    subpath: Option<String>,
+) -> Result<Vec<FileEntry>, String> {
+    let root = {
+        let guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        guard.clone().ok_or_else(|| {
+            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+        })?
+    };
+
+    let target = resolve_safe_path(&root, subpath.as_deref())?;
+    if !target.is_dir() {
+        return Err("Target path is not a directory.".to_string());
+    }
+
+    let canonical_root = fs::canonicalize(&root)
+        .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
+
+    let mut entries = Vec::new();
+    let read_dir =
+        fs::read_dir(&target).map_err(|err| format!("Failed to read directory: {err}"))?;
+
+    for item in read_dir.flatten().take(100) {
+        let path = item.path();
+        let meta = item.metadata().ok();
+        let rel = path
+            .strip_prefix(&canonical_root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .to_string();
+
+        entries.push(FileEntry {
+            name: item.file_name().to_string_lossy().to_string(),
+            path: rel,
+            is_dir: meta.as_ref().map(|m| m.is_dir()).unwrap_or(false),
+            size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+        });
+    }
+
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+    Ok(entries)
+}
+
+#[tauri::command]
+pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String, String> {
+    let root = {
+        let guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        guard.clone().ok_or_else(|| {
+            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+        })?
+    };
+
+    let target = resolve_safe_path(&root, Some(&path))?;
+    if !target.is_file() {
+        return Err("Target path is not a file.".to_string());
+    }
+
+    let bytes = fs::read(&target).map_err(|err| format!("Failed to read file: {err}"))?;
+    let truncated = bytes.len() > MAX_READ_BYTES;
+    let slice = if truncated {
+        &bytes[..MAX_READ_BYTES]
+    } else {
+        &bytes[..]
+    };
+
+    let mut text = String::from_utf8_lossy(slice).to_string();
+    if truncated {
+        text.push_str("\n\n[Truncated at 64 KB]");
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+pub fn set_search_api_key(api_key: String) -> Result<(), String> {
+    let trimmed = api_key.trim();
+    if trimmed.is_empty() {
+        return Err("API key cannot be empty.".to_string());
+    }
+
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_SEARCH_KEY)
+        .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
+    entry
+        .set_password(trimmed)
+        .map_err(|err| format!("Failed to save API key to OS keychain: {err}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn has_search_api_key() -> Result<bool, String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_SEARCH_KEY)
+        .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
+    match entry.get_password() {
+        Ok(val) => Ok(!val.trim().is_empty()),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(err) => Err(format!("Failed to read OS keychain: {err}")),
+    }
+}
+
+#[tauri::command]
+pub fn delete_search_api_key() -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_SEARCH_KEY)
+        .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(err) => Err(format!("Failed to delete API key from OS keychain: {err}")),
+    }
+}
+
+#[tauri::command]
+pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Err("Search query cannot be empty.".to_string());
+    }
+
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_SEARCH_KEY)
+        .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
+    let api_key = entry.get_password().map_err(|err| match err {
+        keyring::Error::NoEntry => {
+            "Web search requires a Brave Search API key. Add one in the Tools dock (stored in your OS keychain)."
+                .to_string()
+        }
+        other => format!("Failed to read Brave Search API key from OS keychain: {other}"),
+    })?;
+
+    let client = reqwest::Client::new();
+    let response = client
+        .get("https://api.search.brave.com/res/v1/web/search")
+        .query(&[("q", trimmed), ("count", "5")])
+        .header("Accept", "application/json")
+        .header("X-Subscription-Token", api_key.trim())
+        .send()
+        .await
+        .map_err(|err| format!("Web search request failed: {err}"))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("Brave Search returned HTTP {status}: {body}"));
+    }
+
+    let parsed: BraveSearchResponse = response
+        .json()
+        .await
+        .map_err(|err| format!("Invalid response from Brave Search: {err}"))?;
+
+    let results = parsed
+        .web
+        .and_then(|w| w.results)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|item| WebSearchResult {
+            title: item.title.unwrap_or_default(),
+            url: item.url.unwrap_or_default(),
+            description: item.description.unwrap_or_default(),
+        })
+        .collect();
+
+    Ok(results)
+}

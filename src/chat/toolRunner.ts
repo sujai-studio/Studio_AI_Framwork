@@ -1,0 +1,200 @@
+import {
+  listFolderFiles,
+  readFolderFile,
+  saveMemory,
+  searchMemories,
+  webSearch,
+  type OllamaToolDefinition,
+} from '../adapters';
+import { useRegistryStore } from '../registry';
+
+export interface ToolExecutionContext {
+  activeModel: string;
+}
+
+export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'get_studio_status',
+      description: 'Get the current local time, active Ollama model, and enabled Studio AI tools.',
+      parameters: {
+        type: 'object',
+        properties: {},
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_files',
+      description: 'List files and folders inside the user-selected read-only folder.',
+      parameters: {
+        type: 'object',
+        properties: {
+          subpath: {
+            type: 'string',
+            description: 'Optional relative subfolder path inside the allowed folder.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_file',
+      description: 'Read UTF-8 text from a file inside the user-selected read-only folder.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Relative path to the file inside the allowed folder.',
+          },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'web_search',
+      description: 'Search the web using Brave Search API (requires API key in OS keychain).',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Search query string.',
+          },
+        },
+        required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'memory_search',
+      description: 'Search saved facts in local SQLite memory.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Keywords to search in saved memories.',
+          },
+        },
+        required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_memory',
+      description: 'Save a new fact about the user or project to local SQLite memory.',
+      parameters: {
+        type: 'object',
+        properties: {
+          key: {
+            type: 'string',
+            description: 'Short label or topic for the fact (e.g. "preferred_language").',
+          },
+          content: {
+            type: 'string',
+            description: 'The fact to remember.',
+          },
+        },
+        required: ['key', 'content'],
+      },
+    },
+  },
+] as const;
+
+const RISKY_TOOLS = new Set<string>(['list_files', 'read_file', 'web_search', 'save_memory']);
+
+export function toolRequiresApproval(name: string): boolean {
+  return RISKY_TOOLS.has(name);
+}
+
+export function describeToolAction(name: string, args: Record<string, unknown>): string {
+  switch (name) {
+    case 'list_files': {
+      const sub = typeof args.subpath === 'string' && args.subpath ? args.subpath : '.';
+      return `List files in "${sub}"`;
+    }
+    case 'read_file': {
+      const p = typeof args.path === 'string' ? args.path : '(missing path)';
+      return `Read file "${p}"`;
+    }
+    case 'web_search': {
+      const q = typeof args.query === 'string' ? args.query : '';
+      return `Search web for "${q}"`;
+    }
+    case 'save_memory': {
+      const k = typeof args.key === 'string' ? args.key : 'fact';
+      return `Save memory "${k}"`;
+    }
+    case 'memory_search': {
+      const q = typeof args.query === 'string' ? args.query : '';
+      return `Search memory for "${q}"`;
+    }
+    case 'get_studio_status':
+      return 'Check Studio AI status';
+    default:
+      return `Run ${name}`;
+  }
+}
+
+export async function executeStudioTool(
+  name: string,
+  args: Record<string, unknown>,
+  context: ToolExecutionContext,
+): Promise<string> {
+  switch (name) {
+    case 'get_studio_status': {
+      const enabledManifests = useRegistryStore
+        .getState()
+        .manifests.filter((m) => m.enabled)
+        .map((m) => m.name);
+      return JSON.stringify({
+        localTime: new Date().toISOString(),
+        activeModel: context.activeModel,
+        enabledCapabilities: enabledManifests,
+      });
+    }
+    case 'list_files': {
+      const subpath = typeof args.subpath === 'string' ? args.subpath : undefined;
+      const entries = await listFolderFiles(subpath);
+      return JSON.stringify(entries);
+    }
+    case 'read_file': {
+      const filePath = typeof args.path === 'string' ? args.path : '';
+      if (!filePath.trim()) {
+        throw new Error('read_file requires a non-empty "path" argument.');
+      }
+      return await readFolderFile(filePath);
+    }
+    case 'web_search': {
+      const query = typeof args.query === 'string' ? args.query : '';
+      const results = await webSearch(query);
+      return JSON.stringify(results);
+    }
+    case 'memory_search': {
+      const query = typeof args.query === 'string' ? args.query : '';
+      const matches = await searchMemories(query, 6);
+      return JSON.stringify(matches);
+    }
+    case 'save_memory': {
+      const key = typeof args.key === 'string' ? args.key : '';
+      const content = typeof args.content === 'string' ? args.content : '';
+      const saved = await saveMemory(key, content);
+      return JSON.stringify(saved);
+    }
+    default:
+      throw new Error(`Unknown tool "${name}".`);
+  }
+}

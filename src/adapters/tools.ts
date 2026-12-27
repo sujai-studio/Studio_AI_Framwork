@@ -1,0 +1,65 @@
+import { invoke } from '@tauri-apps/api/core';
+import { isTauriRuntime } from './ollama';
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+}
+
+export interface WebSearchResult {
+  title: string;
+  url: string;
+  description: string;
+}
+
+function assertTauri(): void {
+  if (!isTauriRuntime()) {
+    throw new Error('This tool requires the Tauri desktop runtime (run `npm run tauri dev`).');
+  }
+}
+
+export async function pickAllowedFolder(): Promise<string | null> {
+  assertTauri();
+  return invoke<string | null>('pick_allowed_folder');
+}
+
+export async function getAllowedFolder(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>('get_allowed_folder');
+}
+
+export async function listFolderFiles(subpath?: string): Promise<FileEntry[]> {
+  assertTauri();
+  return invoke<FileEntry[]>('list_folder_files', { subpath: subpath ?? null });
+}
+
+export async function readFolderFile(path: string): Promise<string> {
+  assertTauri();
+  return invoke<string>('read_folder_file', { path });
+}
+
+export async function setSearchApiKey(apiKey: string): Promise<void> {
+  assertTauri();
+  await invoke('set_search_api_key', { apiKey });
+}
+
+export async function hasSearchApiKey(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>('has_search_api_key');
+}
+
+export async function deleteSearchApiKey(): Promise<void> {
+  assertTauri();
+  await invoke('delete_search_api_key');
+}
+
+export async function webSearch(query: string): Promise<WebSearchResult[]> {
+  assertTauri();
+  return invoke<WebSearchResult[]>('web_search', { query });
+}

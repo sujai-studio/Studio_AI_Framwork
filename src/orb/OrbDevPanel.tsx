@@ -1,0 +1,240 @@
+import { useState, type ReactElement } from 'react';
+import { ORB_STATES, QUALITY_TIERS, type OrbState, type QualityTier } from './orbStateMachine';
+import { useOrbStore } from './useOrbStore';
+import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import './OrbDevPanel.css';
+
+const QUALITY_KEYS: readonly QualityTier[] = ['low', 'medium', 'high', 'ultra'];
+
+export function OrbDevPanel(): ReactElement {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const state = useOrbStore((s) => s.state);
+  const energy = useOrbStore((s) => s.energy);
+  const progress = useOrbStore((s) => s.progress);
+  const audioBands = useOrbStore((s) => s.audioBands);
+  const quality = useOrbStore((s) => s.quality);
+  const fps = useOrbStore((s) => s.fps);
+  const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
+
+  const setState = useOrbStore((s) => s.setState);
+  const setEnergy = useOrbStore((s) => s.setEnergy);
+  const setProgress = useOrbStore((s) => s.setProgress);
+  const setAudioBands = useOrbStore((s) => s.setAudioBands);
+  const setQuality = useOrbStore((s) => s.setQuality);
+  const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
+  const triggerError = useOrbStore((s) => s.triggerError);
+
+  const osReducedMotion = usePrefersReducedMotion();
+  const effectiveReducedMotion = reducedMotionOverride ?? osReducedMotion;
+
+  const handleStateClick = (next: OrbState): void => {
+    if (next === 'error') {
+      triggerError();
+      return;
+    }
+    setState(next);
+  };
+
+  return (
+    <div className="orb-dev" aria-label="Orb developer controls">
+      {isOpen && (
+        <div className="orb-dev__panel" role="region" aria-label="Orb dev panel">
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>State</span>
+              <span>{QUALITY_TIERS[quality].count.toLocaleString()} pts</span>
+            </div>
+            <div className="orb-dev__states">
+              {ORB_STATES.map((orbState) => (
+                <button
+                  key={orbState}
+                  type="button"
+                  className={`orb-dev__chip${state === orbState ? ' orb-dev__chip--active' : ''}`}
+                  onClick={() => {
+                    handleStateClick(orbState);
+                  }}
+                >
+                  {orbState}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>Task Progress</span>
+              <span>
+                {progress.step}/{progress.total}
+              </span>
+            </div>
+            <div className="orb-dev__row">
+              <input
+                type="range"
+                className="orb-dev__slider"
+                min={0}
+                max={Math.max(1, progress.total)}
+                step={1}
+                value={progress.step}
+                aria-label="Task progress step"
+                onChange={(event) => {
+                  setProgress({
+                    ...progress,
+                    step: Number(event.target.value),
+                  });
+                }}
+              />
+            </div>
+            <input
+              type="text"
+              className="orb-dev__input"
+              value={progress.label}
+              aria-label="Task progress label"
+              onChange={(event) => {
+                setProgress({
+                  ...progress,
+                  label: event.target.value,
+                });
+              }}
+            />
+          </div>
+
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>Energy</span>
+              <span>{energy.toFixed(2)}</span>
+            </div>
+            <input
+              type="range"
+              className="orb-dev__slider"
+              min={0}
+              max={1}
+              step={0.01}
+              value={energy}
+              aria-label="Orb energy"
+              onChange={(event) => {
+                setEnergy(Number(event.target.value));
+              }}
+            />
+          </div>
+
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>Audio Bands (L / M / H)</span>
+              <span>
+                {audioBands.low.toFixed(1)} / {audioBands.mid.toFixed(1)} /{' '}
+                {audioBands.high.toFixed(1)}
+              </span>
+            </div>
+            <div className="orb-dev__row">
+              <input
+                type="range"
+                className="orb-dev__slider"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioBands.low}
+                aria-label="Low audio band"
+                onChange={(event) => {
+                  setAudioBands({ ...audioBands, low: Number(event.target.value) });
+                }}
+              />
+              <input
+                type="range"
+                className="orb-dev__slider"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioBands.mid}
+                aria-label="Mid audio band"
+                onChange={(event) => {
+                  setAudioBands({ ...audioBands, mid: Number(event.target.value) });
+                }}
+              />
+              <input
+                type="range"
+                className="orb-dev__slider"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioBands.high}
+                aria-label="High audio band"
+                onChange={(event) => {
+                  setAudioBands({ ...audioBands, high: Number(event.target.value) });
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>Quality Tier</span>
+            </div>
+            <div className="orb-dev__states">
+              {QUALITY_KEYS.map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  className={`orb-dev__chip${quality === tier ? ' orb-dev__chip--active' : ''}`}
+                  onClick={() => {
+                    setQuality(tier);
+                  }}
+                >
+                  {QUALITY_TIERS[tier].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="orb-dev__section">
+            <div className="orb-dev__label">
+              <span>Motion</span>
+              <span>{effectiveReducedMotion ? 'Reduced' : 'Full'}</span>
+            </div>
+            <div className="orb-dev__row">
+              <button
+                type="button"
+                className={`orb-dev__chip${reducedMotionOverride === null ? ' orb-dev__chip--active' : ''}`}
+                onClick={() => {
+                  setReducedMotionOverride(null);
+                }}
+              >
+                Auto
+              </button>
+              <button
+                type="button"
+                className={`orb-dev__chip${reducedMotionOverride === true ? ' orb-dev__chip--active' : ''}`}
+                onClick={() => {
+                  setReducedMotionOverride(true);
+                }}
+              >
+                Reduced
+              </button>
+              <button
+                type="button"
+                className={`orb-dev__chip${reducedMotionOverride === false ? ' orb-dev__chip--active' : ''}`}
+                onClick={() => {
+                  setReducedMotionOverride(false);
+                }}
+              >
+                Full
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="button"
+        className="orb-dev__toggle"
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen((prev) => !prev);
+        }}
+      >
+        <span>Orb: {state}</span>
+        <span className="orb-dev__fps">{fps} FPS</span>
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,41 @@
+mod memory;
+mod ollama;
+mod tools;
+
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(tools::ToolsState::default())
+        .setup(|app| {
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|err| Box::<dyn std::error::Error>::from(err.to_string()))?;
+            let db_path = data_dir.join("memory.db");
+            let db = memory::MemoryDb::open(&db_path)
+                .map_err(Box::<dyn std::error::Error>::from)?;
+            app.manage(db);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            ollama::ollama_list_models,
+            ollama::ollama_chat,
+            tools::pick_allowed_folder,
+            tools::get_allowed_folder,
+            tools::list_folder_files,
+            tools::read_folder_file,
+            tools::set_search_api_key,
+            tools::has_search_api_key,
+            tools::delete_search_api_key,
+            tools::web_search,
+            memory::memory_list,
+            memory::memory_save,
+            memory::memory_update,
+            memory::memory_delete,
+            memory::memory_search,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

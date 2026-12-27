@@ -1,0 +1,81 @@
+import type { Manifest } from './manifest';
+
+export const SAMPLE_MANIFESTS: readonly Manifest[] = [
+  // Tools
+  {
+    id: 'tool.ollama-tools',
+    type: 'tools',
+    name: 'Ollama Tool Calling',
+    icon: 'terminal',
+    permissions: ['ollama:tools'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'Enable multi-step tool loop with user approval.',
+  },
+  {
+    id: 'tool.workspace-files',
+    type: 'tools',
+    name: 'Read-Only Folder Access',
+    icon: 'folder',
+    permissions: ['fs:read'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'List and read files inside your chosen folder.',
+  },
+  {
+    id: 'tool.web-search',
+    type: 'tools',
+    name: 'Brave Web Search',
+    icon: 'globe',
+    permissions: ['network:search', 'keychain:read'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'Search the web using an API key stored in the OS keychain.',
+  },
+
+  // Agents
+  {
+    id: 'agent.assistant',
+    type: 'agents',
+    name: 'Studio Assistant',
+    icon: 'layers',
+    permissions: ['ollama:chat', 'memory:read'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'Local conversational assistant powered by Ollama.',
+  },
+
+  // Features
+  {
+    id: 'feature.developer-mode',
+    type: 'features',
+    name: 'Developer Mode',
+    icon: 'spark',
+    permissions: ['ui:devtools'],
+    settingsSchema: {},
+    enabled: false,
+    description: 'Show FPS badge and orb state preview controls.',
+  },
+  {
+    id: 'feature.reduced-motion',
+    type: 'features',
+    name: 'Reduced Motion',
+    icon: 'spark',
+    permissions: ['ui:a11y'],
+    settingsSchema: {},
+    enabled: false,
+    description: 'Minimize orb motion and spring animations.',
+  },
+
+  // Memory
+  {
+    id: 'memory.sqlite',
+    type: 'memory',
+    name: 'SQLite Fact Memory',
+    icon: 'database',
+    permissions: ['sqlite:read', 'sqlite:write'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'Persistent facts injected into relevant replies.',
+  },
+] as const;

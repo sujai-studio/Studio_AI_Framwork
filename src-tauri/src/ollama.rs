@@ -1,0 +1,314 @@
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter};
+
+const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaModelDetails {
+    pub format: Option<String>,
+    pub family: Option<String>,
+    pub parameter_size: Option<String>,
+    pub quantization_level: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaModel {
+    pub name: String,
+    pub model: Option<String>,
+    pub modified_at: Option<String>,
+    pub size: Option<u64>,
+    pub digest: Option<String>,
+    pub details: Option<OllamaModelDetails>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaTagsResponse {
+    models: Option<Vec<OllamaModel>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaToolFunctionCall {
+    pub name: String,
+    pub arguments: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaToolCall {
+    pub function: OllamaToolFunctionCall,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaChatMessage {
+    pub role: String,
+    pub content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Vec<OllamaToolCall>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaToolFunctionDef {
+    pub name: String,
+    pub description: String,
+    pub parameters: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaToolDefinition {
+    #[serde(rename = "type")]
+    pub tool_type: String,
+    pub function: OllamaToolFunctionDef,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaChatRequest {
+    pub request_id: String,
+    pub model: String,
+    pub messages: Vec<OllamaChatMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<OllamaToolDefinition>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub think: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+struct OllamaApiChatPayload<'a> {
+    model: &'a str,
+    messages: &'a [OllamaChatMessage],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: &'a Option<Vec<OllamaToolDefinition>>,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    think: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keep_alive: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    options: &'a Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaApiChatChunk {
+    message: Option<OllamaChatMessage>,
+    done: Option<bool>,
+    done_reason: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OllamaChatChunkEvent {
+    pub request_id: String,
+    pub delta: String,
+    pub thinking_delta: String,
+    pub tool_calls: Vec<OllamaToolCall>,
+    pub done: bool,
+    pub done_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OllamaChatResult {
+    pub content: String,
+    pub thinking: String,
+    pub tool_calls: Vec<OllamaToolCall>,
+    pub done_reason: Option<String>,
+}
+
+fn normalize_base_url(base_url: Option<String>) -> String {
+    base_url
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| DEFAULT_OLLAMA_URL.to_string())
+}
+
+fn format_connection_error(err: &reqwest::Error, url: &str) -> String {
+    if err.is_connect() || err.is_timeout() {
+        return format!(
+            "Ollama is not running at {url}. Start Ollama and try again."
+        );
+    }
+    format!("Failed to communicate with Ollama at {url}: {err}")
+}
+
+#[tauri::command]
+pub async fn ollama_list_models(base_url: Option<String>) -> Result<Vec<OllamaModel>, String> {
+    let base = normalize_base_url(base_url);
+    let url = format!("{base}/api/tags");
+
+    let client = reqwest::Client::new();
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|err| format_connection_error(&err, &base))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("Ollama returned HTTP {status}: {body}"));
+    }
+
+    let parsed: OllamaTagsResponse = response
+        .json()
+        .await
+        .map_err(|err| format!("Invalid response from Ollama /api/tags: {err}"))?;
+
+    Ok(parsed.models.unwrap_or_default())
+}
+
+#[tauri::command]
+pub async fn ollama_chat(
+    app: AppHandle,
+    request: OllamaChatRequest,
+    base_url: Option<String>,
+) -> Result<OllamaChatResult, String> {
+    let base = normalize_base_url(base_url);
+    let url = format!("{base}/api/chat");
+    let stream_enabled = request.stream.unwrap_or(true);
+
+    let payload = OllamaApiChatPayload {
+        model: &request.model,
+        messages: &request.messages,
+        tools: &request.tools,
+        stream: stream_enabled,
+        think: request.think,
+        keep_alive: &request.keep_alive,
+        options: &request.options,
+    };
+
+    let client = reqwest::Client::new();
+    let response = client
+        .post(&url)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|err| format_connection_error(&err, &base))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("Ollama chat failed with HTTP {status}: {body}"));
+    }
+
+    if !stream_enabled {
+        let chunk: OllamaApiChatChunk = response
+            .json()
+            .await
+            .map_err(|err| format!("Invalid response from Ollama /api/chat: {err}"))?;
+
+        if let Some(err_msg) = chunk.error {
+            return Err(format!("Ollama error: {err_msg}"));
+        }
+
+        let msg = chunk.message.unwrap_or(OllamaChatMessage {
+            role: "assistant".to_string(),
+            content: String::new(),
+            thinking: None,
+            tool_calls: None,
+            tool_name: None,
+        });
+        let thinking = msg.thinking.unwrap_or_default();
+        let tool_calls = msg.tool_calls.unwrap_or_default();
+
+        let event = OllamaChatChunkEvent {
+            request_id: request.request_id.clone(),
+            delta: msg.content.clone(),
+            thinking_delta: thinking.clone(),
+            tool_calls: tool_calls.clone(),
+            done: true,
+            done_reason: chunk.done_reason.clone(),
+        };
+        let _ = app.emit("ollama://chat-chunk", &event);
+
+        return Ok(OllamaChatResult {
+            content: msg.content,
+            thinking,
+            tool_calls,
+            done_reason: chunk.done_reason,
+        });
+    }
+
+    let mut full_content = String::new();
+    let mut full_thinking = String::new();
+    let mut all_tool_calls: Vec<OllamaToolCall> = Vec::new();
+    let mut final_done_reason: Option<String> = None;
+    let mut buffer = String::new();
+    let mut byte_stream = response.bytes_stream();
+
+    while let Some(item) = byte_stream.next().await {
+        let bytes = item.map_err(|err| format!("Stream read error from Ollama: {err}"))?;
+        buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+        while let Some(newline_idx) = buffer.find('\n') {
+            let line = buffer[..newline_idx].trim().to_string();
+            buffer.drain(..=newline_idx);
+
+            if line.is_empty() {
+                continue;
+            }
+
+            let chunk: OllamaApiChatChunk = serde_json::from_str(&line)
+                .map_err(|err| format!("Failed to parse Ollama stream chunk: {err}"))?;
+
+            if let Some(err_msg) = chunk.error {
+                return Err(format!("Ollama error: {err_msg}"));
+            }
+
+            let delta = chunk
+                .message
+                .as_ref()
+                .map(|m| m.content.clone())
+                .unwrap_or_default();
+            let thinking_delta = chunk
+                .message
+                .as_ref()
+                .and_then(|m| m.thinking.clone())
+                .unwrap_or_default();
+            let chunk_tools = chunk
+                .message
+                .and_then(|m| m.tool_calls)
+                .unwrap_or_default();
+
+            if !delta.is_empty() {
+                full_content.push_str(&delta);
+            }
+            if !thinking_delta.is_empty() {
+                full_thinking.push_str(&thinking_delta);
+            }
+            if !chunk_tools.is_empty() {
+                all_tool_calls.extend(chunk_tools.iter().cloned());
+            }
+
+            let is_done = chunk.done.unwrap_or(false);
+            if is_done {
+                final_done_reason = chunk.done_reason.clone();
+            }
+
+            let event = OllamaChatChunkEvent {
+                request_id: request.request_id.clone(),
+                delta,
+                thinking_delta,
+                tool_calls: chunk_tools,
+                done: is_done,
+                done_reason: chunk.done_reason,
+            };
+            let _ = app.emit("ollama://chat-chunk", &event);
+        }
+    }
+
+    Ok(OllamaChatResult {
+        content: full_content,
+        thinking: full_thinking,
+        tool_calls: all_tool_calls,
+        done_reason: final_done_reason,
+    })
+}
