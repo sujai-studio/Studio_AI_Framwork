@@ -10,9 +10,14 @@ export type OrbAreaProps = ParticleSphereProps;
 
 function getWideScreenShiftRatio(): number {
   if (typeof window === 'undefined') {
-    return -0.14;
+    return -0.15;
   }
-  return window.innerWidth > 900 ? -0.14 : 0;
+  const w = window.innerWidth;
+  if (w <= 900 || w <= 0) {
+    return 0;
+  }
+  const chatWidth = Math.min(390, Math.max(320, w * 0.28));
+  return -(chatWidth + 24) / (2 * w);
 }
 
 export function OrbArea(props: OrbAreaProps): ReactElement {

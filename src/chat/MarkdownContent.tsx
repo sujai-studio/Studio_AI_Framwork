@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import './MarkdownContent.css';
 
 interface MarkdownSegment {
@@ -42,6 +42,22 @@ function splitMarkdownSegments(markdown: string): MarkdownSegment[] {
 
 function CodeBlock({ code, language }: { code: string; language: string }): ReactElement {
   const [copied, setCopied] = useState(false);
+  const [fadeLeft, setFadeLeft] = useState(false);
+  const [fadeRight, setFadeRight] = useState(false);
+  const preRef = useRef<HTMLPreElement>(null);
+
+  const updateFade = useCallback((): void => {
+    const el = preRef.current;
+    if (!el) {
+      return;
+    }
+    setFadeLeft(el.scrollLeft > 4);
+    setFadeRight(el.scrollWidth - el.scrollLeft - el.clientWidth > 4);
+  }, []);
+
+  useEffect(() => {
+    updateFade();
+  }, [code, updateFade]);
 
   const handleCopy = (): void => {
     void navigator.clipboard.writeText(code).then(() => {
@@ -51,6 +67,14 @@ function CodeBlock({ code, language }: { code: string; language: string }): Reac
       }, 1500);
     });
   };
+
+  const preClass = [
+    'md-code__pre',
+    fadeLeft ? 'md-code__pre--fade-left' : '',
+    fadeRight ? 'md-code__pre--fade-right' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="md-code">
@@ -66,7 +90,7 @@ function CodeBlock({ code, language }: { code: string; language: string }): Reac
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="md-code__pre">
+      <pre ref={preRef} className={preClass} onScroll={updateFade}>
         <code>{code}</code>
       </pre>
     </div>

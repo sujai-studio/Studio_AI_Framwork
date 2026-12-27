@@ -9,7 +9,7 @@
 .orb-area__glow {
   position: absolute;
   top: 50%;
-  left: calc(50% - clamp(150px, 14vw, 190px));
+  left: calc(50% - (clamp(320px, 28vw, 390px) + 24px) / 2);
   width: clamp(190px, 45vh, 420px);
   height: clamp(190px, 45vh, 420px);
   transform: translate(-50%, -50%);
@@ -33,7 +33,7 @@
 .orb-area__progress {
   position: fixed;
   bottom: 92px;
-  left: calc(50% - clamp(150px, 14vw, 190px));
+  left: calc(50% - (clamp(320px, 28vw, 390px) + 24px) / 2);
   transform: translateX(-50%);
   z-index: 15;
   display: inline-flex;

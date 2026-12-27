@@ -30,12 +30,12 @@
   --surface-glass-elevated: rgba(255, 255, 255, 0.86);
   --surface-pill: rgba(0, 0, 0, 0.05);
 
-  --border-hairline: rgba(0, 0, 0, 0.09);
-  --border-hairline-strong: rgba(0, 0, 0, 0.16);
+  --border-hairline: rgba(0, 0, 0, 0.12);
+  --border-hairline-strong: rgba(0, 0, 0, 0.2);
 
   --text-primary: #1d1d1f;
-  --text-secondary: rgba(29, 29, 31, 0.8);
-  --text-muted: #6e6e73;
+  --text-secondary: rgba(29, 29, 31, 0.84);
+  --text-muted: #636368;
 
   --accent-primary: #0a84ff;
   --accent-soft: rgba(10, 132, 255, 0.12);
