@@ -2,15 +2,38 @@
 logs
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
 
 # Dependencies
 node_modules
 
-# Build outputs
+# Build & release outputs
 dist
 dist-ssr
 src-tauri/target
+src-tauri/gen/schemas
 
 # Editor / OS
 .DS_Store
+Thumbs.db
 *.local
+.vscode/*
+!.vscode/extensions.json
