@@ -94,7 +94,19 @@ export function LeftRail(): ReactElement {
   const developerMode = useAppStore((s) => s.developerMode);
   const setDeveloperMode = useAppStore((s) => s.setDeveloperMode);
   const userName = useAppStore((s) => s.userName);
+  const activeView = useAppStore((s) => s.activeView);
+  const setActiveView = useAppStore((s) => s.setActiveView);
+  const requestedDrawer = useAppStore((s) => s.requestedDrawer);
+  const requestDrawer = useAppStore((s) => s.requestDrawer);
   const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
+
+  useEffect(() => {
+    if (requestedDrawer) {
+      setQuery('');
+      setActiveDrawer(requestedDrawer);
+      requestDrawer(null);
+    }
+  }, [requestedDrawer, requestDrawer]);
 
   useEffect(() => {
     setManifestEnabled('feature.developer-mode', developerMode);
@@ -213,6 +225,7 @@ export function LeftRail(): ReactElement {
     setQuery('');
     if (id === 'home') {
       setActiveDrawer(null);
+      setActiveView('home');
       return;
     }
     setActiveDrawer((current) => (current === id ? null : id));
@@ -236,7 +249,10 @@ export function LeftRail(): ReactElement {
           {primaryItems.map((item) => {
             const index = RAIL_ITEMS.findIndex((r) => r.id === item.id);
             const Icon = item.icon;
-            const isActive = item.id === 'home' ? activeDrawer === null : activeDrawer === item.id;
+            const isActive =
+              item.id === 'home'
+                ? activeView === 'home' && activeDrawer === null
+                : activeDrawer === item.id;
             return (
               <button
                 key={item.id}

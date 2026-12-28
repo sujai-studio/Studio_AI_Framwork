@@ -19,6 +19,11 @@
     color var(--duration-spring) var(--spring-fluid);
 }
 
+.app-shell[data-view='home'] {
+  display: block;
+  padding: 0;
+}
+
 .app-shell__orb {
   grid-area: orb;
   min-width: 0;

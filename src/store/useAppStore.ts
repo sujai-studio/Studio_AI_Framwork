@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 export type ThemeMode = 'dark' | 'light';
+export type AppView = 'home' | 'chat';
+export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
 const CLOUD_CONSENT_KEY = 'studio-ai.cloud-consent.v1';
@@ -58,6 +60,9 @@ function loadCloudConsent(): Record<string, boolean> {
 
 export interface AppState {
   theme: ThemeMode;
+  activeView: AppView;
+  requestedDrawer: RequestedDrawer;
+  isSearchChatsOpen: boolean;
   isSheetOpen: boolean;
   developerMode: boolean;
   hasCompletedOnboarding: boolean;
@@ -66,6 +71,9 @@ export interface AppState {
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  setActiveView: (view: AppView) => void;
+  requestDrawer: (drawer: RequestedDrawer) => void;
+  setSearchChatsOpen: (open: boolean) => void;
   setSheetOpen: (open: boolean) => void;
   toggleSheet: () => void;
   setDeveloperMode: (enabled: boolean) => void;
@@ -79,6 +87,9 @@ export interface AppState {
 
 export const useAppStore = create<AppState>()((set) => ({
   theme: 'dark',
+  activeView: 'home',
+  requestedDrawer: null,
+  isSearchChatsOpen: false,
   isSheetOpen: false,
   developerMode: false,
   hasCompletedOnboarding: loadOnboardingDone(),
@@ -91,6 +102,15 @@ export const useAppStore = create<AppState>()((set) => ({
   },
   toggleTheme: () => {
     set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+  },
+  setActiveView: (activeView) => {
+    set({ activeView });
+  },
+  requestDrawer: (requestedDrawer) => {
+    set({ requestedDrawer });
+  },
+  setSearchChatsOpen: (isSearchChatsOpen) => {
+    set({ isSearchChatsOpen });
   },
   setSheetOpen: (isSheetOpen) => {
     set({ isSheetOpen });

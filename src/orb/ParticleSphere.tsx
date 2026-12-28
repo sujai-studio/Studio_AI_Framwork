@@ -17,6 +17,8 @@ export interface ParticleSphereProps {
   alphaScale?: number;
   dpr?: [number, number];
   horizontalShiftRatio?: number;
+  verticalShiftRatio?: number;
+  orbScale?: number;
   reducedMotion?: boolean;
   errorNonce?: number;
   onFpsUpdate?: (fps: number) => void;
@@ -32,6 +34,8 @@ interface ParticleCloudProps {
   sizeScale: number;
   alphaScale: number;
   horizontalShiftRatio: number;
+  verticalShiftRatio: number;
+  orbScale: number;
   reducedMotion: boolean;
   errorNonce: number;
   paused: boolean;
@@ -50,6 +54,8 @@ function ParticleCloud({
   sizeScale,
   alphaScale,
   horizontalShiftRatio,
+  verticalShiftRatio,
+  orbScale,
   reducedMotion,
   errorNonce,
   paused,
@@ -225,6 +231,8 @@ function ParticleCloud({
 
     if (pointsRef.current) {
       pointsRef.current.position.x = viewport.width * horizontalShiftRatio;
+      pointsRef.current.position.y = viewport.height * verticalShiftRatio;
+      pointsRef.current.scale.setScalar(orbScale);
       if (!reducedMotion) {
         pointsRef.current.rotation.y += clampedDelta * (0.08 + energy * 0.18);
       }
@@ -245,6 +253,8 @@ export function ParticleSphere({
   alphaScale = 0.45,
   dpr = [1, 2],
   horizontalShiftRatio = 0,
+  verticalShiftRatio = 0,
+  orbScale = 1,
   reducedMotion,
   errorNonce = 0,
   onFpsUpdate,
@@ -290,6 +300,8 @@ export function ParticleSphere({
         sizeScale={sizeScale}
         alphaScale={alphaScale}
         horizontalShiftRatio={horizontalShiftRatio}
+        verticalShiftRatio={verticalShiftRatio}
+        orbScale={orbScale}
         reducedMotion={effectiveReducedMotion}
         errorNonce={errorNonce}
         paused={isHidden}

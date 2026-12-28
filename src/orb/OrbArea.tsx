@@ -20,9 +20,29 @@ function getWideScreenShiftRatio(): number {
   return -(chatWidth + 24) / (2 * w);
 }
 
-export function OrbArea(props: OrbAreaProps): ReactElement {
-  const [shiftRatio, setShiftRatio] = useState<number>(getWideScreenShiftRatio);
+function getHomeOrbScale(): number {
+  if (typeof window === 'undefined' || window.innerHeight <= 0) {
+    return 0.27;
+  }
+  // Base sphere diameter is ~45% of viewport height; target ~96px diameter on Home.
+  const basePx = window.innerHeight * 0.45;
+  return Math.min(0.45, Math.max(0.2, 96 / basePx));
+}
 
+function getHomeVerticalShiftRatio(): number {
+  if (typeof window === 'undefined' || window.innerHeight <= 0) {
+    return 0.25;
+  }
+  // Place the 96px orb cleanly above the centered greeting block.
+  return window.innerHeight < 700 ? 0.27 : 0.24;
+}
+
+export function OrbArea(props: OrbAreaProps): ReactElement {
+  const [chatShiftRatio, setChatShiftRatio] = useState<number>(getWideScreenShiftRatio);
+  const [homeOrbScale, setHomeOrbScale] = useState<number>(getHomeOrbScale);
+  const [homeVerticalShift, setHomeVerticalShift] = useState<number>(getHomeVerticalShiftRatio);
+
+  const activeView = useAppStore((s) => s.activeView);
   const state = useOrbStore((s) => s.state);
   const energy = useOrbStore((s) => s.energy);
   const progress = useOrbStore((s) => s.progress);
@@ -35,7 +55,9 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
 
   useEffect(() => {
     const handleResize = (): void => {
-      setShiftRatio(getWideScreenShiftRatio());
+      setChatShiftRatio(getWideScreenShiftRatio());
+      setHomeOrbScale(getHomeOrbScale());
+      setHomeVerticalShift(getHomeVerticalShiftRatio());
     };
     window.addEventListener('resize', handleResize);
     return () => {
@@ -46,9 +68,10 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
   const tier = QUALITY_TIERS[quality];
   const normalizedProgress = normalizeProgress(progress);
   const resolvedReducedMotion = props.reducedMotion ?? reducedMotionOverride;
+  const isHome = activeView === 'home';
 
   return (
-    <section className="orb-area" aria-label="Orb area">
+    <section className="orb-area" data-view={activeView} aria-label="Orb area">
       <div className="orb-area__glow" aria-hidden="true" />
       <div className="orb-area__canvas" data-testid="orb-stage">
         <ParticleSphere
@@ -60,7 +83,9 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
           sizeScale={props.sizeScale ?? tier.pointSizeScale}
           alphaScale={props.alphaScale ?? tier.alphaScale}
           dpr={props.dpr ?? tier.dpr}
-          horizontalShiftRatio={props.horizontalShiftRatio ?? shiftRatio}
+          horizontalShiftRatio={props.horizontalShiftRatio ?? (isHome ? 0 : chatShiftRatio)}
+          verticalShiftRatio={props.verticalShiftRatio ?? (isHome ? homeVerticalShift : 0)}
+          orbScale={props.orbScale ?? (isHome ? homeOrbScale : 1)}
           errorNonce={props.errorNonce ?? errorNonce}
           onFpsUpdate={props.onFpsUpdate ?? setFps}
           {...(props.color !== undefined ? { color: props.color } : {})}

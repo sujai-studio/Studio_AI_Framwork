@@ -90,6 +90,7 @@ export interface ChatStoreState {
   initializeChatStore: () => Promise<void>;
   selectThread: (threadId: string) => Promise<void>;
   createThread: (title?: string) => Promise<string>;
+  startNewChat: () => Promise<string>;
   renameThread: (threadId: string, title: string) => Promise<void>;
   deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
@@ -389,6 +390,17 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       messages: [],
     }));
     return created.id;
+  },
+
+  startNewChat: async () => {
+    const { activeThreadId, messages, isStreaming, stopStreaming, createThread } = get();
+    if (isStreaming) {
+      stopStreaming();
+    }
+    if (activeThreadId && messages.length === 0) {
+      return activeThreadId;
+    }
+    return createThread('New Chat');
   },
 
   renameThread: async (threadId, title) => {

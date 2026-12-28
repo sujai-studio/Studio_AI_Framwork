@@ -2,6 +2,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useChatStore } from '../chat';
 import { pluralize } from '../core';
+import { useAppStore } from '../store';
 
 interface ChatsDrawerPanelProps {
   readonly query: string;
@@ -12,9 +13,10 @@ export function ChatsDrawerPanel({ query, onSelectThread }: ChatsDrawerPanelProp
   const threads = useChatStore((s) => s.threads);
   const activeThreadId = useChatStore((s) => s.activeThreadId);
   const selectThread = useChatStore((s) => s.selectThread);
-  const createThread = useChatStore((s) => s.createThread);
+  const startNewChat = useChatStore((s) => s.startNewChat);
   const renameThread = useChatStore((s) => s.renameThread);
   const deleteThread = useChatStore((s) => s.deleteThread);
+  const setActiveView = useAppStore((s) => s.setActiveView);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -33,7 +35,8 @@ export function ChatsDrawerPanel({ query, onSelectThread }: ChatsDrawerPanelProp
           type="button"
           className="dock-panel__use-btn dock-panel__use-btn--active"
           onClick={() => {
-            void createThread().then(() => {
+            void startNewChat().then(() => {
+              setActiveView('home');
               onSelectThread?.();
             });
           }}
@@ -107,6 +110,8 @@ export function ChatsDrawerPanel({ query, onSelectThread }: ChatsDrawerPanelProp
                     className="rail-chat-row__select"
                     onClick={() => {
                       void selectThread(thread.id).then(() => {
+                        const hasMessages = useChatStore.getState().messages.length > 0;
+                        setActiveView(hasMessages ? 'chat' : 'home');
                         onSelectThread?.();
                       });
                     }}

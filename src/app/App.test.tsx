@@ -12,6 +12,7 @@ describe('App', () => {
     window.localStorage.clear();
     useAppStore.setState({
       theme: 'dark',
+      activeView: 'home',
       isSheetOpen: false,
       developerMode: false,
       hasCompletedOnboarding: true,
@@ -20,15 +21,16 @@ describe('App', () => {
     });
   });
 
-  it('renders the responsive shell regions with left rail and dark theme by default', () => {
+  it('renders the Home view, left rail, and orb by default with dark theme', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
     expect(shell).toHaveAttribute('data-theme', 'dark');
+    expect(shell).toHaveAttribute('data-view', 'home');
 
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Orb area' })).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Chat panel' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Home' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /FPS/i })).not.toBeInTheDocument();
   });
 
@@ -47,7 +49,8 @@ describe('App', () => {
     expect(shell).toHaveAttribute('data-theme', 'dark');
   });
 
-  it('toggles the chat bottom sheet state', () => {
+  it('toggles the chat bottom sheet state in chat view', () => {
+    useAppStore.setState({ activeView: 'chat' });
     render(<App />);
 
     const chatPanel = screen.getByRole('complementary', { name: 'Chat panel' });

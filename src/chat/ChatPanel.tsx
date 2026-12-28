@@ -86,13 +86,14 @@ export function ChatPanel(): ReactElement {
 
   const isSheetOpen = useAppStore((state) => state.isSheetOpen);
   const toggleSheet = useAppStore((state) => state.toggleSheet);
+  const setActiveView = useAppStore((state) => state.setActiveView);
 
   const providerModels = useRegistryStore((state) => state.providerModels);
   const threads = useChatStore((state) => state.threads);
   const activeThreadId = useChatStore((state) => state.activeThreadId);
   const initializeChatStore = useChatStore((state) => state.initializeChatStore);
   const selectThread = useChatStore((state) => state.selectThread);
-  const createThread = useChatStore((state) => state.createThread);
+  const startNewChat = useChatStore((state) => state.startNewChat);
   const renameThread = useChatStore((state) => state.renameThread);
   const deleteThread = useChatStore((state) => state.deleteThread);
   const messages = useChatStore((state) => state.messages);
@@ -389,7 +390,9 @@ export function ChatPanel(): ReactElement {
             title="New chat"
             aria-label="New chat"
             onClick={() => {
-              void createThread();
+              void startNewChat().then(() => {
+                setActiveView('home');
+              });
             }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">

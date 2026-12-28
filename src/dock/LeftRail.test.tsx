@@ -32,6 +32,9 @@ describe('LeftRail', () => {
         { id: 't2', title: 'Design notes', created_at: 2, updated_at: 2 },
       ],
       activeThreadId: 't1',
+      messages: [
+        { id: 'm1', role: 'user', content: 'Hello', createdAt: 1, status: 'complete' },
+      ],
     });
   });
 
