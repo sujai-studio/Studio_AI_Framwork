@@ -169,13 +169,13 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 11px 12px;
+  padding: 12px;
   border-radius: var(--radius-card);
-  border: 1px solid transparent;
-  background: var(--surface-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
   transition:
-    border-color var(--duration-spring-fast) var(--spring-fluid),
-    background-color var(--duration-spring-fast) var(--spring-fluid);
+    border-color var(--duration-ui) var(--spring-fluid),
+    background-color var(--duration-ui) var(--spring-fluid);
 }
 
 .dock-panel__item-top {
@@ -242,20 +242,35 @@
 }
 
 .dock-panel__use-btn {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-hairline);
-  background: var(--surface-glass);
-  font-size: 11px;
+  background: var(--surface-card);
+  font-size: 12px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background-color var(--duration-ui) var(--spring-fluid),
+    transform var(--duration-ui) var(--spring-fluid);
+}
+
+.dock-panel__use-btn:hover:not(:disabled) {
+  border-color: var(--border-hairline-strong);
+}
+
+.dock-panel__use-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .dock-panel__use-btn--active {
-  background: var(--accent-soft);
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
+  background: var(--btn-primary-bg);
+  border-color: transparent;
+  color: var(--btn-primary-fg);
 }
 
 .dock-switch:disabled {
@@ -295,22 +310,23 @@
 .dock-panel__sub-input {
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
+  min-height: var(--control-height);
+  padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
-  background: var(--surface-glass);
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .dock-panel__memory-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--surface-glass);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
 }
 

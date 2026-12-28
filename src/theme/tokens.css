@@ -2,73 +2,100 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-canvas: #000000;
-  --surface-glass: rgba(28, 28, 30, 0.68);
-  --surface-glass-elevated: rgba(44, 44, 46, 0.72);
+  --bg-canvas: #070812;
+  --bg-elevated: #0d1021;
+  --surface-glass: rgba(15, 18, 36, 0.74);
+  --surface-glass-elevated: rgba(20, 24, 46, 0.92);
+  --surface-card: #12162b;
   --surface-pill: rgba(255, 255, 255, 0.08);
 
-  --border-hairline: rgba(255, 255, 255, 0.14);
+  --border-hairline: rgba(255, 255, 255, 0.11);
   --border-hairline-strong: rgba(255, 255, 255, 0.22);
 
-  --text-primary: #f5f5f7;
-  --text-secondary: rgba(245, 245, 247, 0.8);
-  --text-muted: #98989f;
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(248, 250, 252, 0.76);
+  --text-muted: #8b93ab;
 
   --accent-primary: #0a84ff;
+  --accent-violet: #7c5cff;
+  --accent-pink: #e879f9;
   --accent-soft: rgba(10, 132, 255, 0.18);
-  --accent-glow: rgba(10, 132, 255, 0.34);
+  --accent-glow: rgba(10, 132, 255, 0.32);
 
-  --shadow-glass: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --btn-primary-bg: #ffffff;
+  --btn-primary-fg: #070812;
+
+  --shadow-glass: 0 24px 64px rgba(0, 0, 0, 0.65);
   --shadow-dock: 0 12px 36px rgba(0, 0, 0, 0.6);
+
+  --backdrop-mesh:
+    radial-gradient(circle at 22% 24%, rgba(10, 132, 255, 0.16), transparent 46%),
+    radial-gradient(circle at 54% 38%, rgba(124, 92, 255, 0.15), transparent 50%),
+    radial-gradient(circle at 78% 28%, rgba(232, 121, 249, 0.11), transparent 44%);
 }
 
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg-canvas: #f5f5f7;
-  --surface-glass: rgba(255, 255, 255, 0.72);
-  --surface-glass-elevated: rgba(255, 255, 255, 0.86);
-  --surface-pill: rgba(0, 0, 0, 0.05);
+  --bg-canvas: #f7f8fa;
+  --bg-elevated: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --surface-glass-elevated: #ffffff;
+  --surface-card: #f1f3f6;
+  --surface-pill: rgba(17, 19, 24, 0.06);
 
-  --border-hairline: rgba(0, 0, 0, 0.12);
-  --border-hairline-strong: rgba(0, 0, 0, 0.2);
+  --border-hairline: rgba(17, 19, 24, 0.09);
+  --border-hairline-strong: rgba(17, 19, 24, 0.18);
 
-  --text-primary: #1d1d1f;
-  --text-secondary: rgba(29, 29, 31, 0.84);
-  --text-muted: #636368;
+  --text-primary: #111318;
+  --text-secondary: rgba(17, 19, 24, 0.72);
+  --text-muted: #646b7a;
 
   --accent-primary: #0a84ff;
+  --accent-violet: #6d4aff;
+  --accent-pink: #d946ef;
   --accent-soft: rgba(10, 132, 255, 0.12);
-  --accent-glow: rgba(10, 132, 255, 0.22);
+  --accent-glow: rgba(10, 132, 255, 0.2);
 
-  --shadow-glass: 0 20px 50px rgba(0, 0, 0, 0.08);
-  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.1);
+  --btn-primary-bg: #111318;
+  --btn-primary-fg: #ffffff;
+
+  --shadow-glass: 0 20px 52px rgba(17, 19, 24, 0.09);
+  --shadow-dock: 0 12px 32px rgba(17, 19, 24, 0.1);
+
+  --backdrop-mesh:
+    radial-gradient(circle at 24% 20%, rgba(10, 132, 255, 0.06), transparent 48%),
+    radial-gradient(circle at 56% 36%, rgba(109, 74, 255, 0.05), transparent 52%),
+    radial-gradient(circle at 80% 24%, rgba(217, 70, 239, 0.04), transparent 46%);
 }
 
 :root {
   --blur-glass: blur(28px) saturate(180%);
 
-  --radius-sm: 12px;
-  --radius-card: 22px;
-  --radius-panel: 28px;
+  --radius-sm: 8px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
   --radius-pill: 9999px;
 
+  --space-1: 4px;
   --space-xs: 8px;
   --space-sm: 12px;
-  --space-md: 20px;
-  --space-lg: 28px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  --rail-width: 56px;
 
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui,
-    sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+    'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, Consolas, monospace;
 
   --spring-fluid: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-ui: 180ms;
-  --duration-spring: 420ms;
+  --duration-spring: 280ms;
   --duration-spring-fast: 180ms;
 
-  --control-height: 28px;
-  --control-height-lg: 44px;
+  --control-height: 34px;
+  --control-height-lg: 40px;
   --focus-ring-soft: 0 0 0 3px var(--accent-soft);
 }

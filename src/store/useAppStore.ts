@@ -4,6 +4,8 @@ export type ThemeMode = 'dark' | 'light';
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
 const CLOUD_CONSENT_KEY = 'studio-ai.cloud-consent.v1';
+const USER_NAME_KEY = 'studio-ai.user-name.v2';
+const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
 
 function loadOnboardingDone(): boolean {
   if (typeof window === 'undefined') {
@@ -11,6 +13,28 @@ function loadOnboardingDone(): boolean {
   }
   try {
     return window.localStorage.getItem(ONBOARDING_KEY) === 'done';
+  } catch {
+    return false;
+  }
+}
+
+function loadUserName(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  try {
+    return window.localStorage.getItem(USER_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function loadNamePrompted(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    return window.localStorage.getItem(NAME_PROMPTED_KEY) === 'done';
   } catch {
     return false;
   }
@@ -37,6 +61,8 @@ export interface AppState {
   isSheetOpen: boolean;
   developerMode: boolean;
   hasCompletedOnboarding: boolean;
+  userName: string;
+  hasPromptedName: boolean;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -44,6 +70,8 @@ export interface AppState {
   toggleSheet: () => void;
   setDeveloperMode: (enabled: boolean) => void;
   toggleDeveloperMode: () => void;
+  setUserName: (name: string) => void;
+  dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
   grantCloudConsent: (providerId: string) => void;
@@ -54,6 +82,8 @@ export const useAppStore = create<AppState>()((set) => ({
   isSheetOpen: false,
   developerMode: false,
   hasCompletedOnboarding: loadOnboardingDone(),
+  userName: loadUserName(),
+  hasPromptedName: loadNamePrompted(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
@@ -73,6 +103,32 @@ export const useAppStore = create<AppState>()((set) => ({
   },
   toggleDeveloperMode: () => {
     set((state) => ({ developerMode: !state.developerMode }));
+  },
+  setUserName: (rawName) => {
+    const userName = rawName.trim();
+    if (typeof window !== 'undefined') {
+      try {
+        if (userName) {
+          window.localStorage.setItem(USER_NAME_KEY, userName);
+        } else {
+          window.localStorage.removeItem(USER_NAME_KEY);
+        }
+        window.localStorage.setItem(NAME_PROMPTED_KEY, 'done');
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ userName, hasPromptedName: true });
+  },
+  dismissNamePrompt: () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(NAME_PROMPTED_KEY, 'done');
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ hasPromptedName: true });
   },
   completeOnboarding: () => {
     if (typeof window !== 'undefined') {

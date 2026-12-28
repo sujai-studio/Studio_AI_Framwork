@@ -9,33 +9,36 @@ vi.mock('../orb/ParticleSphere', () => ({
 
 describe('App', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     useAppStore.setState({
       theme: 'dark',
       isSheetOpen: false,
       developerMode: false,
       hasCompletedOnboarding: true,
+      hasPromptedName: true,
+      userName: '',
     });
   });
 
-  it('renders the responsive shell regions with dark theme by default', () => {
+  it('renders the responsive shell regions with left rail and dark theme by default', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
     expect(shell).toHaveAttribute('data-theme', 'dark');
 
-    expect(screen.getByRole('banner', { name: 'Brand' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Orb area' })).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Chat panel' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Dock' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /FPS/i })).not.toBeInTheDocument();
   });
 
-  it('toggles between dark and light themes', () => {
+  it('toggles between dark and light themes from Settings drawer', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
-    const themeButton = screen.getByRole('button', { name: 'Switch to light theme' });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
+    const themeButton = screen.getByRole('button', { name: 'Switch to light theme' });
     fireEvent.click(themeButton);
     expect(shell).toHaveAttribute('data-theme', 'light');
 
@@ -62,9 +65,33 @@ describe('App', () => {
     expect(screen.queryByText('60 FPS')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    const devSwitch = screen.getByRole('switch');
+    const devSwitch = screen.getByRole('switch', { name: 'Developer Mode (FPS)' });
     fireEvent.click(devSwitch);
 
     expect(screen.getByText('60 FPS')).toBeInTheDocument();
+  });
+
+  it('prompts upgrading users once for their local name with Skip and allows editing in Settings', () => {
+    useAppStore.setState({
+      hasCompletedOnboarding: true,
+      hasPromptedName: false,
+      userName: '',
+    });
+
+    render(<App />);
+
+    expect(screen.getByRole('dialog', { name: 'Personalize greeting' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your Name'), { target: { value: 'Jordan' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Personalize greeting' })).not.toBeInTheDocument();
+    expect(useAppStore.getState().userName).toBe('Jordan');
+    expect(useAppStore.getState().hasPromptedName).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const nameInput = screen.getByLabelText('Display name');
+    expect(nameInput).toHaveValue('Jordan');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(useAppStore.getState().userName).toBe('');
   });
 });

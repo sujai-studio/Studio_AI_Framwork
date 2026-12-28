@@ -6,6 +6,7 @@ Studio AI is designed by **Studio** to keep your data on your device by default.
 
 - **Chat History & Threads:** Stored locally in your application data directory inside SQLite (`memory.db`).
 - **Saved Facts / Memory:** Stored locally in SQLite (`memory.db`). You can view, edit, or delete individual facts or clear all facts at any time.
+- **Display Name (Local Only):** Your optional display name is stored solely in local device storage (`localStorage`) to personalize greetings in the UI. It is **never** included in system prompts, model requests, or any network payload, and you can edit or remove it at any time in **Settings**.
 - **API Keys:** Stored locally in your operating system's credential manager / keychain under service `com.studioai.app`. Keys are never logged and never returned to the frontend UI.
 - **Connected Folders:** Folder paths and read-only file inspections (`list_files`, `read_file`) remain local unless you explicitly send a prompt containing file excerpts to a cloud model provider.
 - **Local Model Inference:** When using local providers (Ollama, LM Studio, `llama.cpp`, or a localhost OpenAI-compatible server), prompts, memories, and tool results never leave your machine.

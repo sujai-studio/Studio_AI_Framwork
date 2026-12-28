@@ -1,0 +1,103 @@
+/* Studio AI v2.0.0 Design Tokens
+ * Scoped under [data-v2-theme] so v1.0.x tokens.css remains untouched during Phase 1.
+ */
+
+:root {
+  --v2-space-1: 4px;
+  --v2-space-2: 8px;
+  --v2-space-3: 12px;
+  --v2-space-4: 16px;
+  --v2-space-5: 20px;
+  --v2-space-6: 24px;
+  --v2-space-8: 32px;
+
+  --v2-radius-sm: 10px;
+  --v2-radius-md: 16px;
+  --v2-radius-lg: 22px;
+  --v2-radius-panel: 28px;
+  --v2-radius-pill: 9999px;
+
+  --v2-rail-width: 56px;
+  --v2-blur-glass: blur(28px) saturate(180%);
+
+  --v2-font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui,
+    sans-serif;
+  --v2-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --v2-ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --v2-duration-ui: 180ms;
+  --v2-duration-stage: 700ms;
+}
+
+[data-v2-theme='dark'] {
+  color-scheme: dark;
+
+  --v2-bg-canvas: #070812;
+  --v2-bg-elevated: #0d1021;
+  --v2-surface-glass: rgba(15, 18, 36, 0.72);
+  --v2-surface-glass-hover: rgba(26, 31, 58, 0.84);
+  --v2-surface-card: rgba(255, 255, 255, 0.045);
+  --v2-surface-bubble-user: rgba(255, 255, 255, 0.09);
+
+  --v2-border-hairline: rgba(255, 255, 255, 0.11);
+  --v2-border-strong: rgba(255, 255, 255, 0.22);
+
+  --v2-text-primary: #f8fafc;
+  --v2-text-secondary: rgba(248, 250, 252, 0.74);
+  --v2-text-muted: #8b93ab;
+
+  --v2-accent-blue: #0a84ff;
+  --v2-accent-violet: #7c5cff;
+  --v2-accent-pink: #e879f9;
+  --v2-accent-soft: rgba(10, 132, 255, 0.18);
+
+  --v2-btn-primary-bg: #ffffff;
+  --v2-btn-primary-fg: #070812;
+  --v2-btn-secondary-bg: rgba(255, 255, 255, 0.08);
+  --v2-btn-secondary-fg: #f8fafc;
+
+  --v2-shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.65);
+  --v2-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.42);
+
+  --v2-backdrop-mesh:
+    radial-gradient(circle at 22% 24%, rgba(10, 132, 255, 0.18), transparent 46%),
+    radial-gradient(circle at 54% 38%, rgba(124, 92, 255, 0.17), transparent 50%),
+    radial-gradient(circle at 78% 28%, rgba(232, 121, 249, 0.13), transparent 44%);
+}
+
+[data-v2-theme='light'] {
+  color-scheme: light;
+
+  --v2-bg-canvas: #f7f8fa;
+  --v2-bg-elevated: #ffffff;
+  --v2-surface-glass: rgba(255, 255, 255, 0.84);
+  --v2-surface-glass-hover: rgba(241, 243, 246, 0.94);
+  --v2-surface-card: #f1f3f6;
+  --v2-surface-bubble-user: #e9ecf1;
+
+  --v2-border-hairline: rgba(17, 19, 24, 0.09);
+  --v2-border-strong: rgba(17, 19, 24, 0.18);
+
+  --v2-text-primary: #111318;
+  --v2-text-secondary: rgba(17, 19, 24, 0.72);
+  --v2-text-muted: #646b7a;
+
+  --v2-accent-blue: #0a84ff;
+  --v2-accent-violet: #6d4aff;
+  --v2-accent-pink: #d946ef;
+  --v2-accent-soft: rgba(10, 132, 255, 0.12);
+
+  --v2-btn-primary-bg: #111318;
+  --v2-btn-primary-fg: #ffffff;
+  --v2-btn-secondary-bg: rgba(17, 19, 24, 0.06);
+  --v2-btn-secondary-fg: #111318;
+
+  --v2-shadow-panel: 0 20px 52px rgba(17, 19, 24, 0.09);
+  --v2-shadow-card: 0 8px 24px rgba(17, 19, 24, 0.05);
+
+  --v2-backdrop-mesh:
+    radial-gradient(circle at 24% 20%, rgba(10, 132, 255, 0.06), transparent 48%),
+    radial-gradient(circle at 56% 36%, rgba(109, 74, 255, 0.05), transparent 52%),
+    radial-gradient(circle at 80% 24%, rgba(217, 70, 239, 0.04), transparent 46%);
+}

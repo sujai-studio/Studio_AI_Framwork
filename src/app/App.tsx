@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react';
-import { LogoCard } from '../brand';
 import { ChatPanel } from '../chat';
-import { FixedDock } from '../dock';
+import { LeftRail } from '../dock';
 import { OrbArea } from '../orb';
 import { useAppStore } from '../store';
 import { FirstRunModal } from './FirstRunModal';
@@ -12,9 +11,7 @@ export function App(): ReactElement {
 
   return (
     <main className="app-shell" data-theme={theme} aria-label="Studio AI shell">
-      <div className="app-shell__brand">
-        <LogoCard />
-      </div>
+      <LeftRail />
 
       <div className="app-shell__orb">
         <OrbArea />
@@ -24,7 +21,6 @@ export function App(): ReactElement {
         <ChatPanel />
       </div>
 
-      <FixedDock />
       <FirstRunModal />
     </main>
   );
