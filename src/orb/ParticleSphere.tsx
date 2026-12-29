@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as THREE from 'three';
 import { createFibonacciGeometry } from './createFibonacciGeometry';
+import { HomeOrbMesh } from './HomeOrbMesh';
 import { ORB_STATE_IDS, type AudioBands, type OrbState } from './orbStateMachine';
 import { PARTICLE_FRAGMENT_SHADER, PARTICLE_VERTEX_SHADER } from './particleShaders';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -19,6 +20,7 @@ export interface ParticleSphereProps {
   horizontalShiftRatio?: number;
   verticalShiftRatio?: number;
   orbScale?: number;
+  variant?: 'particles' | 'home';
   reducedMotion?: boolean;
   errorNonce?: number;
   onFpsUpdate?: (fps: number) => void;
@@ -255,6 +257,7 @@ export function ParticleSphere({
   horizontalShiftRatio = 0,
   verticalShiftRatio = 0,
   orbScale = 1,
+  variant = 'particles',
   reducedMotion,
   errorNonce = 0,
   onFpsUpdate,
@@ -290,23 +293,37 @@ export function ParticleSphere({
       gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
       style={{ width: '100%', height: '100%', background: 'transparent' }}
     >
-      <ParticleCloud
-        count={count}
-        energy={energy}
-        color={resolvedColor}
-        state={state}
-        progress={progress}
-        audioBands={audioBands}
-        sizeScale={sizeScale}
-        alphaScale={alphaScale}
-        horizontalShiftRatio={horizontalShiftRatio}
-        verticalShiftRatio={verticalShiftRatio}
-        orbScale={orbScale}
-        reducedMotion={effectiveReducedMotion}
-        errorNonce={errorNonce}
-        paused={isHidden}
-        onFpsUpdate={onFpsUpdate}
-      />
+      {variant === 'home' ? (
+        <HomeOrbMesh
+          color={resolvedColor}
+          energy={energy}
+          state={state}
+          audioBands={audioBands}
+          horizontalShiftRatio={horizontalShiftRatio}
+          verticalShiftRatio={verticalShiftRatio}
+          orbScale={orbScale}
+          reducedMotion={effectiveReducedMotion}
+          paused={isHidden}
+        />
+      ) : (
+        <ParticleCloud
+          count={count}
+          energy={energy}
+          color={resolvedColor}
+          state={state}
+          progress={progress}
+          audioBands={audioBands}
+          sizeScale={sizeScale}
+          alphaScale={alphaScale}
+          horizontalShiftRatio={horizontalShiftRatio}
+          verticalShiftRatio={verticalShiftRatio}
+          orbScale={orbScale}
+          reducedMotion={effectiveReducedMotion}
+          errorNonce={errorNonce}
+          paused={isHidden}
+          onFpsUpdate={onFpsUpdate}
+        />
+      )}
     </Canvas>
   );
 }

@@ -109,6 +109,7 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
           horizontalShiftRatio={props.horizontalShiftRatio ?? (isHome ? 0 : chatShiftRatio)}
           verticalShiftRatio={props.verticalShiftRatio ?? (isHome ? homeVerticalShift : 0)}
           orbScale={props.orbScale ?? (isHome ? homeOrbScale : 1)}
+          variant={props.variant ?? (isHome ? 'home' : 'particles')}
           errorNonce={props.errorNonce ?? errorNonce}
           onFpsUpdate={props.onFpsUpdate ?? setFps}
           color={props.color ?? customOrbColor ?? tokenOrbColor}
