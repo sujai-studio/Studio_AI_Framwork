@@ -26,8 +26,8 @@
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
   text-align: left;
   cursor: pointer;
   transition:
@@ -52,7 +52,7 @@
   gap: 6px;
   border-color: transparent;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--type-label-size);
   font-weight: 400;
 }
 
@@ -136,7 +136,7 @@
   background: transparent;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   text-align: left;
   cursor: pointer;
   transition: background-color var(--duration-spring-fast) var(--spring-fluid);

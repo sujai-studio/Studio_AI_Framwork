@@ -1,7 +1,8 @@
 .md-prose {
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--text-primary);
+  max-width: var(--reading-max-width);
+  font-size: var(--type-reading-size);
+  line-height: var(--type-reading-lh);
+  color: var(--color-text-primary);
 }
 
 .md-prose > *:first-child {
@@ -23,15 +24,15 @@
 }
 
 .md-prose h1 {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
 }
 
 .md-prose h2 {
-  font-size: 15px;
+  font-size: var(--type-reading-size);
 }
 
 .md-prose h3 {
-  font-size: 14px;
+  font-size: var(--type-body-size);
 }
 
 .md-prose p {
@@ -54,18 +55,18 @@
 
 .md-prose code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-code-size);
   padding: 2px 5px;
   border-radius: 6px;
-  background: var(--surface-pill);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .md-prose table {
   width: 100%;
   border-collapse: collapse;
   margin: 8px 0;
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   display: block;
   overflow-x: auto;
   scrollbar-width: none;
@@ -115,13 +116,12 @@
   padding: 6px 10px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
-  font-size: 11px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
 }
 
 .md-code__lang {
   font-family: var(--font-mono);
-  text-transform: lowercase;
 }
 
 .md-code__copy {
@@ -130,8 +130,8 @@
   border: 1px solid var(--color-border-control);
   background: var(--color-bg-raised);
   color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
   cursor: pointer;
   transition:
     background-color var(--duration-spring-fast) var(--spring-fluid),
@@ -148,8 +148,8 @@
   padding: 10px 12px;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--type-code-size);
+  line-height: var(--type-code-lh);
   color: var(--color-text-primary);
   scrollbar-width: none;
   -ms-overflow-style: none;

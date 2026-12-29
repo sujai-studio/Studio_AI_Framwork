@@ -29,7 +29,8 @@
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
   border: 1px solid var(--color-border-subtle);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-lh);
   color: var(--color-text-secondary);
   pointer-events: none;
   white-space: nowrap;

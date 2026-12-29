@@ -64,7 +64,7 @@ Every status has an icon, a text label and a shape or weight change.
 
 ## 7. Typography
 
-Font: "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif. Code: "Cascadia Code", "JetBrains Mono", Consolas, monospace. Sizes in rem (16px base).
+Display (>= 20px): "Bricolage Grotesque" (600). UI & reading: "Inter" (400, 500, 600). Code & IDs: "JetBrains Mono" (400, 500). Optional Easy-reading font: "Atkinson Hyperlegible" (400, 700), replacing Display and UI while keeping Code monospace. Fallbacks: "Segoe UI", "Nirmala UI", system-ui, sans-serif. Sizes in rem (16px base).
 
 | Token | Size / line height | Weight | Used for |
 | --- | --- | --- | --- |

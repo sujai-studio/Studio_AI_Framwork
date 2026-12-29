@@ -11,6 +11,8 @@ export function SettingsDrawerPanel(): ReactElement {
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const developerMode = useAppStore((s) => s.developerMode);
   const toggleDeveloperMode = useAppStore((s) => s.toggleDeveloperMode);
+  const easyReadingFont = useAppStore((s) => s.easyReadingFont);
+  const toggleEasyReadingFont = useAppStore((s) => s.toggleEasyReadingFont);
   const resetOnboarding = useAppStore((s) => s.resetOnboarding);
   const userName = useAppStore((s) => s.userName);
   const setUserName = useAppStore((s) => s.setUserName);
@@ -170,6 +172,25 @@ export function SettingsDrawerPanel(): ReactElement {
               </button>
             )}
           </div>
+        </div>
+      </div>
+
+      <div className="dock-panel__item">
+        <div className="dock-panel__item-top">
+          <div className="dock-panel__item-info">
+            <span className="dock-panel__item-name">Easy-reading font</span>
+            <span className="dock-panel__item-desc">Use Atkinson Hyperlegible for UI and reading</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={easyReadingFont}
+            aria-label="Easy-reading font"
+            className={`dock-switch${easyReadingFont ? ' dock-switch--on' : ''}`}
+            onClick={toggleEasyReadingFont}
+          >
+            <span className="dock-switch__thumb" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

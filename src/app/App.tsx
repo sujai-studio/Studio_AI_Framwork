@@ -12,6 +12,7 @@ import './App.css';
 
 export function App(): ReactElement {
   const theme = useAppStore((state) => state.theme);
+  const easyReadingFont = useAppStore((state) => state.easyReadingFont);
   const activeView = useAppStore((state) => state.activeView);
   const setActiveView = useAppStore((state) => state.setActiveView);
   const setSearchChatsOpen = useAppStore((state) => state.setSearchChatsOpen);
@@ -27,12 +28,13 @@ export function App(): ReactElement {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-easy-reading', String(easyReadingFont));
     if (isTauriRuntime()) {
       void getCurrentWindow()
         .setTheme(theme)
         .catch(() => undefined);
     }
-  }, [theme]);
+  }, [easyReadingFont, theme]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent): void => {
@@ -58,7 +60,13 @@ export function App(): ReactElement {
   }, [setActiveView, setSearchChatsOpen, startNewChat]);
 
   return (
-    <main className="app-shell" data-theme={theme} data-view={activeView} aria-label="Studio AI shell">
+    <main
+      className="app-shell"
+      data-theme={theme}
+      data-easy-reading={String(easyReadingFont)}
+      data-view={activeView}
+      aria-label="Studio AI shell"
+    >
       <LeftRail />
 
       <div className="app-shell__orb">

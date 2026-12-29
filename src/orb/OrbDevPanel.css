@@ -19,8 +19,8 @@
   border: 1px solid var(--color-border-subtle);
   box-shadow: var(--shadow-tooltip);
   color: var(--color-text-primary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
   cursor: pointer;
   transition:
     transform var(--duration-spring-fast) var(--spring-fluid),
@@ -62,10 +62,10 @@
 .orb-dev__label {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-lh);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-tertiary);
 }
 
@@ -81,8 +81,8 @@
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
   color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
   text-transform: capitalize;
   cursor: pointer;
   transition:
@@ -116,7 +116,7 @@
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption-size);
 }
 
 .orb-dev__slider {

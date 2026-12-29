@@ -35,9 +35,45 @@
 
   --rail-width: 56px;
 
-  --font-sans:
-    'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --font-display: 'Bricolage Grotesque', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif;
+  --font-sans: 'Inter', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  --type-display-size: clamp(1.5rem, 3vw, 2rem);
+  --type-display-lh: 1.2;
+  --type-display-weight: 600;
+  --type-display-track: -0.025em;
+
+  --type-title-size: 1.25rem;
+  --type-title-lh: 1.3;
+  --type-title-weight: 600;
+  --type-title-track: -0.015em;
+
+  --type-heading-size: 1rem;
+  --type-heading-lh: 1.4;
+  --type-heading-weight: 600;
+
+  --type-reading-size: 0.9375rem;
+  --type-reading-lh: 1.6;
+  --type-reading-weight: 400;
+
+  --type-body-size: 0.875rem;
+  --type-body-lh: 1.5;
+  --type-body-weight: 400;
+
+  --type-label-size: 0.8125rem;
+  --type-label-lh: 1.35;
+  --type-label-weight: 500;
+
+  --type-caption-size: 0.75rem;
+  --type-caption-lh: 1.35;
+  --type-caption-weight: 500;
+
+  --type-code-size: 0.8125rem;
+  --type-code-lh: 1.55;
+  --type-code-weight: 400;
+
+  --reading-max-width: 68ch;
 
   --spring-fluid: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-ui: 180ms;
@@ -50,6 +86,11 @@
   --mask-opaque: #000000;
   --backdrop-scrim: rgba(0, 0, 0, 0.5);
   --code-surface: rgba(0, 0, 0, 0.24);
+}
+
+[data-easy-reading='true'] {
+  --font-display: 'Atkinson Hyperlegible', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif;
 }
 
 :root,

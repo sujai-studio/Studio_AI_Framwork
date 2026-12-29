@@ -8,6 +8,18 @@ const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
 const CLOUD_CONSENT_KEY = 'studio-ai.cloud-consent.v1';
 const USER_NAME_KEY = 'studio-ai.user-name.v2';
 const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
+const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
+
+function loadEasyReadingFont(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(EASY_READING_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function loadOnboardingDone(): boolean {
   if (typeof window === 'undefined') {
@@ -65,6 +77,7 @@ export interface AppState {
   isSearchChatsOpen: boolean;
   isSheetOpen: boolean;
   developerMode: boolean;
+  easyReadingFont: boolean;
   hasCompletedOnboarding: boolean;
   userName: string;
   hasPromptedName: boolean;
@@ -78,6 +91,7 @@ export interface AppState {
   toggleSheet: () => void;
   setDeveloperMode: (enabled: boolean) => void;
   toggleDeveloperMode: () => void;
+  toggleEasyReadingFont: () => void;
   setUserName: (name: string) => void;
   dismissNamePrompt: () => void;
   completeOnboarding: () => void;
@@ -92,6 +106,7 @@ export const useAppStore = create<AppState>()((set) => ({
   isSearchChatsOpen: false,
   isSheetOpen: false,
   developerMode: false,
+  easyReadingFont: loadEasyReadingFont(),
   hasCompletedOnboarding: loadOnboardingDone(),
   userName: loadUserName(),
   hasPromptedName: loadNamePrompted(),
@@ -123,6 +138,19 @@ export const useAppStore = create<AppState>()((set) => ({
   },
   toggleDeveloperMode: () => {
     set((state) => ({ developerMode: !state.developerMode }));
+  },
+  toggleEasyReadingFont: () => {
+    set((state) => {
+      const next = !state.easyReadingFont;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(EASY_READING_KEY, String(next));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return { easyReadingFont: next };
+    });
   },
   setUserName: (rawName) => {
     const userName = rawName.trim();

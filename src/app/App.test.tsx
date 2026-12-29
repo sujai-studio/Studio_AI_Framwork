@@ -97,4 +97,17 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(useAppStore.getState().userName).toBe('');
   });
+
+  it('toggles Easy-reading font in Settings and sets data-easy-reading', () => {
+    render(<App />);
+
+    const shell = screen.getByRole('main', { name: 'Studio AI shell' });
+    expect(shell).toHaveAttribute('data-easy-reading', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Easy-reading font' }));
+
+    expect(shell).toHaveAttribute('data-easy-reading', 'true');
+    expect(document.documentElement).toHaveAttribute('data-easy-reading', 'true');
+  });
 });

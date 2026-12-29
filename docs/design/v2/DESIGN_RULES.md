@@ -6,8 +6,10 @@ These rules govern every phase of the Studio AI `2.0.0` redesign. They apply App
 
 ## 1. Typography
 
-- **Font Stack**: `'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif` (Windows system font or Inter; never bundle SF fonts).
-- **Monospace**: `'Cascadia Code', 'JetBrains Mono', ui-monospace, Consolas, monospace` with `font-variant-numeric: tabular-nums` for counts, FPS, and timestamps.
+- **Display Font (`>= 20px`)**: `'Bricolage Grotesque', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif` (weight `600`, Home greeting, drawer/dialog/first-run titles).
+- **UI & Reading Font**: `'Inter', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif` (weights `400`, `500`, `600`).
+- **Easy-Reading Option**: `'Atkinson Hyperlegible', 'Segoe UI', 'Nirmala UI', system-ui, sans-serif` (weights `400`, `700`), replacing Display and UI when enabled in Settings.
+- **Monospace**: `'JetBrains Mono', 'Cascadia Code', Consolas, monospace` (weights `400`, `500`) with `font-variant-numeric: tabular-nums` for counts, FPS, and timers.
 - **Type Scale**:
   - **Display Greeting**: `28px` / `1.2` line-height, weight `600`, letter-spacing `-0.025em`
   - **Panel / Drawer Title**: `18px` / `1.3`, weight `600`, letter-spacing `-0.015em`

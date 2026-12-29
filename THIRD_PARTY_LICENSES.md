@@ -4,16 +4,21 @@ Studio AI bundles open-source packages from npm and Cargo. Key runtime dependenc
 
 ## Frontend Runtime Dependencies (npm)
 
-| Package              | Version | License               |
-| -------------------- | ------- | --------------------- |
-| `react`              | 19.3.1  | MIT                   |
-| `react-dom`          | 19.3.1  | MIT                   |
-| `zustand`            | 5.1.1   | MIT                   |
-| `three`              | 0.188.0 | MIT                   |
-| `@react-three/fiber` | 9.8.2   | MIT                   |
-| `@tauri-apps/api`    | 2.13.0  | Apache-2.0 OR MIT     |
-| `marked`             | 18.4.4  | MIT                   |
-| `dompurify`          | 3.5.2   | MPL-2.0 OR Apache-2.0 |
+| Package                            | Version | License               |
+| ---------------------------------- | ------- | --------------------- |
+| `react`                            | 19.3.1  | MIT                   |
+| `react-dom`                        | 19.3.1  | MIT                   |
+| `zustand`                          | 5.1.1   | MIT                   |
+| `three`                            | 0.188.0 | MIT                   |
+| `@react-three/fiber`               | 9.8.2   | MIT                   |
+| `@tauri-apps/api`                  | 2.13.0  | Apache-2.0 OR MIT     |
+| `marked`                           | 18.4.4  | MIT                   |
+| `dompurify`                        | 3.5.2   | MPL-2.0 OR Apache-2.0 |
+| `lucide-react`                     | 1.47.0  | ISC                   |
+| `@fontsource/bricolage-grotesque`  | 5.2.x   | OFL-1.1               |
+| `@fontsource/inter`                | 5.2.x   | OFL-1.1               |
+| `@fontsource/jetbrains-mono`       | 5.2.x   | OFL-1.1               |
+| `@fontsource/atkinson-hyperlegible`| 5.2.x   | OFL-1.1               |
 
 ## Rust Backend Runtime Dependencies (Cargo)
 

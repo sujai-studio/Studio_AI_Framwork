@@ -42,7 +42,8 @@
   background: transparent;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--type-reading-size);
+  line-height: var(--type-reading-lh);
   outline: none;
 }
 
@@ -85,7 +86,8 @@
   background: transparent;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-lh);
   display: flex;
   align-items: center;
   gap: var(--space-xs);
@@ -108,6 +110,7 @@
 .search-modal__empty {
   padding: var(--space-lg) var(--space-md);
   text-align: center;
-  font-size: 13px;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-lh);
   color: var(--color-text-tertiary);
 }

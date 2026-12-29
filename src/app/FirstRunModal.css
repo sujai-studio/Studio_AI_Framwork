@@ -24,16 +24,19 @@
 
 .first-run-card__title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: var(--type-title-size);
+  font-weight: var(--type-title-weight);
+  line-height: var(--type-title-lh);
+  letter-spacing: var(--type-title-track);
   color: var(--color-text-primary);
 }
 
 .first-run-card__desc {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
+  max-width: var(--reading-max-width);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-lh);
   color: var(--color-text-secondary);
 }
 
@@ -44,10 +47,9 @@
 }
 
 .first-run-card__label {
-  font-size: 11px;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-lh);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-text-tertiary);
 }
 
@@ -60,7 +62,7 @@
   border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
-  font-size: 13px;
+  font-size: var(--type-label-size);
 }
 
 .first-run-card__footer {

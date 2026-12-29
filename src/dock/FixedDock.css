@@ -50,8 +50,10 @@
 
 .dock-panel__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-lh);
+  font-weight: var(--type-title-weight);
   letter-spacing: -0.01em;
 }
 
@@ -62,7 +64,7 @@
 }
 
 .dock-panel__meta {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
 }
 
@@ -71,7 +73,7 @@
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
-  font-size: 11px;
+  font-size: var(--type-caption-size);
   font-weight: 500;
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -94,7 +96,7 @@
   margin: 8px 16px 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   line-height: 1.4;
 }
 
@@ -122,7 +124,7 @@
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--type-label-size);
   outline: none;
   transition: border-color var(--duration-spring-fast) var(--spring-fluid);
 }
@@ -161,7 +163,7 @@
 .dock-panel__empty {
   padding: 20px 12px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--type-label-size);
   color: var(--color-text-tertiary);
 }
 
@@ -197,13 +199,13 @@
 }
 
 .dock-panel__item-name {
-  font-size: 13px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   color: var(--color-text-primary);
 }
 
 .dock-panel__item-desc {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   line-height: 1.4;
   color: var(--color-text-secondary);
 }
@@ -217,7 +219,7 @@
 
 .dock-panel__perm {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--type-caption-size);
   padding: 2px 6px;
   border-radius: var(--radius-pill);
   background: var(--color-glass-surface);
@@ -237,7 +239,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-glass-surface);
   border: 1px solid var(--color-border-subtle);
-  font-size: 11px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
 }
 
@@ -250,7 +252,7 @@
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-weight: 500;
   color: var(--color-text-primary);
   cursor: pointer;
@@ -290,13 +292,13 @@
 }
 
 .dock-panel__sub-title {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-weight: 600;
   color: var(--color-text-primary);
 }
 
 .dock-panel__sub-desc {
-  font-size: 11px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
   word-break: break-all;
 }
@@ -317,7 +319,7 @@
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--type-label-size);
 }
 
 .dock-panel__memory-item {
@@ -335,7 +337,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--type-caption-size);
 }
 
 .dock-panel__memory-key {
@@ -344,7 +346,7 @@
 }
 
 .dock-panel__memory-content {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-secondary);
 }
 
@@ -410,7 +412,7 @@
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--type-label-size);
   font-weight: 500;
   cursor: pointer;
   user-select: none;
