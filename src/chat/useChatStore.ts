@@ -234,7 +234,7 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
   if (lower.includes('401') || lower.includes('403') || lower.includes('api key')) {
     return (
       `Authentication failed for ${modelLabel ?? 'this provider'}. ` +
-      'Open the Models dock below to check or replace your API key in the OS keychain.'
+      'Open Models in the left rail to check or replace your API key in the OS keychain.'
     );
   }
 
@@ -243,7 +243,7 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
   }
 
   if (lower.includes('404') || lower.includes('endpoint not found')) {
-    return `The endpoint for ${modelLabel ?? 'this provider'} returned HTTP 404. Check the provider base URL in the Models dock.`;
+    return `The endpoint for ${modelLabel ?? 'this provider'} returned HTTP 404. Check the provider base URL in Models.`;
   }
 
   if (lower.includes('timeout') || lower.includes('timed out')) {

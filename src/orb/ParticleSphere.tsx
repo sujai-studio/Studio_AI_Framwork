@@ -232,9 +232,14 @@ function ParticleCloud({
     }
 
     if (pointsRef.current) {
-      pointsRef.current.position.x = viewport.width * horizontalShiftRatio;
-      pointsRef.current.position.y = viewport.height * verticalShiftRatio;
-      pointsRef.current.scale.setScalar(orbScale);
+      const shiftAlpha = reducedMotion ? 1 : Math.min(1, clampedDelta * 5.5);
+      pointsRef.current.position.x +=
+        (viewport.width * horizontalShiftRatio - pointsRef.current.position.x) * shiftAlpha;
+      pointsRef.current.position.y +=
+        (viewport.height * verticalShiftRatio - pointsRef.current.position.y) * shiftAlpha;
+      const nextScale =
+        pointsRef.current.scale.x + (orbScale - pointsRef.current.scale.x) * shiftAlpha;
+      pointsRef.current.scale.setScalar(nextScale);
       if (!reducedMotion) {
         pointsRef.current.rotation.y += clampedDelta * (0.08 + energy * 0.18);
       }

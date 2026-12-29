@@ -1,4 +1,17 @@
 import {
+  AlertCircle,
+  ArrowUp,
+  Brain,
+  Check,
+  Hand,
+  Loader2,
+  Mic,
+  MicOff,
+  MoreHorizontal,
+  Plus,
+  Square,
+} from 'lucide-react';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -365,6 +378,7 @@ export function ChatPanel(): ReactElement {
 
       <header className="chat-panel__header">
         <div className="chat-panel__thread-wrap">
+          <span className="chat-panel__orb-avatar" aria-hidden="true" />
           <SelectDropdown
             ariaLabel="Chat thread"
             variant="ghost"
@@ -395,14 +409,7 @@ export function ChatPanel(): ReactElement {
               });
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 5v14M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
 
           <button
@@ -417,11 +424,7 @@ export function ChatPanel(): ReactElement {
               setRenaming(false);
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.8" />
-              <circle cx="12" cy="12" r="1.8" />
-              <circle cx="19" cy="12" r="1.8" />
-            </svg>
+            <MoreHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
 
           {menuOpen && (
@@ -669,36 +672,73 @@ export function ChatPanel(): ReactElement {
 
                   {msg.steps && msg.steps.length > 0 && (
                     <div className="chat-msg__steps">
-                      {msg.steps.map((step) => (
-                        <div key={step.id} className="chat-step">
-                          <div className="chat-step__row">
-                            <span>{step.description}</span>
-                            <span className="chat-step__status">{step.status}</span>
-                          </div>
-                          {pendingApproval?.stepId === step.id && (
-                            <div className="chat-step__actions">
-                              <button
-                                type="button"
-                                className="chat-step__approve"
-                                onClick={() => {
-                                  respondToApproval(true);
-                                }}
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                className="chat-step__deny"
-                                onClick={() => {
-                                  respondToApproval(false);
-                                }}
-                              >
-                                Deny
-                              </button>
+                      {msg.steps.map((step) => {
+                        const isPending =
+                          pendingApproval?.stepId === step.id || step.status === 'pending_approval';
+                        const isError = step.status === 'error' || step.status === 'denied';
+                        const stepLabel =
+                          step.status === 'done'
+                            ? 'Done'
+                            : step.status === 'running'
+                              ? 'Running'
+                              : step.status === 'pending_approval'
+                                ? 'Waiting for approval'
+                                : step.status === 'denied'
+                                  ? 'Denied'
+                                  : 'Error';
+                        return (
+                          <div
+                            key={step.id}
+                            className={`chat-step${isPending ? ' chat-step--pending' : ''}${isError ? ' chat-step--error' : ''}`}
+                          >
+                            <div className="chat-step__row">
+                              <span>{step.description}</span>
+                              <span className="chat-step__status">
+                                {step.status === 'running' && (
+                                  <Loader2
+                                    size={12}
+                                    strokeWidth={1.75}
+                                    className="chat-spin"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {step.status === 'pending_approval' && (
+                                  <Hand size={12} strokeWidth={1.75} aria-hidden="true" />
+                                )}
+                                {step.status === 'done' && (
+                                  <Check size={12} strokeWidth={1.75} aria-hidden="true" />
+                                )}
+                                {isError && (
+                                  <AlertCircle size={12} strokeWidth={1.75} aria-hidden="true" />
+                                )}
+                                <span>{stepLabel}</span>
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      ))}
+                            {pendingApproval?.stepId === step.id && (
+                              <div className="chat-step__actions">
+                                <button
+                                  type="button"
+                                  className="chat-step__approve"
+                                  onClick={() => {
+                                    respondToApproval(true);
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="chat-step__deny"
+                                  onClick={() => {
+                                    respondToApproval(false);
+                                  }}
+                                >
+                                  Deny
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -706,15 +746,40 @@ export function ChatPanel(): ReactElement {
                   display.content.length === 0 &&
                   combinedThinking.length === 0 ? (
                     <span className="chat-msg__thinking">
-                      {isSlowLoading ? 'Model is loading or thinking...' : 'Thinking...'}
+                      <Loader2
+                        size={14}
+                        strokeWidth={1.75}
+                        className="chat-spin"
+                        aria-hidden="true"
+                      />
+                      <span>{isSlowLoading ? 'Model is loading or thinking...' : 'Thinking...'}</span>
                     </span>
                   ) : display.content.length > 0 ? (
                     msg.role === 'assistant' ? (
-                      <MarkdownContent content={display.content} />
+                      <div className="chat-msg__assistant-row">
+                        <span className="chat-msg__orb-dot" aria-hidden="true" />
+                        <div className="chat-msg__assistant-body">
+                          <MarkdownContent content={display.content} />
+                        </div>
+                      </div>
                     ) : (
                       <div>{display.content}</div>
                     )
                   ) : null}
+
+                  {msg.status === 'stopped' && (
+                    <span className="chat-msg__status-badge">
+                      <Square size={11} strokeWidth={1.75} aria-hidden="true" />
+                      <span>Stopped</span>
+                    </span>
+                  )}
+
+                  {msg.status === 'error' && (
+                    <span className="chat-msg__status-badge">
+                      <AlertCircle size={12} strokeWidth={1.75} aria-hidden="true" />
+                      <span>Error</span>
+                    </span>
+                  )}
 
                   {msg.role === 'assistant' && msg.status !== 'streaming' && (
                     <div className="chat-msg__actions">
@@ -826,15 +891,7 @@ export function ChatPanel(): ReactElement {
                 aria-label="Deep thinking"
                 onClick={toggleDeepThinking}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <Brain size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
 
@@ -860,23 +917,11 @@ export function ChatPanel(): ReactElement {
                 void handleMicClick();
               }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect
-                  x="9"
-                  y="3"
-                  width="6"
-                  height="11"
-                  rx="3"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                />
-                <path
-                  d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                />
-              </svg>
+              {isMicListening ? (
+                <MicOff size={15} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Mic size={15} strokeWidth={1.75} aria-hidden="true" />
+              )}
             </button>
 
             {isStreaming ? (
@@ -887,15 +932,7 @@ export function ChatPanel(): ReactElement {
                 aria-label="Stop generating"
                 onClick={stopStreaming}
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <rect x="6" y="6" width="12" height="12" rx="2.5" />
-                </svg>
+                <Square size={13} strokeWidth={2} aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -906,15 +943,7 @@ export function ChatPanel(): ReactElement {
                 aria-label="Send message"
                 onClick={handleSubmit}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M12 19V5M5 12l7-7 7 7"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
           </div>
