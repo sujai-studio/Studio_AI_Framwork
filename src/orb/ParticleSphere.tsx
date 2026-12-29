@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as THREE from 'three';
 import { createFibonacciGeometry } from './createFibonacciGeometry';
-import { ORB_STATE_COLORS, ORB_STATE_IDS, type AudioBands, type OrbState } from './orbStateMachine';
+import { ORB_STATE_IDS, type AudioBands, type OrbState } from './orbStateMachine';
 import { PARTICLE_FRAGMENT_SHADER, PARTICLE_VERTEX_SHADER } from './particleShaders';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 
@@ -66,7 +66,7 @@ function ParticleCloud({
   const morphRef = useRef<number>(1);
   const prevStateIdRef = useRef<number>(ORB_STATE_IDS[state]);
   const targetStateIdRef = useRef<number>(ORB_STATE_IDS[state]);
-  const targetColorRef = useRef<THREE.Color>(new THREE.Color(color));
+  const targetColorRef = useRef<THREE.Color>(new THREE.Color(color || undefined));
   const errorBurstRef = useRef<number>(0);
   const pointerTargetRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0));
 
@@ -93,7 +93,7 @@ function ParticleCloud({
       uniforms: {
         uTime: { value: 0 },
         uEnergy: { value: 0.45 },
-        uColor: { value: new THREE.Color('#0A84FF') },
+        uColor: { value: new THREE.Color() },
         uPixelRatio: { value: pixelRatio },
         uSizeScale: { value: 1 },
         uAlphaScale: { value: 0.72 },
@@ -261,7 +261,7 @@ export function ParticleSphere({
 }: ParticleSphereProps): ReactElement {
   const osReducedMotion = usePrefersReducedMotion();
   const effectiveReducedMotion = reducedMotion ?? osReducedMotion;
-  const resolvedColor = color ?? ORB_STATE_COLORS[state];
+  const resolvedColor = color ?? '';
 
   const [isHidden, setIsHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,

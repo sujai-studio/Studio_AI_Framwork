@@ -6,7 +6,6 @@ export type { ParticleSphereProps } from './ParticleSphere';
 export { createFibonacciGeometry } from './createFibonacciGeometry';
 export {
   ORB_STATES,
-  ORB_STATE_COLORS,
   ORB_STATE_IDS,
   QUALITY_TIERS,
   detectDefaultQualityTier,

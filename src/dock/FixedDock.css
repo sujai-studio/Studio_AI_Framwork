@@ -20,11 +20,11 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-panel);
-  background: var(--surface-glass-elevated);
+  background: var(--color-bg-raised);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-glass);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
   animation: dock-panel-in var(--duration-spring-fast) var(--spring-fluid);
 }
@@ -45,7 +45,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .dock-panel__title {
@@ -63,17 +63,17 @@
 
 .dock-panel__meta {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .dock-panel__refresh {
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
   cursor: pointer;
   transition:
     background-color var(--duration-spring-fast) var(--spring-fluid),
@@ -81,8 +81,8 @@
 }
 
 .dock-panel__refresh:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__refresh:disabled {
@@ -99,15 +99,15 @@
 }
 
 .dock-panel__banner--info {
-  background: var(--surface-pill);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
 
 .dock-panel__banner--error {
-  background: rgba(255, 69, 58, 0.14);
-  border: 1px solid rgba(255, 69, 58, 0.35);
-  color: #ff6961;
+  background: var(--color-bg-surface);
+  border: 2px solid var(--color-text-primary);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__search-wrap {
@@ -118,9 +118,9 @@
   width: 100%;
   padding: 9px 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-pill);
-  color: var(--text-primary);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
   font-family: inherit;
   font-size: 13px;
   outline: none;
@@ -128,11 +128,11 @@
 }
 
 .dock-panel__search::placeholder {
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .dock-panel__search:focus {
-  border-color: var(--accent-primary);
+  border-color: var(--color-text-primary);
 }
 
 .dock-panel__list {
@@ -145,15 +145,15 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 12px,
-    #000 calc(100% - 16px),
+    var(--mask-opaque) 12px,
+    var(--mask-opaque) calc(100% - 16px),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 12px,
-    #000 calc(100% - 16px),
+    var(--mask-opaque) 12px,
+    var(--mask-opaque) calc(100% - 16px),
     transparent 100%
   );
 }
@@ -162,7 +162,7 @@
   padding: 20px 12px;
   text-align: center;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .dock-panel__item {
@@ -171,8 +171,8 @@
   gap: 8px;
   padding: 12px;
   border-radius: var(--radius-card);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
   transition:
     border-color var(--duration-ui) var(--spring-fluid),
     background-color var(--duration-ui) var(--spring-fluid);
@@ -186,7 +186,7 @@
 }
 
 .dock-panel__item:hover {
-  border-color: var(--border-hairline);
+  border-color: var(--color-border-subtle);
 }
 
 .dock-panel__item-info {
@@ -199,13 +199,13 @@
 .dock-panel__item-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__item-desc {
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .dock-panel__perms {
@@ -220,9 +220,9 @@
   font-size: 10px;
   padding: 2px 6px;
   border-radius: var(--radius-pill);
-  background: var(--surface-glass);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
+  background: var(--color-glass-surface);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
 
 .dock-panel__item-actions {
@@ -235,10 +235,10 @@
 .dock-panel__coming-soon {
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  background: var(--surface-glass);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-glass-surface);
+  border: 1px solid var(--color-border-subtle);
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .dock-panel__use-btn {
@@ -248,11 +248,11 @@
   min-height: 30px;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-card);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   cursor: pointer;
   transition:
     background-color var(--duration-ui) var(--spring-fluid),
@@ -260,7 +260,7 @@
 }
 
 .dock-panel__use-btn:hover:not(:disabled) {
-  border-color: var(--border-hairline-strong);
+  border-color: var(--color-border-control);
 }
 
 .dock-panel__use-btn:active:not(:disabled) {
@@ -268,9 +268,9 @@
 }
 
 .dock-panel__use-btn--active {
-  background: var(--btn-primary-bg);
+  background: var(--color-action-bg);
   border-color: transparent;
-  color: var(--btn-primary-fg);
+  color: var(--color-action-fg);
 }
 
 .dock-switch:disabled {
@@ -282,8 +282,8 @@
   margin-top: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-card);
-  background: var(--surface-pill);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -292,12 +292,12 @@
 .dock-panel__sub-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__sub-desc {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
   word-break: break-all;
 }
 
@@ -313,9 +313,9 @@
   min-height: var(--control-height);
   padding: 6px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
   font-family: inherit;
   font-size: 13px;
 }
@@ -326,8 +326,8 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .dock-panel__memory-head {
@@ -340,12 +340,12 @@
 
 .dock-panel__memory-key {
   font-weight: 600;
-  color: var(--accent-primary);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__memory-content {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .dock-switch {
@@ -355,8 +355,8 @@
   height: 24px;
   padding: 0;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-glass);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-glass-surface);
   cursor: pointer;
   transition:
     background-color var(--duration-spring-fast) var(--spring-fluid),
@@ -364,8 +364,8 @@
 }
 
 .dock-switch--on {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
+  background: var(--color-action-bg);
+  border-color: var(--color-action-bg);
 }
 
 .dock-switch__thumb {
@@ -375,12 +375,13 @@
   width: 18px;
   height: 18px;
   border-radius: var(--radius-pill);
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  background: var(--color-text-primary);
+  box-shadow: var(--shadow-thumb);
   transition: transform var(--duration-spring-fast) var(--spring-fluid);
 }
 
 .dock-switch--on .dock-switch__thumb {
+  background: var(--color-action-fg);
   transform: translateX(18px);
 }
 
@@ -390,11 +391,11 @@
   gap: 12px;
   padding: 8px 12px;
   border-radius: var(--radius-pill);
-  background: var(--surface-glass);
+  background: var(--color-glass-surface);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-dock);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-tooltip);
 }
 
 .fixed-dock__blob {
@@ -404,11 +405,11 @@
   height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-glass-elevated);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -423,8 +424,8 @@
 
 .fixed-dock__blob:hover {
   transform: translateY(-3px) scale(1.04);
-  border-color: var(--border-hairline-strong);
-  color: var(--text-primary);
+  border-color: var(--color-border-control);
+  color: var(--color-text-primary);
 }
 
 .fixed-dock__blob:active {
@@ -432,15 +433,15 @@
 }
 
 .fixed-dock__blob--active {
-  background: var(--accent-soft);
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-  box-shadow: 0 0 20px var(--accent-glow);
+  background: var(--color-bg-selected);
+  border-color: var(--color-text-primary);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 20px var(--color-bg-selected);
 }
 
 .fixed-dock__blob:focus-visible,
 .dock-switch:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;
 }
 

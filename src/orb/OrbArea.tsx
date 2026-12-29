@@ -37,11 +37,23 @@ function getHomeVerticalShiftRatio(): number {
   return window.innerHeight < 700 ? 0.27 : 0.24;
 }
 
+function getDefaultOrbColorFromTokens(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const val = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-orb-default')
+    .trim();
+  return val;
+}
+
 export function OrbArea(props: OrbAreaProps): ReactElement {
   const [chatShiftRatio, setChatShiftRatio] = useState<number>(getWideScreenShiftRatio);
   const [homeOrbScale, setHomeOrbScale] = useState<number>(getHomeOrbScale);
   const [homeVerticalShift, setHomeVerticalShift] = useState<number>(getHomeVerticalShiftRatio);
 
+  const theme = useAppStore((s) => s.theme);
   const activeView = useAppStore((s) => s.activeView);
   const state = useOrbStore((s) => s.state);
   const energy = useOrbStore((s) => s.energy);
@@ -49,9 +61,20 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
   const audioBands = useOrbStore((s) => s.audioBands);
   const quality = useOrbStore((s) => s.quality);
   const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
+  const customOrbColor = useOrbStore((s) => s.customOrbColor);
   const errorNonce = useOrbStore((s) => s.errorNonce);
   const setFps = useOrbStore((s) => s.setFps);
   const developerMode = useAppStore((s) => s.developerMode);
+  const [tokenOrbColor, setTokenOrbColor] = useState<string>(getDefaultOrbColorFromTokens);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setTokenOrbColor(getDefaultOrbColorFromTokens());
+    });
+    return () => {
+      cancelAnimationFrame(id);
+    };
+  }, [theme]);
 
   useEffect(() => {
     const handleResize = (): void => {
@@ -88,7 +111,7 @@ export function OrbArea(props: OrbAreaProps): ReactElement {
           orbScale={props.orbScale ?? (isHome ? homeOrbScale : 1)}
           errorNonce={props.errorNonce ?? errorNonce}
           onFpsUpdate={props.onFpsUpdate ?? setFps}
-          {...(props.color !== undefined ? { color: props.color } : {})}
+          color={props.color ?? customOrbColor ?? tokenOrbColor}
           {...(resolvedReducedMotion !== null ? { reducedMotion: resolvedReducedMotion } : {})}
         />
       </div>

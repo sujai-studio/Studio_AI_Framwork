@@ -18,10 +18,10 @@
   justify-content: flex-start;
   gap: var(--space-md);
   padding: var(--space-md) 0;
-  background: var(--surface-glass);
+  background: var(--color-glass-rail);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border-right: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--color-border-subtle);
   pointer-events: auto;
 }
 
@@ -31,7 +31,14 @@
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
+}
+
+.left-rail__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .left-rail__bottom {
@@ -49,7 +56,7 @@
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -60,8 +67,8 @@
 }
 
 .left-rail__btn:hover {
-  background: var(--surface-pill);
-  color: var(--text-primary);
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
 }
 
 .left-rail__btn:active {
@@ -69,8 +76,8 @@
 }
 
 .left-rail__btn--active {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
 }
 
 .left-rail__btn--active::before {
@@ -81,7 +88,7 @@
   bottom: 10px;
   width: 3px;
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
+  background: var(--color-text-primary);
 }
 
 .left-rail__btn[data-tooltip]:hover::after,
@@ -95,22 +102,15 @@
   transform: translateY(-50%);
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  border: 1px solid var(--border-hairline-strong);
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-subtle);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: var(--shadow-dock);
+  box-shadow: var(--shadow-tooltip);
   z-index: 40;
-}
-
-.left-rail__group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-xs);
 }
 
 .left-rail__avatar {
@@ -119,9 +119,9 @@
   height: 32px;
   margin-top: var(--space-1);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline-strong);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -134,8 +134,8 @@
 }
 
 .left-rail__avatar:hover {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
 }
 
 .left-rail__avatar:active {
@@ -147,11 +147,9 @@
   max-width: calc(100vw - var(--rail-width) - 24px);
   margin: var(--space-md);
   border-radius: var(--radius-panel);
-  background: var(--surface-glass);
-  backdrop-filter: var(--blur-glass);
-  -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-glass);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   padding: var(--space-md);
   display: flex;
   flex-direction: column;
@@ -172,16 +170,16 @@
 }
 
 .dock-panel__item--active {
-  border-color: var(--accent-primary);
+  border-color: var(--color-border-control);
 }
 
 .dock-panel__icon-btn {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -192,8 +190,8 @@
 }
 
 .dock-panel__icon-btn:hover {
-  background: var(--surface-pill);
-  color: var(--text-primary);
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
 }
 
 .dock-panel__icon-btn:active {
@@ -218,8 +216,8 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
 }
 
 @media (max-width: 640px) {
@@ -237,7 +235,7 @@
     flex-direction: row;
     padding: 0 var(--space-sm);
     border-right: 0;
-    border-top: 1px solid var(--border-hairline);
+    border-top: 1px solid var(--color-border-subtle);
   }
 
   .left-rail__brand {

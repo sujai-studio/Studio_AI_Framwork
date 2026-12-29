@@ -5,17 +5,17 @@
   display: grid;
   place-items: start center;
   padding: min(14vh, 112px) var(--space-md) var(--space-md);
-  background: rgba(0, 0, 0, 0.48);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--backdrop-scrim);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
 }
 
 .search-modal {
   width: min(520px, 100%);
   border-radius: var(--radius-panel);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline-strong);
-  box-shadow: var(--shadow-glass);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -26,11 +26,11 @@
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .search-modal__icon {
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
   flex-shrink: 0;
 }
 
@@ -40,10 +40,14 @@
   height: var(--control-height);
   border: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   font-family: inherit;
   font-size: 14px;
   outline: none;
+}
+
+.search-modal__input::placeholder {
+  color: var(--color-text-tertiary);
 }
 
 .search-modal__close {
@@ -52,15 +56,15 @@
   border-radius: var(--radius-sm);
   border: 0;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
   display: grid;
   place-items: center;
   cursor: pointer;
 }
 
 .search-modal__close:hover {
-  background: var(--surface-pill);
-  color: var(--text-primary);
+  background: var(--color-bg-hover-raised);
+  color: var(--color-text-primary);
 }
 
 .search-modal__list {
@@ -79,7 +83,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   font-family: inherit;
   font-size: 13px;
   display: flex;
@@ -91,8 +95,8 @@
 
 .search-modal__item--selected,
 .search-modal__item:hover {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-hover-raised);
+  color: var(--color-text-primary);
 }
 
 .search-modal__item-title {
@@ -105,5 +109,5 @@
   padding: var(--space-lg) var(--space-md);
   text-align: center;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }

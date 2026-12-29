@@ -1,9 +1,11 @@
 import {
+  AlertCircle,
   ArrowUp,
   Brain,
   Cpu,
   FileText,
   ListTodo,
+  Loader2,
   Mail,
   Mic,
   MicOff,
@@ -14,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Unlink,
 } from 'lucide-react';
 import {
   useEffect,
@@ -314,12 +317,21 @@ export function HomeView(): ReactElement {
         </div>
 
         {(hasModelError || (!hasModels && !isLoadingModels) || isLoadingModels) && (
-          <div className="home-view__status-banner" role="status">
+          <div
+            className={`home-view__status-banner${hasModelError ? ' home-view__status-banner--error' : ''}`}
+            role="status"
+          >
             {isLoadingModels ? (
-              <span>Checking connected models...</span>
+              <span className="home-view__status-text">
+                <Loader2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>Checking connected models...</span>
+              </span>
             ) : hasModelError ? (
               <>
-                <span>{modelsError ?? 'Could not reach model providers.'}</span>
+                <span className="home-view__status-text">
+                  <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Error: {modelsError ?? 'Could not reach model providers.'}</span>
+                </span>
                 <div className="home-view__status-actions">
                   <button
                     type="button"
@@ -343,7 +355,10 @@ export function HomeView(): ReactElement {
               </>
             ) : (
               <>
-                <span>No model connected yet. Connect a local server or cloud key to start.</span>
+                <span className="home-view__status-text">
+                  <Unlink size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Offline: No model connected yet. Connect a local server or cloud key.</span>
+                </span>
                 <button
                   type="button"
                   className="home-view__status-btn"

@@ -91,25 +91,21 @@
 .md-prose blockquote {
   margin: 8px 0;
   padding: 4px 12px;
-  border-left: 2px solid var(--accent-primary);
-  color: var(--text-secondary);
+  border-left: 2px solid var(--color-border-control);
+  color: var(--color-text-secondary);
 }
 
 .md-prose a {
-  color: var(--accent-primary);
+  color: var(--color-text-primary);
   text-decoration: underline;
 }
 
 .md-code {
   margin: 8px 0;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--code-surface);
   overflow: hidden;
-}
-
-[data-theme='light'] .md-code {
-  background: rgba(0, 0, 0, 0.04);
 }
 
 .md-code__header {
@@ -117,10 +113,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--surface-pill);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .md-code__lang {
@@ -131,9 +127,9 @@
 .md-code__copy {
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-glass);
-  color: var(--text-secondary);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-raised);
+  color: var(--color-text-secondary);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
@@ -143,8 +139,8 @@
 }
 
 .md-code__copy:hover {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-hover-raised);
+  color: var(--color-text-primary);
 }
 
 .md-code__pre {
@@ -154,7 +150,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -164,28 +160,48 @@
 }
 
 .md-code__pre--fade-right {
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    var(--mask-opaque) 0,
+    var(--mask-opaque) calc(100% - 24px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    var(--mask-opaque) 0,
+    var(--mask-opaque) calc(100% - 24px),
+    transparent 100%
+  );
 }
 
 .md-code__pre--fade-left {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    var(--mask-opaque) 24px,
+    var(--mask-opaque) 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    var(--mask-opaque) 24px,
+    var(--mask-opaque) 100%
+  );
 }
 
 .md-code__pre--fade-left.md-code__pre--fade-right {
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
+    var(--mask-opaque) 24px,
+    var(--mask-opaque) calc(100% - 24px),
     transparent 100%
   );
   mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
+    var(--mask-opaque) 24px,
+    var(--mask-opaque) calc(100% - 24px),
     transparent 100%
   );
 }

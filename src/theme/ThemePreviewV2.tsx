@@ -5,52 +5,41 @@ type PreviewView = 'both' | 'dark' | 'light';
 
 interface SwatchItem {
   readonly name: string;
-  readonly hex: string;
+  readonly token: string;
   readonly cssVar: string;
 }
 
-const DARK_SWATCHES: readonly SwatchItem[] = [
-  { name: 'Navy Canvas', hex: '#070812', cssVar: 'var(--v2-bg-canvas)' },
-  { name: 'Elevated', hex: '#0d1021', cssVar: 'var(--v2-bg-elevated)' },
-  { name: '1.0.x Blue', hex: '#0a84ff', cssVar: 'var(--v2-accent-blue)' },
-  { name: 'Soft Violet', hex: '#7c5cff', cssVar: 'var(--v2-accent-violet)' },
-  { name: 'Soft Pink', hex: '#e879f9', cssVar: 'var(--v2-accent-pink)' },
-  { name: 'Primary CTA', hex: '#ffffff', cssVar: 'var(--v2-btn-primary-bg)' },
-];
-
-const LIGHT_SWATCHES: readonly SwatchItem[] = [
-  { name: 'Canvas', hex: '#f7f8fa', cssVar: 'var(--v2-bg-canvas)' },
-  { name: 'White Card', hex: '#ffffff', cssVar: 'var(--v2-bg-elevated)' },
-  { name: 'Soft Grey', hex: '#f1f3f6', cssVar: 'var(--v2-surface-card)' },
-  { name: '1.0.x Blue', hex: '#0a84ff', cssVar: 'var(--v2-accent-blue)' },
-  { name: 'Violet', hex: '#6d4aff', cssVar: 'var(--v2-accent-violet)' },
-  { name: 'Black CTA', hex: '#111318', cssVar: 'var(--v2-btn-primary-bg)' },
+const SWATCHES: readonly SwatchItem[] = [
+  { name: 'Canvas', token: '--color-bg-canvas', cssVar: 'var(--color-bg-canvas)' },
+  { name: 'Rail', token: '--color-bg-rail', cssVar: 'var(--color-bg-rail)' },
+  { name: 'Surface', token: '--color-bg-surface', cssVar: 'var(--color-bg-surface)' },
+  { name: 'Raised', token: '--color-bg-raised', cssVar: 'var(--color-bg-raised)' },
+  { name: 'Selected', token: '--color-bg-selected', cssVar: 'var(--color-bg-selected)' },
+  { name: 'Action', token: '--color-action-bg', cssVar: 'var(--color-action-bg)' },
 ];
 
 const EXAMPLE_CARDS: readonly string[] = [
-  'Summarize my notes into action items',
-  'Draft a clear, polite follow-up email',
-  'Brainstorm 5 ideas for a product launch',
-  'Explain how local models run privately',
+  'Write a to-do list for a personal project',
+  'Draft a polite reply to a job offer',
+  'Summarize pasted text in one paragraph',
+  'Explain how AI models work',
 ];
 
 function ThemeBoard({ mode }: { readonly mode: 'dark' | 'light' }): ReactElement {
-  const swatches = mode === 'dark' ? DARK_SWATCHES : LIGHT_SWATCHES;
-
   return (
     <section
       className="v2-theme-board"
-      data-v2-theme={mode}
+      data-theme={mode}
       aria-label={`${mode === 'dark' ? 'Dark' : 'Light'} theme preview`}
     >
       <div className="v2-theme-board__header">
         <span className="v2-theme-board__badge">
-          {mode === 'dark' ? 'Dark Theme — Near-Black Navy & Neon Glow' : 'Light Theme — White, Soft Grey & Black'}
+          {mode === 'dark' ? 'Dark Theme — Monochromatic Neutral' : 'Light Theme — Monochromatic Neutral'}
         </span>
       </div>
 
       <div className="v2-swatch-row">
-        {swatches.map((swatch) => (
+        {SWATCHES.map((swatch) => (
           <div key={swatch.name} className="v2-swatch">
             <span
               className="v2-swatch__chip"
@@ -59,7 +48,7 @@ function ThemeBoard({ mode }: { readonly mode: 'dark' | 'light' }): ReactElement
             />
             <span className="v2-swatch__meta">
               <span className="v2-swatch__name">{swatch.name}</span>
-              <span className="v2-swatch__hex">{swatch.hex}</span>
+              <span className="v2-swatch__token">{swatch.token}</span>
             </span>
           </div>
         ))}
@@ -99,7 +88,7 @@ function ThemeBoard({ mode }: { readonly mode: 'dark' | 'light' }): ReactElement
 
         <div className="v2-mock-stage">
           <div className="v2-mock-topbar">
-            <span className="v2-pill-btn">Local · Llama 3.2 v</span>
+            <span className="v2-pill-btn">Local · Llama 3.2</span>
             <div className="v2-mock-topbar__actions">
               <span className="v2-pill-btn">Search chats</span>
               <span className="v2-pill-btn v2-pill-btn--primary">+ New chat</span>
@@ -109,7 +98,7 @@ function ThemeBoard({ mode }: { readonly mode: 'dark' | 'light' }): ReactElement
           <div className="v2-home-center">
             <div className="v2-mini-orb" aria-hidden="true" />
             <h2 className="v2-greeting">
-              Good Evening, Alex
+              Good evening, Alex
               <br />
               What&apos;s on <span className="v2-greeting__accent">your mind?</span>
             </h2>
@@ -118,15 +107,9 @@ function ThemeBoard({ mode }: { readonly mode: 'dark' | 'light' }): ReactElement
               <div className="v2-composer__prompt">Ask AI a question or make a request...</div>
               <div className="v2-composer__footer">
                 <div className="v2-composer__chips">
-                  <span className="v2-chip">
-                    Attach <span className="v2-chip__soon">Coming soon</span>
-                  </span>
-                  <span className="v2-chip">
-                    Writing style <span className="v2-chip__soon">Coming soon</span>
-                  </span>
-                  <span className="v2-chip">
-                    Citation <span className="v2-chip__soon">Coming soon</span>
-                  </span>
+                  <span className="v2-chip">Attach</span>
+                  <span className="v2-chip">Writing style</span>
+                  <span className="v2-chip">Citation</span>
                 </div>
                 <span className="v2-pill-btn v2-pill-btn--primary" aria-label="Send">
                   ↑
@@ -181,7 +164,7 @@ export function ThemePreviewV2(): ReactElement {
         <div>
           <h1 className="v2-preview-toolbar__title">Studio AI v2.0.0 — Design Tokens &amp; Theme Preview</h1>
           <p className="v2-preview-toolbar__subtitle">
-            Phase 1 preview (`?preview=v2`). Existing 1.0.x shell and backend remain untouched.
+            Monochromatic neutral palette (`?preview=v2`).
           </p>
         </div>
 

@@ -7,6 +7,20 @@ import {
   type TaskProgress,
 } from './orbStateMachine';
 
+const CUSTOM_ORB_COLOR_KEY = 'studio-ai.orb-color.v2';
+
+function loadCustomOrbColor(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const saved = window.localStorage.getItem(CUSTOM_ORB_COLOR_KEY);
+    return saved && /^#[0-9a-fA-F]{6}$/.test(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface OrbStoreState {
   state: OrbState;
   prevState: OrbState;
@@ -16,6 +30,7 @@ export interface OrbStoreState {
   quality: QualityTier;
   fps: number;
   reducedMotionOverride: boolean | null;
+  customOrbColor: string | null;
   errorNonce: number;
   setState: (next: OrbState) => void;
   setEnergy: (energy: number) => void;
@@ -24,6 +39,7 @@ export interface OrbStoreState {
   setQuality: (quality: QualityTier) => void;
   setFps: (fps: number) => void;
   setReducedMotionOverride: (value: boolean | null) => void;
+  setCustomOrbColor: (color: string | null) => void;
   triggerError: () => void;
 }
 
@@ -44,6 +60,7 @@ export const useOrbStore = create<OrbStoreState>()((set) => ({
   quality: detectDefaultQualityTier(),
   fps: 60,
   reducedMotionOverride: null,
+  customOrbColor: loadCustomOrbColor(),
   errorNonce: 0,
   setState: (next) => {
     set((current) => ({
@@ -69,6 +86,21 @@ export const useOrbStore = create<OrbStoreState>()((set) => ({
   },
   setReducedMotionOverride: (reducedMotionOverride) => {
     set({ reducedMotionOverride });
+  },
+  setCustomOrbColor: (color) => {
+    const valid = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (valid) {
+          window.localStorage.setItem(CUSTOM_ORB_COLOR_KEY, valid);
+        } else {
+          window.localStorage.removeItem(CUSTOM_ORB_COLOR_KEY);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ customOrbColor: valid });
   },
   triggerError: () => {
     set((current) => ({

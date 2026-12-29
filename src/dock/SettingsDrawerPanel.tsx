@@ -29,6 +29,8 @@ export function SettingsDrawerPanel(): ReactElement {
   const orbState = useOrbStore((s) => s.state);
   const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
   const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
+  const customOrbColor = useOrbStore((s) => s.customOrbColor);
+  const setCustomOrbColor = useOrbStore((s) => s.setCustomOrbColor);
 
   const activeModel = useMemo(
     () => resolveActiveProviderModel(preferredModel),
@@ -128,6 +130,46 @@ export function SettingsDrawerPanel(): ReactElement {
           >
             {theme === 'dark' ? 'Dark' : 'Light'}
           </button>
+        </div>
+      </div>
+
+      <div className="dock-panel__item">
+        <div className="dock-panel__item-top">
+          <div className="dock-panel__item-info">
+            <span className="dock-panel__item-name">Orb Colour</span>
+            <span className="dock-panel__item-desc">
+              {customOrbColor ? `Custom (${customOrbColor})` : 'Default neutral'}
+            </span>
+          </div>
+          <div className="dock-panel__sub-row">
+            <input
+              type="color"
+              aria-label="Custom orb colour"
+              value={
+                customOrbColor ??
+                (typeof window !== 'undefined'
+                  ? window
+                      .getComputedStyle(document.documentElement)
+                      .getPropertyValue('--color-orb-default')
+                      .trim()
+                  : '')
+              }
+              onChange={(event) => {
+                setCustomOrbColor(event.target.value);
+              }}
+            />
+            {customOrbColor && (
+              <button
+                type="button"
+                className="dock-panel__use-btn"
+                onClick={() => {
+                  setCustomOrbColor(null);
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

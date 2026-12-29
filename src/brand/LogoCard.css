@@ -11,11 +11,11 @@
   gap: var(--space-sm);
   padding: 10px 14px;
   border-radius: var(--radius-card);
-  background: var(--surface-glass);
+  background: var(--color-glass-surface);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-glass);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   transition:
     background-color var(--duration-spring) var(--spring-fluid),
     border-color var(--duration-spring) var(--spring-fluid),
@@ -28,9 +28,9 @@
   width: 36px;
   height: 36px;
   border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-primary);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-subtle);
   flex-shrink: 0;
 }
 
@@ -50,7 +50,7 @@
 
 .logo-card__subtitle {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -73,11 +73,11 @@
   height: 28px;
   padding: 0 11px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
   cursor: pointer;
   transition:
     background-color var(--duration-spring-fast) var(--spring-fluid),
@@ -92,8 +92,8 @@
 
 .logo-card__theme-btn:hover,
 .logo-card__settings-btn:hover {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
 }
 
 .logo-card__theme-btn:active,
@@ -109,11 +109,11 @@
   width: 268px;
   padding: 14px;
   border-radius: var(--radius-card);
-  background: var(--surface-glass-elevated);
+  background: var(--color-bg-raised);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-glass);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -131,22 +131,22 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .settings-popover__btn {
   padding: 5px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   cursor: pointer;
 }
 
 .settings-popover__btn--active {
-  background: var(--accent-soft);
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
+  background: var(--color-bg-selected);
+  border-color: var(--color-text-primary);
+  color: var(--color-text-primary);
 }

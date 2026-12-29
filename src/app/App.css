@@ -10,9 +10,8 @@
   min-height: 100vh;
   padding: var(--space-lg);
   padding-left: calc(var(--rail-width) + var(--space-lg));
-  background-color: var(--bg-canvas);
-  background-image: var(--backdrop-mesh);
-  color: var(--text-primary);
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
   overflow: hidden;
   transition:
     background-color var(--duration-spring) var(--spring-fluid),

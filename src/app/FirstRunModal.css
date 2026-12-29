@@ -5,18 +5,18 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--backdrop-scrim);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
 }
 
 .first-run-card {
   width: min(460px, 100%);
   padding: 24px;
   border-radius: var(--radius-panel);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-glass);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-floating);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -27,13 +27,14 @@
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
+  color: var(--color-text-primary);
 }
 
 .first-run-card__desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .first-run-card__section {
@@ -47,7 +48,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--color-text-tertiary);
 }
 
 .first-run-card__row {
@@ -57,8 +58,8 @@
   gap: 10px;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  background: var(--surface-pill);
-  border: 1px solid var(--border-hairline);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
   font-size: 13px;
 }
 

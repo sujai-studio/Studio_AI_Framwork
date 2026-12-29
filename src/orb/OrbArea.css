@@ -6,29 +6,6 @@
   overflow: visible;
 }
 
-.orb-area__glow {
-  position: absolute;
-  top: 50%;
-  left: calc(50% - (clamp(320px, 28vw, 390px) + 24px) / 2);
-  width: clamp(190px, 45vh, 420px);
-  height: clamp(190px, 45vh, 420px);
-  transform: translate(-50%, -50%);
-  border-radius: var(--radius-pill);
-  background: radial-gradient(circle, var(--accent-glow) 0%, transparent 68%);
-  filter: blur(36px);
-  pointer-events: none;
-  transition:
-    background var(--duration-spring) var(--spring-fluid),
-    left var(--duration-spring) var(--spring-fluid);
-}
-
-.orb-area[data-view='home'] .orb-area__glow {
-  left: calc(50% + var(--rail-width) / 2);
-  top: 26%;
-  width: 160px;
-  height: 160px;
-}
-
 .orb-area__canvas {
   position: absolute;
   inset: 0;
@@ -48,27 +25,23 @@
   gap: 8px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  background: var(--surface-glass);
+  background: var(--color-glass-surface);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--color-border-subtle);
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
   pointer-events: none;
   white-space: nowrap;
 }
 
 .orb-area__progress-count {
   font-family: var(--font-mono);
-  color: var(--accent-primary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }
 
 @media (max-width: 900px) {
-  .orb-area__glow {
-    left: 50%;
-    top: 44%;
-  }
-
   .orb-area__progress {
     left: 50%;
     bottom: 158px;
