@@ -205,6 +205,7 @@ export function HomeView(): ReactElement {
 
     const SpeechCtor = getSpeechRecognitionConstructor();
     if (SpeechCtor) {
+      const prefix = draft.trim();
       const recognition = new SpeechCtor();
       recognition.continuous = false;
       recognition.interimResults = true;
@@ -213,7 +214,7 @@ export function HomeView(): ReactElement {
         const last = event.results[event.results.length - 1];
         const transcript = last?.[0]?.transcript;
         if (transcript) {
-          setDraft(transcript);
+          setDraft(prefix ? `${prefix} ${transcript}` : transcript);
         }
       };
       recognition.onerror = () => {

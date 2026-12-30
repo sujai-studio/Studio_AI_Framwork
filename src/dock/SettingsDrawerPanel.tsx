@@ -14,6 +14,7 @@ export function SettingsDrawerPanel(): ReactElement {
   const easyReadingFont = useAppStore((s) => s.easyReadingFont);
   const toggleEasyReadingFont = useAppStore((s) => s.toggleEasyReadingFont);
   const resetOnboarding = useAppStore((s) => s.resetOnboarding);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const userName = useAppStore((s) => s.userName);
   const setUserName = useAppStore((s) => s.setUserName);
 
@@ -282,7 +283,14 @@ export function SettingsDrawerPanel(): ReactElement {
             <span className="dock-panel__item-name">First-Run Setup</span>
             <span className="dock-panel__item-desc">Re-open local server and provider setup</span>
           </div>
-          <button type="button" className="dock-panel__use-btn" onClick={resetOnboarding}>
+          <button
+            type="button"
+            className="dock-panel__use-btn"
+            onClick={() => {
+              setSettingsOpen(false);
+              resetOnboarding();
+            }}
+          >
             Open
           </button>
         </div>

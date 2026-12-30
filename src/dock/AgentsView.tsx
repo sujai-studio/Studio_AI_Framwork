@@ -246,8 +246,7 @@ export function AgentsView(): ReactElement {
                     type="button"
                     role="switch"
                     aria-checked={enabled}
-                    className="v2-sublist__row"
-                    style={{ width: '100%', background: 'transparent', borderLeft: 0, borderRight: 0, borderTop: 0, cursor: 'pointer', textAlign: 'left' }}
+                    className="v2-sublist__row v2-sublist__btn"
                     onClick={() => {
                       toggleTool(toolName);
                     }}

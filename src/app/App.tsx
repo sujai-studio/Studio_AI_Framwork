@@ -16,6 +16,7 @@ import { useAppStore } from '../store';
 import { FirstRunModal } from './FirstRunModal';
 import { SettingsModal } from './SettingsModal';
 import { TitleBar } from './TitleBar';
+import '../dock/WorkspaceViews.css';
 import './App.css';
 
 export function App(): ReactElement {
@@ -53,7 +54,7 @@ export function App(): ReactElement {
       const key = event.key.toLowerCase();
       if (key === 'k') {
         event.preventDefault();
-        setSearchChatsOpen(true);
+        setSearchChatsOpen(!useAppStore.getState().isSearchChatsOpen);
       } else if (key === 'n') {
         event.preventDefault();
         void startNewChat().then(() => {

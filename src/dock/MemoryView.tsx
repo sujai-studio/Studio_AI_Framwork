@@ -7,9 +7,11 @@ import {
   updateMemory,
   type MemoryRecord,
 } from '../adapters';
+import { useAppStore } from '../store';
 import './WorkspaceViews.css';
 
 export function MemoryView(): ReactElement {
+  const bumpMemoryVersion = useAppStore((s) => s.bumpMemoryVersion);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | 'new' | null>(null);
@@ -80,6 +82,7 @@ export function MemoryView(): ReactElement {
           setMemories((prev) => [created, ...prev]);
           setSelectedId(created.id);
           setError(null);
+          bumpMemoryVersion();
         })
         .catch((err: unknown) => {
           setError(err instanceof Error ? err.message : 'Failed to save memory.');
@@ -105,6 +108,7 @@ export function MemoryView(): ReactElement {
         const remaining = memories.filter((m) => m.id !== selectedId);
         setMemories(remaining);
         setConfirmDelete(false);
+        bumpMemoryVersion();
         const next = remaining[0];
         if (next) {
           selectRecord(next);

@@ -75,6 +75,7 @@ export function WorkspaceSidebar(): ReactElement | null {
   const activeScreen = useAppStore((s) => s.activeScreen);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
+  const memoryVersion = useAppStore((s) => s.memoryVersion);
   const userName = useAppStore((s) => s.userName);
 
   const threads = useChatStore((s) => s.threads);
@@ -96,7 +97,7 @@ export function WorkspaceSidebar(): ReactElement | null {
         setMemoryCount(rows.length);
       })
       .catch(() => undefined);
-  }, [activeScreen]);
+  }, [activeScreen, memoryVersion]);
 
   const activeModel = useMemo(
     () => resolveActiveProviderModel(preferredModel),

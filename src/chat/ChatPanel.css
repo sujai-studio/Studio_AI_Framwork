@@ -34,7 +34,6 @@
 .chat-panel__thread-wrap {
   flex: 1;
   min-width: 0;
-  max-width: 230px;
 }
 
 .chat-panel__header-actions {
@@ -719,6 +718,10 @@
   padding: 0 24px 16px;
 }
 
+.v2-conv-shell .chat-panel__header {
+  padding: 12px 0;
+}
+
 .v2-conv-shell .chat-panel__header,
 .v2-conv-shell .chat-panel__messages-wrap,
 .v2-conv-shell .chat-panel__composer {
@@ -943,4 +946,20 @@
 .chat-panel__reply-close:hover {
   background: var(--color-bg-hover);
   color: var(--color-text-primary);
+}
+
+@media (max-width: 900px) {
+  .v2-conv-shell .chat-panel {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 100%;
+    transform: none;
+    padding: 0 16px 16px;
+  }
+
+  .v2-conv-shell .chat-panel__grabber {
+    display: none;
+  }
 }

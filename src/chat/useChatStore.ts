@@ -999,6 +999,18 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     saveMessages(trimmedHistory);
     set({ messages: trimmedHistory });
 
+    const threadId = get().activeThreadId;
+    if (threadId && isTauriRuntime()) {
+      try {
+        await chatClearThread(threadId);
+        for (const msg of trimmedHistory) {
+          await chatUpsertMessage(toMessageRecord(threadId, msg));
+        }
+      } catch {
+        // Ignore SQLite sync error in fallback mode
+      }
+    }
+
     await get().sendMessage(targetUserMessage.content);
   },
 

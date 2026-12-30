@@ -241,6 +241,11 @@ export function FirstRunModal(): ReactElement | null {
               onChange={(event) => {
                 setCloudKey(event.target.value);
               }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && cloudKey.trim() && !savingCloud) {
+                  void handleSaveCloud();
+                }
+              }}
             />
             <button
               type="button"

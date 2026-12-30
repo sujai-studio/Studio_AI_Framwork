@@ -32,7 +32,7 @@ export function TitleBar(): ReactElement {
   };
 
   return (
-    <header className="v2-titlebar" data-tauri-drag-region>
+    <header className="v2-titlebar">
       <div className="v2-titlebar__left">
         <button
           type="button"

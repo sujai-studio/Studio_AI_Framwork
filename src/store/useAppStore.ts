@@ -78,6 +78,7 @@ export interface AppState {
   isSidebarOpen: boolean;
   isStageModeOpen: boolean;
   isSettingsOpen: boolean;
+  memoryVersion: number;
   requestedDrawer: RequestedDrawer;
   isSearchChatsOpen: boolean;
   isSheetOpen: boolean;
@@ -95,6 +96,7 @@ export interface AppState {
   setSidebarOpen: (open: boolean) => void;
   setStageModeOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  bumpMemoryVersion: () => void;
   requestDrawer: (drawer: RequestedDrawer) => void;
   setSearchChatsOpen: (open: boolean) => void;
   setSheetOpen: (open: boolean) => void;
@@ -116,6 +118,7 @@ export const useAppStore = create<AppState>()((set) => ({
   isSidebarOpen: true,
   isStageModeOpen: false,
   isSettingsOpen: false,
+  memoryVersion: 0,
   requestedDrawer: null,
   isSearchChatsOpen: false,
   isSheetOpen: false,
@@ -155,6 +158,9 @@ export const useAppStore = create<AppState>()((set) => ({
   },
   setSettingsOpen: (isSettingsOpen) => {
     set({ isSettingsOpen });
+  },
+  bumpMemoryVersion: () => {
+    set((state) => ({ memoryVersion: state.memoryVersion + 1 }));
   },
   requestDrawer: (requestedDrawer) => {
     set({ requestedDrawer });
