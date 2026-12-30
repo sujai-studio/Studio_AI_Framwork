@@ -5,6 +5,7 @@ import {
   Brain,
   Check,
   Copy,
+  CornerUpLeft,
   FileText,
   Hand,
   Loader2,
@@ -13,11 +14,13 @@ import {
   MicOff,
   MoreHorizontal,
   PenLine,
+  Pencil,
   Plus,
   RotateCcw,
   ShieldCheck,
   Square,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -97,6 +100,9 @@ export function ChatPanel(): ReactElement {
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmAction, setConfirmAction] = useState<'clear' | 'delete' | null>(null);
   const [dismissLegacyBanner, setDismissLegacyBanner] = useState(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<{ id: string; snippet: string } | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const messagesListRef = useRef<HTMLDivElement>(null);
@@ -134,6 +140,7 @@ export function ChatPanel(): ReactElement {
   const sendMessage = useChatStore((state) => state.sendMessage);
   const stopStreaming = useChatStore((state) => state.stopStreaming);
   const retryLast = useChatStore((state) => state.retryLast);
+  const editAndResendMessage = useChatStore((state) => state.editAndResendMessage);
   const clearHistory = useChatStore((state) => state.clearHistory);
   const respondToApproval = useChatStore((state) => state.respondToApproval);
   const respondToCloudConsent = useChatStore((state) => state.respondToCloudConsent);
@@ -246,12 +253,31 @@ export function ChatPanel(): ReactElement {
     if (!trimmed || isStreaming) {
       return;
     }
+    const payload = replyTo ? `> ${replyTo.snippet}\n\n${trimmed}` : trimmed;
     setDraft('');
+    setReplyTo(null);
     if (inputRef.current) {
       inputRef.current.style.height = 'auto';
     }
     setShowJumpToLatest(false);
-    void sendMessage(trimmed);
+    void sendMessage(payload);
+  };
+
+  const handleStartReply = (msgId: string, content: string): void => {
+    const clean = content.replace(/\s+/g, ' ').trim();
+    const snippet = clean.length > 96 ? `${clean.slice(0, 96)}...` : clean;
+    setReplyTo({ id: msgId, snippet });
+    inputRef.current?.focus();
+  };
+
+  const handleSaveEdit = (msgId: string): void => {
+    const trimmed = editDraft.trim();
+    if (!trimmed || isStreaming) {
+      return;
+    }
+    setEditingMsgId(null);
+    setEditDraft('');
+    void editAndResendMessage(msgId, trimmed);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -422,7 +448,6 @@ export function ChatPanel(): ReactElement {
 
       <header className="chat-panel__header">
         <div className="chat-panel__thread-wrap">
-          <span className="chat-panel__orb-avatar" aria-hidden="true" />
           <SelectDropdown
             ariaLabel="Chat thread"
             variant="ghost"
@@ -801,16 +826,92 @@ export function ChatPanel(): ReactElement {
                     </span>
                   ) : display.content.length > 0 ? (
                     msg.role === 'assistant' ? (
-                      <div className="chat-msg__assistant-row">
-                        <span className="chat-msg__orb-dot" aria-hidden="true" />
-                        <div className="chat-msg__assistant-body">
-                          <MarkdownContent content={display.content} />
+                      <div className="chat-msg__assistant-body">
+                        <MarkdownContent content={display.content} />
+                      </div>
+                    ) : editingMsgId === msg.id ? (
+                      <div className="chat-msg__edit-box">
+                        <textarea
+                          className="chat-msg__edit-input"
+                          aria-label="Edit message"
+                          rows={2}
+                          value={editDraft}
+                          onChange={(event) => {
+                            setEditDraft(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.shiftKey) {
+                              event.preventDefault();
+                              handleSaveEdit(msg.id);
+                            } else if (event.key === 'Escape') {
+                              event.preventDefault();
+                              setEditingMsgId(null);
+                            }
+                          }}
+                        />
+                        <div className="chat-msg__edit-actions">
+                          <button
+                            type="button"
+                            className="chat-step__deny"
+                            onClick={() => {
+                              setEditingMsgId(null);
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="chat-step__approve"
+                            disabled={!editDraft.trim() || isStreaming}
+                            onClick={() => {
+                              handleSaveEdit(msg.id);
+                            }}
+                          >
+                            Save &amp; Send
+                          </button>
                         </div>
                       </div>
                     ) : (
                       <div>{display.content}</div>
                     )
                   ) : null}
+
+                  {msg.role === 'user' && editingMsgId !== msg.id && (
+                    <div className="chat-msg__actions chat-msg__actions--user">
+                      <span className="chat-msg__time">
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        className="chat-msg__action-btn"
+                        aria-label="Copy message"
+                        title="Copy message"
+                        onClick={() => {
+                          handleCopyMessage(msg.id, display.content);
+                        }}
+                      >
+                        <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+                        <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-msg__action-btn"
+                        aria-label="Edit message"
+                        title="Edit message"
+                        disabled={isStreaming}
+                        onClick={() => {
+                          setEditingMsgId(msg.id);
+                          setEditDraft(display.content);
+                        }}
+                      >
+                        <Pencil size={12} strokeWidth={1.75} aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                  )}
 
                   {msg.status === 'stopped' && (
                     <span className="chat-msg__status-badge">
@@ -841,6 +942,19 @@ export function ChatPanel(): ReactElement {
                           <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
                         </button>
                       )}
+                      {display.content.length > 0 && (
+                        <button
+                          type="button"
+                          className="chat-msg__action-btn"
+                          title="Reply to this message"
+                          onClick={() => {
+                            handleStartReply(msg.id, display.content);
+                          }}
+                        >
+                          <CornerUpLeft size={12} strokeWidth={1.75} aria-hidden="true" />
+                          <span>Reply</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="chat-msg__action-btn"
@@ -865,6 +979,12 @@ export function ChatPanel(): ReactElement {
                           <span>{speakingMsgId === msg.id ? 'Stop voice' : 'Speak'}</span>
                         </button>
                       )}
+                      <span className="chat-msg__time">
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
                     </div>
                   )}
                 </article>
@@ -891,6 +1011,25 @@ export function ChatPanel(): ReactElement {
       </div>
 
       {voiceNote && <div className="chat-panel__voice-note">{voiceNote}</div>}
+
+      {replyTo && (
+        <div className="chat-panel__reply-banner" role="status">
+          <span className="chat-panel__reply-text">
+            <CornerUpLeft size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span>Replying to: {replyTo.snippet}</span>
+          </span>
+          <button
+            type="button"
+            className="chat-panel__reply-close"
+            aria-label="Dismiss reply"
+            onClick={() => {
+              setReplyTo(null);
+            }}
+          >
+            <X size={13} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <div className="chat-panel__composer">
         <textarea

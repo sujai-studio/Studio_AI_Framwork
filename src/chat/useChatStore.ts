@@ -98,6 +98,7 @@ export interface ChatStoreState {
   sendMessage: (rawText: string) => Promise<void>;
   stopStreaming: () => void;
   retryLast: () => Promise<void>;
+  editAndResendMessage: (messageId: string, newContent: string) => Promise<void>;
   clearHistory: () => void;
   respondToApproval: (approved: boolean) => void;
   respondToCloudConsent: (agreed: boolean) => void;
@@ -999,5 +1000,36 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     set({ messages: trimmedHistory });
 
     await get().sendMessage(targetUserMessage.content);
+  },
+
+  editAndResendMessage: async (messageId, newContent) => {
+    const trimmed = newContent.trim();
+    if (!trimmed || get().isStreaming) {
+      return;
+    }
+
+    const messages = get().messages;
+    const targetIndex = messages.findIndex((m) => m.id === messageId);
+    if (targetIndex === -1) {
+      return;
+    }
+
+    const trimmedHistory = messages.slice(0, targetIndex);
+    saveMessages(trimmedHistory);
+    set({ messages: trimmedHistory });
+
+    const threadId = get().activeThreadId;
+    if (threadId && isTauriRuntime()) {
+      try {
+        await chatClearThread(threadId);
+        for (const msg of trimmedHistory) {
+          await chatUpsertMessage(toMessageRecord(threadId, msg));
+        }
+      } catch {
+        // Ignore SQLite sync error in fallback mode
+      }
+    }
+
+    await get().sendMessage(trimmed);
   },
 }));

@@ -350,4 +350,55 @@ describe('ChatPanel', () => {
     });
     expect(webSpy).not.toHaveBeenCalled();
   });
+
+  it('supports Copy and inline Edit & Send on user messages, and Reply quote chip on AI responses', () => {
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextSpy },
+      configurable: true,
+    });
+
+    const editSpy = vi.fn().mockResolvedValue(undefined);
+    const sendSpy = vi.fn().mockResolvedValue(undefined);
+
+    useChatStore.setState({
+      messages: [
+        {
+          id: 'u-1',
+          role: 'user',
+          content: 'Original prompt',
+          createdAt: 1000,
+          status: 'complete',
+        },
+        {
+          id: 'a-1',
+          role: 'assistant',
+          content: 'Original AI answer',
+          createdAt: 2000,
+          status: 'complete',
+        },
+      ],
+      editAndResendMessage: editSpy,
+      sendMessage: sendSpy,
+    });
+
+    render(<ChatPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+    expect(writeTextSpy).toHaveBeenCalledWith('Original prompt');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+    const editBox = screen.getByRole('textbox', { name: 'Edit message' });
+    fireEvent.change(editBox, { target: { value: 'Edited prompt' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Send' }));
+    expect(editSpy).toHaveBeenCalledWith('u-1', 'Edited prompt');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+    expect(screen.getByText(/Replying to: Original AI answer/)).toBeInTheDocument();
+
+    const composer = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(composer, { target: { value: 'Explain part 1' } });
+    fireEvent.keyDown(composer, { key: 'Enter', shiftKey: false });
+    expect(sendSpy).toHaveBeenCalledWith('> Original AI answer\n\nExplain part 1');
+  });
 });
