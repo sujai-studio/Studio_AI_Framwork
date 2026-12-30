@@ -872,7 +872,7 @@ export function ChatPanel(): ReactElement {
                         </div>
                       </div>
                     ) : (
-                      <div>{display.content}</div>
+                      <div className="chat-msg__user-bubble">{display.content}</div>
                     )
                   ) : null}
 

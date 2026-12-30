@@ -263,9 +263,16 @@
 
 .chat-msg--user {
   align-self: flex-end;
-  max-width: 86%;
-  padding: 9px 14px;
-  border-radius: 18px;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.chat-msg__user-bubble {
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
@@ -372,9 +379,15 @@
 .chat-msg__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  opacity: 0;
+  gap: 4px;
+  align-self: flex-start;
+  opacity: 0.78;
   transition: opacity var(--duration-spring-fast) var(--spring-fluid);
+}
+
+.chat-msg--user .chat-msg__actions {
+  align-self: flex-end;
+  opacity: 0;
 }
 
 .chat-msg:hover .chat-msg__actions,
@@ -384,11 +397,11 @@
 }
 
 .chat-msg__action-btn {
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-surface);
-  color: var(--color-text-secondary);
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-tertiary);
   font-size: var(--type-caption-size);
   font-weight: 500;
   cursor: pointer;
@@ -398,7 +411,7 @@
 }
 
 .chat-msg__action-btn:hover {
-  background: var(--color-bg-selected);
+  background: var(--color-bg-surface);
   color: var(--color-text-primary);
 }
 
@@ -644,13 +657,16 @@
 }
 
 .chat-msg__status-badge {
+  align-self: flex-start;
+  width: fit-content;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 6px;
-  padding: 2px 8px;
+  margin-top: 2px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-control);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
   font-size: var(--type-caption-size);
   font-weight: var(--type-caption-weight);
   color: var(--color-text-secondary);
