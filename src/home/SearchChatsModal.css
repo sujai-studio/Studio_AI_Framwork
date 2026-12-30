@@ -47,6 +47,10 @@
   outline: none;
 }
 
+.search-modal__input:focus-visible {
+  outline: none;
+}
+
 .search-modal__input::placeholder {
   color: var(--color-text-tertiary);
 }

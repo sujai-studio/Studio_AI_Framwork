@@ -120,6 +120,10 @@
   outline: none;
 }
 
+.v2-composer__textarea:focus-visible {
+  outline: none;
+}
+
 .v2-composer__textarea::placeholder {
   color: var(--color-text-tertiary);
 }
