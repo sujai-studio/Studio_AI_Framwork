@@ -1,15 +1,23 @@
 import {
   AlertCircle,
   ArrowUp,
+  AudioLines,
   Brain,
   Check,
+  Copy,
+  FileText,
   Hand,
   Loader2,
+  Lock,
   Mic,
   MicOff,
   MoreHorizontal,
+  PenLine,
   Plus,
+  RotateCcw,
+  ShieldCheck,
   Square,
+  Volume2,
 } from 'lucide-react';
 import {
   useCallback,
@@ -27,8 +35,8 @@ import {
   stopSpeakingReply,
   type MicAudioMonitorHandle,
 } from '../adapters';
-import { useOrbStore } from '../orb';
-import { useRegistryStore } from '../registry';
+import { DotSphere, useOrbStore } from '../orb';
+import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { SelectDropdown } from '../ui';
 import { MarkdownContent } from './MarkdownContent';
@@ -100,6 +108,11 @@ export function ChatPanel(): ReactElement {
   const isSheetOpen = useAppStore((state) => state.isSheetOpen);
   const toggleSheet = useAppStore((state) => state.toggleSheet);
   const setActiveView = useAppStore((state) => state.setActiveView);
+  const setStageModeOpen = useAppStore((state) => state.setStageModeOpen);
+
+  const agents = useAgentStore((state) => state.agents);
+  const activeAgentId = useAgentStore((state) => state.activeAgentId);
+  const setActiveAgent = useAgentStore((state) => state.setActiveAgent);
 
   const providerModels = useRegistryStore((state) => state.providerModels);
   const threads = useChatStore((state) => state.threads);
@@ -125,6 +138,11 @@ export function ChatPanel(): ReactElement {
   const respondToApproval = useChatStore((state) => state.respondToApproval);
   const respondToCloudConsent = useChatStore((state) => state.respondToCloudConsent);
 
+  const orbState = useOrbStore((state) => state.state);
+  const orbEnergy = useOrbStore((state) => state.energy);
+  const audioBands = useOrbStore((state) => state.audioBands);
+  const customOrbColor = useOrbStore((state) => state.customOrbColor);
+  const reducedMotionOverride = useOrbStore((state) => state.reducedMotionOverride);
   const setOrbState = useOrbStore((state) => state.setState);
   const setOrbEnergy = useOrbStore((state) => state.setEnergy);
   const setAudioBands = useOrbStore((state) => state.setAudioBands);
@@ -360,12 +378,38 @@ export function ChatPanel(): ReactElement {
     .filter(Boolean)
     .join(' ');
 
+  const latestAssistantSteps = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m && m.role === 'assistant' && m.steps && m.steps.length > 0) {
+        return m.steps;
+      }
+    }
+    return [];
+  }, [messages]);
+
+  const inspectorStatusLabel = pendingApproval
+    ? 'Waiting for your approval'
+    : isStreaming
+      ? orbState === 'speaking'
+        ? 'Writing'
+        : orbState === 'acting'
+          ? 'Running tool'
+          : 'Thinking'
+      : 'Ready';
+
+  const agentOptions = useMemo(
+    () => agents.map((a) => ({ value: a.id, label: a.name })),
+    [agents],
+  );
+
   return (
-    <aside
-      className={`chat-panel${isSheetOpen ? ' chat-panel--open' : ''}`}
-      aria-label="Chat panel"
-      data-sheet-open={isSheetOpen}
-    >
+    <div className="v2-conv-shell">
+      <aside
+        className={`chat-panel${isSheetOpen ? ' chat-panel--open' : ''}`}
+        aria-label="Chat panel"
+        data-sheet-open={isSheetOpen}
+      >
       <button
         type="button"
         className="chat-panel__grabber"
@@ -718,21 +762,22 @@ export function ChatPanel(): ReactElement {
                               <div className="chat-step__actions">
                                 <button
                                   type="button"
-                                  className="chat-step__approve"
-                                  onClick={() => {
-                                    respondToApproval(true);
-                                  }}
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
                                   className="chat-step__deny"
                                   onClick={() => {
                                     respondToApproval(false);
                                   }}
                                 >
                                   Deny
+                                </button>
+                                <button
+                                  type="button"
+                                  className="chat-step__approve"
+                                  aria-label="Approve"
+                                  onClick={() => {
+                                    respondToApproval(true);
+                                  }}
+                                >
+                                  Approve once
                                 </button>
                               </div>
                             )}
@@ -792,7 +837,8 @@ export function ChatPanel(): ReactElement {
                             handleCopyMessage(msg.id, display.content);
                           }}
                         >
-                          {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
+                          <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+                          <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
                         </button>
                       )}
                       <button
@@ -803,7 +849,8 @@ export function ChatPanel(): ReactElement {
                           void retryLast();
                         }}
                       >
-                        Retry
+                        <RotateCcw size={12} strokeWidth={1.75} aria-hidden="true" />
+                        <span>Retry</span>
                       </button>
                       {display.content.length > 0 && voiceCaps.hasSpeechSynthesis && (
                         <button
@@ -814,7 +861,8 @@ export function ChatPanel(): ReactElement {
                             handleSpeakMessage(msg.id, display.content);
                           }}
                         >
-                          {speakingMsgId === msg.id ? 'Stop voice' : 'Speak'}
+                          <Volume2 size={12} strokeWidth={1.75} aria-hidden="true" />
+                          <span>{speakingMsgId === msg.id ? 'Stop voice' : 'Speak'}</span>
                         </button>
                       )}
                     </div>
@@ -850,7 +898,7 @@ export function ChatPanel(): ReactElement {
           rows={1}
           className="chat-panel__input"
           value={draft}
-          placeholder="Message Studio AI..."
+          placeholder="Ask anything"
           aria-label="Chat message input"
           onChange={(event) => {
             handleInputChange(event.target.value, event.currentTarget);
@@ -860,6 +908,26 @@ export function ChatPanel(): ReactElement {
 
         <div className="chat-panel__composer-row">
           <div className="chat-panel__model-picker">
+            <button
+              type="button"
+              className="v2-composer__circle-btn"
+              disabled
+              title="Coming soon"
+              aria-label="Attach (Coming soon)"
+            >
+              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+
+            <SelectDropdown
+              ariaLabel="Active agent"
+              variant="pill"
+              value={activeAgentId}
+              options={agentOptions}
+              onChange={(nextId) => {
+                setActiveAgent(nextId);
+              }}
+            />
+
             <SelectDropdown
               ariaLabel="Active model"
               variant="pill"
@@ -878,6 +946,17 @@ export function ChatPanel(): ReactElement {
           </div>
 
           <div className="chat-panel__composer-controls">
+            <button
+              type="button"
+              className="chat-panel__icon-btn"
+              title="Stage mode"
+              aria-label="Stage mode"
+              onClick={() => {
+                setStageModeOpen(true);
+              }}
+            >
+              <AudioLines size={15} strokeWidth={1.75} aria-hidden="true" />
+            </button>
             {showThinkToggle && (
               <button
                 type="button"
@@ -950,5 +1029,84 @@ export function ChatPanel(): ReactElement {
         </div>
       </div>
     </aside>
+
+    <aside className="v2-inspector" aria-label="Activity inspector">
+      <div className="v2-inspector__orb-section">
+        <DotSphere
+          size={160}
+          state={orbState}
+          energy={orbEnergy}
+          audioBands={audioBands}
+          color={customOrbColor}
+          reducedMotion={reducedMotionOverride}
+        />
+        <span className="v2-inspector__state">{inspectorStatusLabel}</span>
+      </div>
+
+      <div className="v2-inspector__scroll">
+        <div className="v2-inspector__section">
+          <div className="v2-inspector__label">Steps</div>
+          <div className="v2-inspector__steps">
+            {activeModel && (
+              <div className="v2-inspector__step">
+                <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  Loaded {activeModel.isLocal ? 'local' : 'cloud'} model {activeModel.name}
+                </span>
+              </div>
+            )}
+            {latestAssistantSteps.map((step) => (
+              <div key={step.id} className="v2-inspector__step">
+                {step.status === 'done' ? (
+                  <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                ) : step.status === 'pending_approval' ? (
+                  <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+                ) : step.status === 'running' ? (
+                  <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+                ) : (
+                  <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <span>{step.description}</span>
+              </div>
+            ))}
+            {isStreaming && (
+              <div className="v2-inspector__step">
+                <PenLine size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>{inspectorStatusLabel}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="v2-inspector__section">
+          <div className="v2-inspector__label">Files in this chat</div>
+          {latestAssistantSteps.some((s) => s.name.includes('file')) ? (
+            latestAssistantSteps
+              .filter((s) => s.name.includes('file'))
+              .map((s) => (
+                <div key={s.id} className="v2-inspector__card">
+                  <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{s.description}</span>
+                </div>
+              ))
+          ) : (
+            <div className="v2-inspector__empty">No files referenced</div>
+          )}
+        </div>
+
+        <div className="v2-inspector__section">
+          <div className="v2-inspector__label">Memory used</div>
+          <div className="v2-inspector__card">
+            <span>Local SQLite workspace memory</span>
+          </div>
+        </div>
+      </div>
+
+      <footer className="v2-inspector__footer">
+        <ShieldCheck size={14} strokeWidth={1.75} aria-hidden="true" />
+        <span>{activeModel?.isLocal !== false ? 'Runs on this device' : 'Cloud provider'}</span>
+      </footer>
+    </aside>
+  </div>
   );
 }

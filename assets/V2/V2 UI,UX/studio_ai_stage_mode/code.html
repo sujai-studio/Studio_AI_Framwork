@@ -1,0 +1,189 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio AI — Stage mode</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-background': '#FFFFFF',
+        'light-on-background': '#0A0A0A',
+        'light-sidebar': '#FAFAFA',
+        'light-on-sidebar': '#0A0A0A',
+        'light-surface': '#F5F5F5',
+        'light-on-surface': '#0A0A0A',
+        'light-on-surface-muted': '#525252',
+        'light-border': '#E5E5E5',
+        'light-primary': '#0A0A0A',
+        'light-on-primary': '#FFFFFF',
+        'dark-background': '#000000',
+        'dark-on-background': '#FAFAFA',
+        'dark-sidebar': '#0A0A0A',
+        'dark-on-sidebar': '#FAFAFA',
+        'dark-surface': '#171717',
+        'dark-on-surface': '#FAFAFA',
+        'dark-on-surface-muted': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #171717;
+      --border: #262626;
+      --text-primary: #FAFAFA;
+      --text-secondary: #A3A3A3;
+      --btn-primary-bg: #FAFAFA;
+      --btn-primary-text: #000000;
+    }
+    html.dark {
+      --bg: #000000;
+      --surface: #171717;
+      --border: #262626;
+      --text-primary: #FAFAFA;
+      --text-secondary: #A3A3A3;
+      --btn-primary-bg: #FAFAFA;
+      --btn-primary-text: #000000;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-dark-background text-dark-on-background font-body antialiased">
+  <main class="min-h-[1024px] bg-dark-background flex flex-col items-center justify-between p-8" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="w-full flex items-center justify-between">
+      <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-muted">qwen3:4b, Local</span>
+      <a href="../conversation/Conversation.html" aria-label="Close Stage mode" class="inline-flex items-center justify-center w-8 h-8 rounded text-dark-on-surface-muted hover:bg-dark-surface hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </a>
+    </div>
+
+    <div class="flex flex-col items-center gap-8 text-center">
+      <svg class="dot-sphere text-dark-on-background" width="256" height="256" viewBox="0 0 256 256" data-size="256" aria-hidden="true"></svg>
+      <p id="stage-caption" data-design-text-token="headline-md" class="font-headline text-headline-md text-dark-on-background max-w-prose text-balance">
+        Listening for your next instruction
+      </p>
+    </div>
+
+    <div class="flex items-center gap-3 pb-4">
+      <button id="stop-btn" type="button" class="inline-flex items-center justify-center gap-2 min-h-[36px] px-5 py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg hover:opacity-90 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-dark-background">
+        <i data-lucide="square" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span data-design-text-token="label-lg">Stop</span>
+      </button>
+      <a href="../conversation/Conversation.html" class="inline-flex items-center justify-center gap-2 min-h-[36px] px-5 py-2 rounded-full bg-dark-surface text-dark-on-surface border border-dark-border font-label text-label-lg hover:opacity-80 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-dark-background">
+        <span data-design-text-token="label-lg">Close</span>
+      </a>
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+
+      document.querySelectorAll('.dot-sphere').forEach((svg) => {
+        const size = Number(svg.dataset.size || 256);
+        const cx = size / 2;
+        const cy = size / 2;
+        const r = size * 0.43;
+        const count = 320;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        let circles = '';
+        for (let i = 0; i < count; i++) {
+          const y = 1 - (i / (count - 1)) * 2;
+          const radiusAtY = Math.sqrt(1 - y * y);
+          const theta = goldenAngle * i;
+          const x = Math.cos(theta) * radiusAtY;
+          const z = Math.sin(theta) * radiusAtY;
+          if (z < -0.15) continue;
+          const px = cx + x * r;
+          const py = cy + y * r;
+          const depth = (z + 1) / 2;
+          const dotR = (size / 256) * (1.0 + depth * 1.5);
+          const opacity = (0.2 + depth * 0.8).toFixed(2);
+          circles += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR.toFixed(2)}" fill="currentColor" fill-opacity="${opacity}"/>`;
+        }
+        svg.innerHTML = circles;
+      });
+
+      const stopBtn = document.getElementById('stop-btn');
+      const caption = document.getElementById('stage-caption');
+      if (stopBtn && caption) {
+        let stopped = false;
+        stopBtn.addEventListener('click', () => {
+          stopped = !stopped;
+          caption.textContent = stopped ? 'Paused' : 'Listening for your next instruction';
+          const label = stopBtn.querySelector('span');
+          if (label) label.textContent = stopped ? 'Resume' : 'Stop';
+        });
+      }
+    });
+  </script>
+
+
+</body></html>

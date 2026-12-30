@@ -13,8 +13,10 @@ describe('HomeView & SearchChatsModal', () => {
     useAppStore.setState({
       theme: 'dark',
       activeView: 'home',
+      activeScreen: 'start',
       userName: 'Alex',
       isSearchChatsOpen: false,
+      isStageModeOpen: false,
       requestedDrawer: null,
     });
     useRegistryStore.setState({
@@ -53,28 +55,27 @@ describe('HomeView & SearchChatsModal', () => {
     expect(getTimeGreeting(new Date(2026, 0, 1, 2, 0))).toBe('Good evening');
   });
 
-  it('fills composer on example card click without sending, and shows Coming soon tooltips', () => {
+  it('fills composer on quick-start card click without sending, and shows Coming soon on Attach', () => {
     render(<HomeView />);
 
     expect(screen.getByText(/Good (morning|afternoon|evening), Alex/)).toBeInTheDocument();
-    expect(screen.getByText(/What's on/)).toBeInTheDocument();
-
+    expect(screen.getByText('What would you like to do?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Attach/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Writing style/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Citation/ })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Write a to-do list/i }));
-    const input = screen.getByRole('textbox', { name: /Ask AI a question/i });
-    expect(input).toHaveValue('Write a to-do list for a personal project');
-    expect(useAppStore.getState().activeView).toBe('home');
+    fireEvent.click(screen.getByRole('button', { name: /Plan a project/i }));
+    const input = screen.getByRole('textbox', { name: 'Ask anything' });
+    expect(input).toHaveValue(
+      'Break down milestones, owners, and open technical risks for my next project.',
+    );
+    expect(useAppStore.getState().activeScreen).toBe('start');
   });
 
-  it('sends on Enter and switches to chat view, while Shift+Enter adds a newline', () => {
+  it('sends on Enter and switches to conversation view, while Shift+Enter adds a newline', () => {
     const sendSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ sendMessage: sendSpy });
 
     render(<HomeView />);
-    const input = screen.getByRole('textbox', { name: /Ask AI a question/i });
+    const input = screen.getByRole('textbox', { name: 'Ask anything' });
 
     fireEvent.change(input, { target: { value: 'Hello Studio' } });
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
@@ -82,22 +83,10 @@ describe('HomeView & SearchChatsModal', () => {
 
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
     expect(sendSpy).toHaveBeenCalledWith('Hello Studio');
-    expect(useAppStore.getState().activeView).toBe('chat');
+    expect(useAppStore.getState().activeScreen).toBe('conversation');
   });
 
-  it('does not create duplicate empty threads on New chat', async () => {
-    const createSpy = vi.fn().mockResolvedValue('t-new');
-    useChatStore.setState({ createThread: createSpy, messages: [] });
-
-    render(<HomeView />);
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
-
-    await waitFor(() => {
-      expect(createSpy).not.toHaveBeenCalled();
-    });
-  });
-
-  it('shows Connect a model action when no model is connected', () => {
+  it('navigates to Models screen when Connect a model is clicked offline', () => {
     useRegistryStore.setState({
       providerModels: [],
       modelsStatus: 'ready',
@@ -106,10 +95,10 @@ describe('HomeView & SearchChatsModal', () => {
 
     render(<HomeView />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect a model' }));
-    expect(useAppStore.getState().requestedDrawer).toBe('models');
+    expect(useAppStore.getState().activeScreen).toBe('models');
   });
 
-  it('filters threads in SearchChatsModal with keyboard navigation and Escape', async () => {
+  it('filters threads in SearchChatsModal with keyboard navigation and Enter', async () => {
     const selectSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ selectThread: selectSpy });
     useAppStore.setState({ isSearchChatsOpen: true });

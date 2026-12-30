@@ -1,0 +1,217 @@
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import {
+  deleteSearchApiKey,
+  getAllowedFolder,
+  hasSearchApiKey,
+  pickAllowedFolder,
+  setSearchApiKey,
+} from '../adapters';
+import { filterManifests, useRegistryStore } from '../registry';
+import './WorkspaceViews.css';
+
+export function ToolsView(): ReactElement {
+  const manifests = useRegistryStore((s) => s.manifests);
+  const toggleManifest = useRegistryStore((s) => s.toggleManifest);
+
+  const toolManifests = useMemo(() => filterManifests(manifests, 'tools', ''), [manifests]);
+  const [selectedId, setSelectedId] = useState<string>(toolManifests[0]?.id ?? 'tool.workspace-files');
+
+  const [allowedFolder, setAllowedFolder] = useState<string | null>(null);
+  const [hasSearchKey, setHasSearchKey] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState('');
+  const [toolsNote, setToolsNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    void Promise.all([getAllowedFolder(), hasSearchApiKey()])
+      .then(([folder, hasKey]) => {
+        setAllowedFolder(folder);
+        setHasSearchKey(hasKey);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const selectedTool = useMemo(
+    () => toolManifests.find((t) => t.id === selectedId) ?? toolManifests[0],
+    [selectedId, toolManifests],
+  );
+
+  return (
+    <section className="v2-page" aria-label="Tools">
+      <header className="v2-page__header">
+        <div>
+          <h1 className="v2-page__title">Tools</h1>
+          <p className="v2-page__subtitle">Control what the AI can access.</p>
+        </div>
+      </header>
+
+      <div className="v2-page__split">
+        <div className="v2-page__list-col">
+          {toolManifests.map((tool) => (
+            <div
+              key={tool.id}
+              className={`v2-list-card${selectedTool?.id === tool.id ? ' v2-list-card--active' : ''}`}
+            >
+              <div className="v2-list-card__top">
+                <button
+                  type="button"
+                  className="rail-chat-row__select"
+                  onClick={() => {
+                    setSelectedId(tool.id);
+                    setToolsNote(null);
+                  }}
+                >
+                  <span className="v2-list-card__title">{tool.name}</span>
+                </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={tool.enabled}
+                  aria-label={`Toggle ${tool.name}`}
+                  className={`v2-btn${tool.enabled ? ' v2-btn--primary' : ''}`}
+                  disabled={tool.comingSoon}
+                  onClick={() => {
+                    toggleManifest(tool.id);
+                  }}
+                >
+                  {tool.enabled ? 'On' : 'Off'}
+                </button>
+              </div>
+              <span className="v2-list-card__desc">
+                {tool.comingSoon ? 'Coming soon' : tool.enabled ? 'Ready' : 'Disabled'}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {selectedTool && (
+          <div className="v2-detail-card">
+            <div className="v2-detail-card__head">
+              <div>
+                <h2 className="v2-detail-card__title">{selectedTool.name}</h2>
+                <p className="v2-detail-card__desc">{selectedTool.description}</p>
+              </div>
+              <span className="v2-badge">{selectedTool.enabled ? 'Ready' : 'Disabled'}</span>
+            </div>
+
+            {selectedTool.id === 'tool.workspace-files' && (
+              <div className="v2-field">
+                <span className="v2-field__label">Selected folder</span>
+                <div className="v2-sublist__row v2-sublist">
+                  <span className="v2-input--mono">
+                    {allowedFolder ?? 'No folder selected yet.'}
+                  </span>
+                  <div className="v2-page__header-actions">
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--primary"
+                      onClick={() => {
+                        void pickAllowedFolder()
+                          .then((folder) => {
+                            if (folder) {
+                              setAllowedFolder(folder);
+                              setToolsNote(null);
+                            }
+                          })
+                          .catch((err: unknown) => {
+                            setToolsNote(
+                              err instanceof Error ? err.message : 'Failed to select folder.',
+                            );
+                          });
+                      }}
+                    >
+                      Choose folder
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {selectedTool.id === 'tool.web-search' && (
+              <div className="v2-field">
+                <label htmlFor="tools-brave-key" className="v2-field__label">
+                  Brave Search API key ({hasSearchKey ? 'Saved in OS Keychain' : 'Not set'})
+                </label>
+                <div className="v2-page__header-actions">
+                  <input
+                    id="tools-brave-key"
+                    type="password"
+                    className="v2-input v2-input--mono"
+                    placeholder="Enter Brave Search API key..."
+                    value={apiKeyDraft}
+                    onChange={(event) => {
+                      setApiKeyDraft(event.target.value);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="v2-btn v2-btn--primary"
+                    disabled={!apiKeyDraft.trim()}
+                    onClick={() => {
+                      void setSearchApiKey(apiKeyDraft)
+                        .then(() => {
+                          setHasSearchKey(true);
+                          setApiKeyDraft('');
+                          setToolsNote('Saved API key to OS keychain.');
+                        })
+                        .catch((err: unknown) => {
+                          setToolsNote(
+                            err instanceof Error ? err.message : 'Failed to save API key.',
+                          );
+                        });
+                    }}
+                  >
+                    Save
+                  </button>
+                  {hasSearchKey && (
+                    <button
+                      type="button"
+                      className="v2-btn"
+                      onClick={() => {
+                        void deleteSearchApiKey()
+                          .then(() => {
+                            setHasSearchKey(false);
+                            setToolsNote('Removed API key from OS keychain.');
+                          })
+                          .catch((err: unknown) => {
+                            setToolsNote(
+                              err instanceof Error ? err.message : 'Failed to remove API key.',
+                            );
+                          });
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {toolsNote && <span className="v2-list-card__desc">{toolsNote}</span>}
+
+            <div className="v2-privacy-grid">
+              <div className="v2-privacy-col">
+                <h4>What it can access</h4>
+                <p>
+                  {selectedTool.id === 'tool.workspace-files'
+                    ? 'Read-only access to the selected folder. It can list and read files, never change or delete them.'
+                    : selectedTool.description}
+                </p>
+              </div>
+              <div className="v2-privacy-col">
+                <h4>Data &amp; privacy</h4>
+                <p>
+                  Local data stays on this device. Only approved excerpts or queries are sent to the
+                  active model.
+                </p>
+              </div>
+              <div className="v2-privacy-col">
+                <h4>When it asks approval</h4>
+                <p>Asks for one-time confirmation before accessing files or running external tools.</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,3 +1,6 @@
+export { DotSphere } from './DotSphere';
+export type { DotSphereProps } from './DotSphere';
+export { StageModeOverlay } from './StageModeOverlay';
 export { OrbArea } from './OrbArea';
 export type { OrbAreaProps } from './OrbArea';
 export { OrbDevPanel } from './OrbDevPanel';

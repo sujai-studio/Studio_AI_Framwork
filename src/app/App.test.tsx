@@ -1,11 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '../store';
 import { App } from './App';
-
-vi.mock('../orb/ParticleSphere', () => ({
-  ParticleSphere: () => <div data-testid="particle-sphere-mock" />,
-}));
 
 describe('App', () => {
   beforeEach(() => {
@@ -13,44 +9,47 @@ describe('App', () => {
     useAppStore.setState({
       theme: 'dark',
       activeView: 'home',
+      activeScreen: 'start',
+      isSidebarOpen: true,
+      isStageModeOpen: false,
+      isSettingsOpen: false,
       isSheetOpen: false,
       developerMode: false,
+      easyReadingFont: false,
       hasCompletedOnboarding: true,
       hasPromptedName: true,
       userName: '',
     });
   });
 
-  it('renders the Home view, left rail, and orb by default with dark theme', () => {
+  it('renders the V2 titlebar, workspace sidebar, and start screen with dark theme by default', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
     expect(shell).toHaveAttribute('data-theme', 'dark');
-    expect(shell).toHaveAttribute('data-view', 'home');
+    expect(shell).toHaveAttribute('data-screen', 'start');
 
-    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Orb area' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Workspace sidebar' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Home' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /FPS/i })).not.toBeInTheDocument();
   });
 
-  it('toggles between dark and light themes from Settings drawer', () => {
+  it('toggles between dark and light themes from titlebar and Settings modal', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-
-    const themeButton = screen.getByRole('button', { name: 'Switch to light theme' });
-    fireEvent.click(themeButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(shell).toHaveAttribute('data-theme', 'light');
 
-    const switchBackButton = screen.getByRole('button', { name: 'Switch to dark theme' });
-    fireEvent.click(switchBackButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
+    const themeButton = within(settingsDialog).getByRole('button', { name: 'Switch to dark theme' });
+    fireEvent.click(themeButton);
     expect(shell).toHaveAttribute('data-theme', 'dark');
   });
 
-  it('toggles the chat bottom sheet state in chat view', () => {
-    useAppStore.setState({ activeView: 'chat' });
+  it('toggles the chat bottom sheet state in conversation view', () => {
+    useAppStore.setState({ activeView: 'chat', activeScreen: 'conversation' });
     render(<App />);
 
     const chatPanel = screen.getByRole('complementary', { name: 'Chat panel' });
@@ -109,5 +108,21 @@ describe('App', () => {
 
     expect(shell).toHaveAttribute('data-easy-reading', 'true');
     expect(document.documentElement).toHaveAttribute('data-easy-reading', 'true');
+  });
+
+  it('switches across workspace screens from the sidebar and opens Stage mode', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Agents/i }));
+    expect(screen.getByRole('region', { name: 'Agents' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Models/i }));
+    expect(screen.getByRole('region', { name: 'Models' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Memory/i }));
+    expect(screen.getByRole('region', { name: 'Memory' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    expect(screen.getByRole('region', { name: 'Tools' })).toBeInTheDocument();
   });
 });

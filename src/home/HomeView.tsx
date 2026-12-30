@@ -1,20 +1,15 @@
 import {
   AlertCircle,
   ArrowUp,
+  AudioLines,
   Brain,
-  Cpu,
   FileText,
-  ListTodo,
+  FolderKanban,
   Loader2,
   Mail,
   Mic,
   MicOff,
-  Paperclip,
   Plus,
-  Quote,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
   Square,
   Unlink,
 } from 'lucide-react';
@@ -36,8 +31,8 @@ import {
   supportsThinkToggle,
   useChatStore,
 } from '../chat';
-import { useOrbStore } from '../orb';
-import { useRegistryStore } from '../registry';
+import { DotSphere, useOrbStore } from '../orb';
+import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { SelectDropdown } from '../ui';
 import { getTimeGreeting } from './greeting';
@@ -45,30 +40,33 @@ import './HomeView.css';
 
 interface ExampleCardConfig {
   readonly id: string;
-  readonly text: string;
-  readonly icon: typeof ListTodo;
+  readonly title: string;
+  readonly description: string;
+  readonly prompt: string;
+  readonly icon: typeof FolderKanban;
 }
 
 const EXAMPLE_CARDS: readonly ExampleCardConfig[] = [
   {
-    id: 'todo',
-    text: 'Write a to-do list for a personal project',
-    icon: ListTodo,
+    id: 'plan',
+    title: 'Plan a project',
+    description: 'Break down milestones, owners, and open technical risks.',
+    prompt: 'Break down milestones, owners, and open technical risks for my next project.',
+    icon: FolderKanban,
   },
   {
-    id: 'email',
-    text: 'Draft a polite reply to a job offer',
+    id: 'reply',
+    title: 'Draft a reply',
+    description: 'Write a clear, concise response in your preferred tone.',
+    prompt: 'Draft a clear, polite reply to this message:',
     icon: Mail,
   },
   {
-    id: 'summary',
-    text: 'Summarize pasted text in one paragraph',
+    id: 'summarise',
+    title: 'Summarise text',
+    description: 'Distill notes, transcripts, or local files into key points.',
+    prompt: 'Summarise the following notes into key action items:',
     icon: FileText,
-  },
-  {
-    id: 'ai',
-    text: 'Explain how AI models work',
-    icon: Cpu,
   },
 ] as const;
 
@@ -102,9 +100,12 @@ export function HomeView(): ReactElement {
   const micMonitorRef = useRef<MicAudioMonitorHandle | null>(null);
 
   const userName = useAppStore((s) => s.userName);
-  const setActiveView = useAppStore((s) => s.setActiveView);
-  const setSearchChatsOpen = useAppStore((s) => s.setSearchChatsOpen);
-  const requestDrawer = useAppStore((s) => s.requestDrawer);
+  const setActiveScreen = useAppStore((s) => s.setActiveScreen);
+  const setStageModeOpen = useAppStore((s) => s.setStageModeOpen);
+
+  const agents = useAgentStore((s) => s.agents);
+  const activeAgentId = useAgentStore((s) => s.activeAgentId);
+  const setActiveAgent = useAgentStore((s) => s.setActiveAgent);
 
   const providerModels = useRegistryStore((s) => s.providerModels);
   const modelsStatus = useRegistryStore((s) => s.modelsStatus);
@@ -118,8 +119,12 @@ export function HomeView(): ReactElement {
   const isStreaming = useChatStore((s) => s.isStreaming);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const stopStreaming = useChatStore((s) => s.stopStreaming);
-  const startNewChat = useChatStore((s) => s.startNewChat);
 
+  const orbState = useOrbStore((s) => s.state);
+  const orbEnergy = useOrbStore((s) => s.energy);
+  const audioBands = useOrbStore((s) => s.audioBands);
+  const customOrbColor = useOrbStore((s) => s.customOrbColor);
+  const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
   const setOrbState = useOrbStore((s) => s.setState);
   const setOrbEnergy = useOrbStore((s) => s.setEnergy);
   const setAudioBands = useOrbStore((s) => s.setAudioBands);
@@ -134,14 +139,20 @@ export function HomeView(): ReactElement {
     () =>
       providerModels.map((model) => ({
         value: `${model.providerId}::${model.id}`,
-        label: model.name,
+        label: `${model.name}, ${model.isLocal ? 'Local' : 'Cloud'}`,
         dot: model.isLocal ? 'local' : 'cloud',
       })),
     [providerModels],
   );
 
+  const agentOptions = useMemo(
+    () => agents.map((a) => ({ value: a.id, label: a.name })),
+    [agents],
+  );
+
   const activeModelKey = activeModel ? `${activeModel.providerId}::${activeModel.id}` : '';
   const showDeepThinking = supportsThinkToggle(activeModel);
+
   const greetingText = useMemo(() => {
     const base = getTimeGreeting();
     const cleanName = userName.trim();
@@ -231,7 +242,7 @@ export function HomeView(): ReactElement {
       stopMic();
     }
     setDraft('');
-    setActiveView('chat');
+    setActiveScreen('conversation');
     void sendMessage(trimmed);
   };
 
@@ -242,100 +253,49 @@ export function HomeView(): ReactElement {
     }
   };
 
-  const handleNewChat = (): void => {
-    void startNewChat().then(() => {
-      setActiveView('home');
-      textareaRef.current?.focus();
-    });
-  };
-
   const hasModels = providerModels.length > 0;
   const isLoadingModels = modelsStatus === 'loading' && !hasModels;
   const hasModelError = modelsStatus === 'error' || Boolean(modelsError);
 
   return (
-    <section className="home-view" aria-label="Home">
-      <header className="home-view__topbar">
-        <div className="home-view__model-picker">
-          {hasModels ? (
-            <SelectDropdown
-              ariaLabel="Select model"
-              value={activeModelKey}
-              options={modelOptions}
-              variant="pill"
-              onChange={(next) => {
-                setActiveModel(next);
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              className="home-view__top-btn"
-              onClick={() => {
-                requestDrawer('models');
-              }}
-            >
-              {isLoadingModels ? 'Checking models...' : 'No model connected'}
-            </button>
-          )}
+    <section className="v2-start" aria-label="Home">
+      <div className="v2-start__center">
+        <div className="v2-start__orb-wrap">
+          <DotSphere
+            size={128}
+            state={orbState}
+            energy={orbEnergy}
+            audioBands={audioBands}
+            color={customOrbColor}
+            reducedMotion={reducedMotionOverride}
+          />
         </div>
 
-        <div className="home-view__top-actions">
-          <button
-            type="button"
-            className="home-view__top-btn"
-            aria-label="Search chats"
-            title="Search chats (Ctrl+K)"
-            onClick={() => {
-              setSearchChatsOpen(true);
-            }}
-          >
-            <Search size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>Search chats</span>
-          </button>
-          <button
-            type="button"
-            className="home-view__top-btn home-view__top-btn--primary"
-            aria-label="New chat"
-            title="New chat (Ctrl+N)"
-            onClick={handleNewChat}
-          >
-            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>New chat</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="home-view__center">
-        <div className="home-view__orb-slot" aria-hidden="true" />
-
-        <div className="home-view__greeting-block">
-          <h1 className="home-view__greeting">{greetingText}</h1>
-          <p className="home-view__subtitle">
-            What&apos;s on <span className="home-view__subtitle-accent">your mind?</span>
-          </p>
+        <div className="v2-start__greeting-block">
+          <h1 className="v2-start__greeting">{greetingText}</h1>
+          <p className="v2-start__subtitle">What would you like to do?</p>
         </div>
 
         {(hasModelError || (!hasModels && !isLoadingModels) || isLoadingModels) && (
           <div
-            className={`home-view__status-banner${hasModelError ? ' home-view__status-banner--error' : ''}`}
+            className={`v2-start__status${hasModelError ? ' v2-start__status--error' : ''}`}
             role="status"
           >
             {isLoadingModels ? (
-              <span className="home-view__status-text">
-                <Loader2 size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span className="v2-start__status-text">
+                <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
                 <span>Checking connected models...</span>
               </span>
             ) : hasModelError ? (
               <>
-                <span className="home-view__status-text">
+                <span className="v2-start__status-text">
                   <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
                   <span>Error: {modelsError ?? 'Could not reach model providers.'}</span>
                 </span>
-                <div className="home-view__status-actions">
+                <div className="v2-start__status-actions">
                   <button
                     type="button"
-                    className="home-view__status-btn"
+                    className="v2-start__status-btn"
                     onClick={() => {
                       void refreshAllModels();
                     }}
@@ -344,9 +304,9 @@ export function HomeView(): ReactElement {
                   </button>
                   <button
                     type="button"
-                    className="home-view__status-btn"
+                    className="v2-start__status-btn"
                     onClick={() => {
-                      requestDrawer('models');
+                      setActiveScreen('models');
                     }}
                   >
                     Open Models
@@ -355,15 +315,15 @@ export function HomeView(): ReactElement {
               </>
             ) : (
               <>
-                <span className="home-view__status-text">
+                <span className="v2-start__status-text">
                   <Unlink size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Offline: No model connected yet. Connect a local server or cloud key.</span>
+                  <span>Offline: No model connected yet.</span>
                 </span>
                 <button
                   type="button"
-                  className="home-view__status-btn"
+                  className="v2-start__status-btn"
                   onClick={() => {
-                    requestDrawer('models');
+                    setActiveScreen('models');
                   }}
                 >
                   Connect a model
@@ -373,88 +333,103 @@ export function HomeView(): ReactElement {
           </div>
         )}
 
-        <div className="home-composer">
-          <div className="home-composer__input-wrap">
-            <Sparkles
-              size={16}
-              strokeWidth={1.75}
-              className="home-composer__sparkle"
-              aria-hidden="true"
-            />
-            <textarea
-              ref={textareaRef}
-              rows={2}
-              className="home-composer__textarea"
-              placeholder="Ask AI a question or make a request..."
-              aria-label="Ask AI a question or make a request"
-              value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                if (!isMicListening) {
-                  setOrbEnergy(event.target.value.trim() ? 0.56 : 0.42);
-                }
-              }}
-              onKeyDown={handleKeyDown}
-            />
-          </div>
+        <div className="v2-composer">
+          <textarea
+            ref={textareaRef}
+            rows={2}
+            className="v2-composer__textarea"
+            placeholder="Ask anything"
+            aria-label="Ask anything"
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (!isMicListening) {
+                setOrbEnergy(event.target.value.trim() ? 0.58 : 0.42);
+              }
+            }}
+            onKeyDown={handleKeyDown}
+          />
 
-          {voiceNote && <div className="home-composer__note">{voiceNote}</div>}
+          {voiceNote && <div className="v2-composer__note">{voiceNote}</div>}
 
-          <div className="home-composer__footer">
-            <div className="home-composer__left-tools">
+          <div className="v2-composer__footer">
+            <div className="v2-composer__left">
               <button
                 type="button"
-                className="home-composer__chip"
+                className="v2-composer__circle-btn"
                 disabled
                 title="Coming soon"
                 aria-label="Attach (Coming soon)"
               >
-                <Paperclip size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>Attach</span>
+                <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                className="home-composer__chip"
-                disabled
-                title="Coming soon"
-                aria-label="Writing style (Coming soon)"
-              >
-                <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>Writing style</span>
-              </button>
+              <SelectDropdown
+                ariaLabel="Select agent"
+                variant="pill"
+                value={activeAgentId}
+                options={agentOptions}
+                onChange={(nextId) => {
+                  setActiveAgent(nextId);
+                }}
+              />
+
+              {hasModels ? (
+                <SelectDropdown
+                  ariaLabel="Select model"
+                  variant="pill"
+                  dotKind={activeModel?.isLocal ? 'local' : 'cloud'}
+                  value={activeModelKey}
+                  options={modelOptions}
+                  onChange={(next) => {
+                    setActiveModel(next);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="v2-composer__pill-btn"
+                  onClick={() => {
+                    setActiveScreen('models');
+                  }}
+                >
+                  No model connected
+                </button>
+              )}
 
               {showDeepThinking && (
                 <button
                   type="button"
                   aria-pressed={deepThinking}
                   aria-label="Deep thinking"
-                  className={`home-composer__chip home-composer__chip--interactive${deepThinking ? ' home-composer__chip--active' : ''}`}
+                  title="Deep thinking"
+                  className={`v2-composer__pill-btn${deepThinking ? ' v2-composer__pill-btn--active' : ''}`}
                   onClick={toggleDeepThinking}
                 >
                   <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Deep thinking</span>
+                  <span>Thinking</span>
                 </button>
               )}
             </div>
 
-            <div className="home-composer__right-tools">
+            <div className="v2-composer__right">
               <button
                 type="button"
-                className="home-composer__chip"
-                disabled
-                title="Coming soon"
-                aria-label="Citation (Coming soon)"
+                className="v2-composer__icon-btn"
+                aria-label="Stage mode"
+                title="Stage mode"
+                onClick={() => {
+                  setStageModeOpen(true);
+                }}
               >
-                <Quote size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>Citation</span>
+                <AudioLines size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 aria-label={isMicListening ? 'Stop voice input' : 'Start voice input'}
                 title={isMicListening ? 'Stop voice input' : 'Voice input'}
-                className={`home-composer__icon-btn${isMicListening ? ' home-composer__icon-btn--active' : ''}`}
+                className={`v2-composer__icon-btn${isMicListening ? ' v2-composer__icon-btn--active' : ''}`}
                 onClick={() => {
                   void handleToggleMic();
                 }}
@@ -469,7 +444,7 @@ export function HomeView(): ReactElement {
               {isStreaming ? (
                 <button
                   type="button"
-                  className="home-composer__send-btn"
+                  className="v2-composer__send-btn"
                   aria-label="Stop generating"
                   onClick={stopStreaming}
                 >
@@ -478,7 +453,7 @@ export function HomeView(): ReactElement {
               ) : (
                 <button
                   type="button"
-                  className="home-composer__send-btn"
+                  className="v2-composer__send-btn"
                   aria-label="Send message"
                   disabled={!draft.trim()}
                   onClick={handleSend}
@@ -490,32 +465,27 @@ export function HomeView(): ReactElement {
           </div>
         </div>
 
-        <div className="home-examples">
-          <span className="home-examples__label">Get started with an example below</span>
-          <div className="home-examples__grid">
-            {EXAMPLE_CARDS.map((card) => {
-              const Icon = card.icon;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  className="home-examples__card"
-                  onClick={() => {
-                    setDraft(card.text);
-                    textareaRef.current?.focus();
-                  }}
-                >
-                  <span className="home-examples__text">{card.text}</span>
-                  <Icon
-                    size={16}
-                    strokeWidth={1.75}
-                    className="home-examples__icon"
-                    aria-hidden="true"
-                  />
-                </button>
-              );
-            })}
-          </div>
+        <div className="v2-start__cards">
+          {EXAMPLE_CARDS.map((card) => {
+            const Icon = card.icon;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                className="v2-start__card"
+                onClick={() => {
+                  setDraft(card.prompt);
+                  textareaRef.current?.focus();
+                }}
+              >
+                <div className="v2-start__card-head">
+                  <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="v2-start__card-title">{card.title}</span>
+                </div>
+                <p className="v2-start__card-desc">{card.description}</p>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type ThemeMode = 'dark' | 'light';
 export type AppView = 'home' | 'chat';
+export type AppScreen = 'start' | 'conversation' | 'agents' | 'tools' | 'models' | 'memory';
 export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
@@ -73,6 +74,10 @@ function loadCloudConsent(): Record<string, boolean> {
 export interface AppState {
   theme: ThemeMode;
   activeView: AppView;
+  activeScreen: AppScreen;
+  isSidebarOpen: boolean;
+  isStageModeOpen: boolean;
+  isSettingsOpen: boolean;
   requestedDrawer: RequestedDrawer;
   isSearchChatsOpen: boolean;
   isSheetOpen: boolean;
@@ -85,6 +90,11 @@ export interface AppState {
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   setActiveView: (view: AppView) => void;
+  setActiveScreen: (screen: AppScreen) => void;
+  toggleSidebar: () => void;
+  setSidebarOpen: (open: boolean) => void;
+  setStageModeOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
   requestDrawer: (drawer: RequestedDrawer) => void;
   setSearchChatsOpen: (open: boolean) => void;
   setSheetOpen: (open: boolean) => void;
@@ -102,6 +112,10 @@ export interface AppState {
 export const useAppStore = create<AppState>()((set) => ({
   theme: 'dark',
   activeView: 'home',
+  activeScreen: 'start',
+  isSidebarOpen: true,
+  isStageModeOpen: false,
+  isSettingsOpen: false,
   requestedDrawer: null,
   isSearchChatsOpen: false,
   isSheetOpen: false,
@@ -119,7 +133,28 @@ export const useAppStore = create<AppState>()((set) => ({
     set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
   },
   setActiveView: (activeView) => {
-    set({ activeView });
+    set({
+      activeView,
+      activeScreen: activeView === 'home' ? 'start' : 'conversation',
+    });
+  },
+  setActiveScreen: (activeScreen) => {
+    set({
+      activeScreen,
+      activeView: activeScreen === 'conversation' ? 'chat' : 'home',
+    });
+  },
+  toggleSidebar: () => {
+    set((state) => ({ isSidebarOpen: !state.isSidebarOpen }));
+  },
+  setSidebarOpen: (isSidebarOpen) => {
+    set({ isSidebarOpen });
+  },
+  setStageModeOpen: (isStageModeOpen) => {
+    set({ isStageModeOpen });
+  },
+  setSettingsOpen: (isSettingsOpen) => {
+    set({ isSettingsOpen });
   },
   requestDrawer: (requestedDrawer) => {
     set({ requestedDrawer });

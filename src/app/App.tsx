@@ -2,19 +2,28 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, type ReactElement } from 'react';
 import { isTauriRuntime } from '../adapters';
 import { ChatPanel, useChatStore } from '../chat';
-import { LeftRail } from '../dock';
+import {
+  AgentsView,
+  MemoryView,
+  ModelsView,
+  ToolsView,
+  WorkspaceSidebar,
+} from '../dock';
 import { HomeView, SearchChatsModal } from '../home';
-import { OrbArea } from '../orb';
+import { OrbDevPanel, StageModeOverlay } from '../orb';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { FirstRunModal } from './FirstRunModal';
+import { SettingsModal } from './SettingsModal';
+import { TitleBar } from './TitleBar';
 import './App.css';
 
 export function App(): ReactElement {
   const theme = useAppStore((state) => state.theme);
   const easyReadingFont = useAppStore((state) => state.easyReadingFont);
-  const activeView = useAppStore((state) => state.activeView);
-  const setActiveView = useAppStore((state) => state.setActiveView);
+  const activeScreen = useAppStore((state) => state.activeScreen);
+  const developerMode = useAppStore((state) => state.developerMode);
+  const setActiveScreen = useAppStore((state) => state.setActiveScreen);
   const setSearchChatsOpen = useAppStore((state) => state.setSearchChatsOpen);
 
   const initializeChatStore = useChatStore((state) => state.initializeChatStore);
@@ -48,7 +57,7 @@ export function App(): ReactElement {
       } else if (key === 'n') {
         event.preventDefault();
         void startNewChat().then(() => {
-          setActiveView('home');
+          setActiveScreen('start');
         });
       }
     };
@@ -57,31 +66,36 @@ export function App(): ReactElement {
     return () => {
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
-  }, [setActiveView, setSearchChatsOpen, startNewChat]);
+  }, [setActiveScreen, setSearchChatsOpen, startNewChat]);
 
   return (
     <main
       className="app-shell"
       data-theme={theme}
       data-easy-reading={String(easyReadingFont)}
-      data-view={activeView}
+      data-screen={activeScreen}
       aria-label="Studio AI shell"
     >
-      <LeftRail />
+      <TitleBar />
 
-      <div className="app-shell__orb">
-        <OrbArea />
+      <div className="v2-workspace-body">
+        <WorkspaceSidebar />
+
+        <div className="v2-workspace-main">
+          {activeScreen === 'start' && <HomeView />}
+          {activeScreen === 'conversation' && <ChatPanel />}
+          {activeScreen === 'agents' && <AgentsView />}
+          {activeScreen === 'tools' && <ToolsView />}
+          {activeScreen === 'models' && <ModelsView />}
+          {activeScreen === 'memory' && <MemoryView />}
+        </div>
       </div>
 
-      {activeView === 'home' ? (
-        <HomeView />
-      ) : (
-        <div className="app-shell__chat">
-          <ChatPanel />
-        </div>
-      )}
+      {developerMode && <OrbDevPanel />}
 
+      <StageModeOverlay />
       <SearchChatsModal />
+      <SettingsModal />
       <FirstRunModal />
     </main>
   );

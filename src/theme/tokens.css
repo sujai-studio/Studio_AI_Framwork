@@ -20,11 +20,18 @@
   --palette-black: #000000;
 
   /* Radii, spacing, typography, motion */
-  --blur-glass: blur(24px);
-  --radius-sm: 8px;
-  --radius-card: 16px;
-  --radius-panel: 24px;
+  --blur-glass: none;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-card: 12px;
+  --radius-lg: 16px;
+  --radius-panel: 16px;
   --radius-pill: 9999px;
+
+  --titlebar-height: 44px;
+  --sidebar-width: 248px;
+  --inspector-width: 312px;
+  --reading-col-width: 720px;
 
   --space-1: 4px;
   --space-xs: 8px;
@@ -120,11 +127,11 @@
 
   --color-orb-default: var(--palette-50);
 
-  --color-glass-surface: rgba(23, 23, 23, 0.8);
-  --color-glass-rail: rgba(10, 10, 10, 0.8);
-  --shadow-floating: 0 20px 52px rgba(0, 0, 0, 0.5);
-  --shadow-tooltip: 0 8px 24px rgba(0, 0, 0, 0.55);
-  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --color-glass-surface: var(--palette-900);
+  --color-glass-rail: var(--palette-950);
+  --shadow-floating: none;
+  --shadow-tooltip: none;
+  --shadow-thumb: none;
   --code-surface: rgba(0, 0, 0, 0.32);
 }
 
@@ -154,11 +161,11 @@
 
   --color-orb-default: var(--palette-900);
 
-  --color-glass-surface: rgba(245, 245, 245, 0.8);
-  --color-glass-rail: rgba(250, 250, 250, 0.8);
-  --shadow-floating: 0 16px 40px rgba(0, 0, 0, 0.08);
-  --shadow-tooltip: 0 8px 24px rgba(0, 0, 0, 0.12);
-  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --color-glass-surface: var(--palette-100);
+  --color-glass-rail: var(--palette-50);
+  --shadow-floating: none;
+  --shadow-tooltip: none;
+  --shadow-thumb: none;
   --code-surface: rgba(0, 0, 0, 0.04);
 }
 
