@@ -14,12 +14,14 @@ import './WorkspaceViews.css';
 
 export function MemoryView(): ReactElement {
   const bumpMemoryVersion = useAppStore((s) => s.bumpMemoryVersion);
+  const memoryVersion = useAppStore((s) => s.memoryVersion);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | 'new' | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [contentDraft, setContentDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
@@ -46,7 +48,7 @@ export function MemoryView(): ReactElement {
   useEffect(() => {
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [memoryVersion]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -77,9 +79,10 @@ export function MemoryView(): ReactElement {
   const handleSave = (): void => {
     const cleanKey = keyDraft.trim();
     const cleanContent = contentDraft.trim();
-    if (!cleanKey || !cleanContent) {
+    if (!cleanKey || !cleanContent || isSaving) {
       return;
     }
+    setIsSaving(true);
     if (selectedId === 'new' || selectedId === null) {
       void saveMemory(cleanKey, cleanContent)
         .then((created) => {
@@ -92,6 +95,9 @@ export function MemoryView(): ReactElement {
         .catch((err: unknown) => {
           clearSaved();
           setError(err instanceof Error ? err.message : 'Failed to save memory.');
+        })
+        .finally(() => {
+          setIsSaving(false);
         });
     } else {
       void updateMemory(selectedId, cleanKey, cleanContent)
@@ -99,10 +105,14 @@ export function MemoryView(): ReactElement {
           setMemories((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
           setError(null);
           triggerSaved();
+          bumpMemoryVersion();
         })
         .catch((err: unknown) => {
           clearSaved();
           setError(err instanceof Error ? err.message : 'Failed to update memory.');
+        })
+        .finally(() => {
+          setIsSaving(false);
         });
     }
   };
@@ -319,10 +329,10 @@ export function MemoryView(): ReactElement {
               <button
                 type="button"
                 className="v2-btn v2-btn--primary"
-                disabled={!keyDraft.trim() || !contentDraft.trim()}
+                disabled={!keyDraft.trim() || !contentDraft.trim() || isSaving}
                 onClick={handleSave}
               >
-                Save
+                {isSaving ? 'Saving...' : 'Save'}
               </button>
             </span>
           </div>

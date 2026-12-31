@@ -109,6 +109,7 @@ export interface ChatStoreState {
   retryLast: (targetAssistantId?: string) => Promise<void>;
   editAndResendMessage: (messageId: string, newContent: string) => Promise<void>;
   clearHistory: () => void;
+  clearAllHistory: () => Promise<void>;
   respondToApproval: (approved: boolean) => void;
   respondToCloudConsent: (agreed: boolean) => void;
 }
@@ -597,6 +598,34 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       void chatClearThread(threadId);
     }
     set((state) => ({
+      messages: [],
+      isSending: false,
+      isStreaming: false,
+      isSlowLoading: false,
+      activeStreamRequestId: null,
+      pendingApproval: null,
+      pendingCloudConsent: null,
+      activeRunId: state.activeRunId + 1,
+    }));
+  },
+
+  clearAllHistory: async () => {
+    const pending = get().pendingApproval;
+    if (pending) {
+      pending.resolve(false);
+    }
+    const consent = get().pendingCloudConsent;
+    if (consent) {
+      consent.resolve(false);
+    }
+    const currentThreads = [...get().threads];
+    saveMessages([]);
+    if (isTauriRuntime() && currentThreads.length > 0) {
+      await Promise.all(currentThreads.map((t) => chatDeleteThread(t.id)));
+    }
+    set((state) => ({
+      threads: [],
+      activeThreadId: null,
       messages: [],
       isSending: false,
       isStreaming: false,

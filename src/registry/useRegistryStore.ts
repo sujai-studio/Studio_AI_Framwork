@@ -269,7 +269,7 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
   },
 
   removeProvider: async (id) => {
-    await deleteProviderKey(id).catch(() => undefined);
+    await deleteProviderKey(id);
     set((state) => {
       const nextProviders = state.providers.filter((p) => p.id !== id);
       const nextModels = state.providerModels.filter((m) => m.providerId !== id);

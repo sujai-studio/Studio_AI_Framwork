@@ -57,6 +57,8 @@ export function SettingsView(): ReactElement {
   const resetOnboarding = useAppStore((s) => s.resetOnboarding);
   const userName = useAppStore((s) => s.userName);
   const setUserName = useAppStore((s) => s.setUserName);
+  const browserMaxSteps = useAppStore((s) => s.browserMaxSteps);
+  const setBrowserMaxSteps = useAppStore((s) => s.setBrowserMaxSteps);
 
   const [nameDraft, setNameDraft] = useState(userName);
   const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
@@ -87,7 +89,7 @@ export function SettingsView(): ReactElement {
   const activeAgent = useAgentStore((s) => s.getActiveAgent());
   const preferredModel = useChatStore((s) => s.activeModel);
   const isStreaming = useChatStore((s) => s.isStreaming);
-  const clearHistory = useChatStore((s) => s.clearHistory);
+  const clearAllHistory = useChatStore((s) => s.clearAllHistory);
   const orbState = useOrbStore((s) => s.state);
   const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
   const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
@@ -416,12 +418,38 @@ export function SettingsView(): ReactElement {
             Data &amp; Setup
           </h2>
           <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <label htmlFor="settings-browser-steps" className="v2-settings-row__title">
+                  Browser Agent max steps
+                </label>
+                <span className="v2-settings-row__desc">
+                  Maximum tool steps allowed per reply (1–50)
+                </span>
+              </div>
+              <input
+                id="settings-browser-steps"
+                type="number"
+                min={1}
+                max={50}
+                className="v2-settings-input"
+                style={{ width: 88 }}
+                value={browserMaxSteps}
+                onChange={(event) => {
+                  const next = Number.parseInt(event.target.value, 10);
+                  if (Number.isFinite(next)) {
+                    setBrowserMaxSteps(next);
+                  }
+                }}
+              />
+            </div>
+
             <div className="v2-settings-row">
               <div className="v2-settings-row__inline-head">
                 <div className="v2-settings-row__info">
                   <span className="v2-settings-row__title">Chat History</span>
                   <span className="v2-settings-row__desc">
-                    Clear messages in the active thread
+                    Clear all saved chat threads and messages
                   </span>
                 </div>
                 <button
@@ -431,12 +459,12 @@ export function SettingsView(): ReactElement {
                     setConfirmClearChat(true);
                   }}
                 >
-                  Clear
+                  Clear all chat history
                 </button>
               </div>
               {confirmClearChat && (
                 <div className="v2-settings-confirm">
-                  <span>Clear all messages in the active thread? This cannot be undone.</span>
+                  <span>Clear all chat threads and messages? This cannot be undone.</span>
                   <div className="v2-settings-confirm__actions">
                     <button
                       type="button"
@@ -451,9 +479,17 @@ export function SettingsView(): ReactElement {
                       type="button"
                       className="v2-settings-btn v2-settings-btn--sm v2-settings-btn--primary"
                       onClick={() => {
-                        clearHistory();
-                        setConfirmClearChat(false);
-                        showFeedback('Active thread cleared');
+                        void clearAllHistory()
+                          .then(() => {
+                            setConfirmClearChat(false);
+                            showFeedback('All chat history cleared');
+                          })
+                          .catch((err: unknown) => {
+                            setConfirmClearChat(false);
+                            showFeedback(
+                              err instanceof Error ? err.message : 'Failed to clear chat history',
+                            );
+                          });
                       }}
                     >
                       Confirm clear

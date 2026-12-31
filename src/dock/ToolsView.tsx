@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  browserCheckAvailable,
+  browserClose,
   checkChromeAvailable,
   clearAllowedFolder,
   deleteSearchApiKey,
@@ -10,12 +12,15 @@ import {
   setSearchApiKey,
 } from '../adapters';
 import { filterManifests, useRegistryStore } from '../registry';
+import { useAppStore } from '../store';
 import { SavedNotice, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 export function ToolsView(): ReactElement {
   const manifests = useRegistryStore((s) => s.manifests);
   const toggleManifest = useRegistryStore((s) => s.toggleManifest);
+  const browserMaxSteps = useAppStore((s) => s.browserMaxSteps);
+  const setBrowserMaxSteps = useAppStore((s) => s.setBrowserMaxSteps);
 
   const toolManifests = useMemo(() => filterManifests(manifests, 'tools', ''), [manifests]);
   const [selectedId, setSelectedId] = useState<string>(toolManifests[0]?.id ?? 'tool.workspace-files');
@@ -23,18 +28,27 @@ export function ToolsView(): ReactElement {
   const [allowedFolder, setAllowedFolder] = useState<string | null>(null);
   const [hasSearchKey, setHasSearchKey] = useState(false);
   const [hasChrome, setHasChrome] = useState<boolean | null>(null);
+  const [hasBrowserAgent, setHasBrowserAgent] = useState<boolean | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [toolsNote, setToolsNote] = useState<string | null>(null);
   const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   useEffect(() => {
-    void Promise.all([getAllowedFolder(), hasSearchApiKey(), checkChromeAvailable()])
-      .then(([folder, hasKey, chromeOk]) => {
+    void Promise.all([
+      getAllowedFolder(),
+      hasSearchApiKey(),
+      checkChromeAvailable(),
+      browserCheckAvailable(),
+    ])
+      .then(([folder, hasKey, chromeOk, browserOk]) => {
         setAllowedFolder(folder);
         setHasSearchKey(hasKey);
         setHasChrome(chromeOk);
+        setHasBrowserAgent(browserOk);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        setToolsNote(err instanceof Error ? err.message : 'Failed to load tool status.');
+      });
   }, []);
 
   const selectedTool = useMemo(
@@ -269,6 +283,60 @@ export function ToolsView(): ReactElement {
                       Test in Chrome
                     </button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {selectedTool.id === 'tool.browser-agent' && (
+              <div className="v2-field">
+                <span className="v2-field__label">Browser Agent (CDP) status</span>
+                <div className="v2-sublist__row v2-sublist">
+                  <span className="v2-input--mono">
+                    {hasBrowserAgent === true
+                      ? 'Chrome or Edge detected (isolated profile).'
+                      : hasBrowserAgent === false
+                        ? 'Neither Google Chrome nor Microsoft Edge was detected.'
+                        : 'Checking installed browsers...'}
+                  </span>
+                  <div className="v2-page__header-actions">
+                    <button
+                      type="button"
+                      className="v2-btn"
+                      onClick={() => {
+                        void browserClose()
+                          .then((msg) => {
+                            setToolsNote(msg);
+                          })
+                          .catch((err: unknown) => {
+                            setToolsNote(
+                              err instanceof Error ? err.message : 'Failed to close browser.',
+                            );
+                          });
+                      }}
+                    >
+                      Close browser session
+                    </button>
+                  </div>
+                </div>
+                <div className="v2-field" style={{ marginTop: 8 }}>
+                  <label htmlFor="tools-browser-max-steps" className="v2-field__label">
+                    Max steps per request (1–50)
+                  </label>
+                  <input
+                    id="tools-browser-max-steps"
+                    type="number"
+                    min={1}
+                    max={50}
+                    className="v2-input v2-input--mono"
+                    style={{ width: 120 }}
+                    value={browserMaxSteps}
+                    onChange={(event) => {
+                      const next = Number.parseInt(event.target.value, 10);
+                      if (Number.isFinite(next)) {
+                        setBrowserMaxSteps(next);
+                      }
+                    }}
+                  />
                 </div>
               </div>
             )}

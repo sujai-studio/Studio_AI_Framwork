@@ -122,10 +122,10 @@ describe('App', () => {
     fireEvent.click(graphiteRadio);
     expect(graphiteRadio).toHaveAttribute('aria-checked', 'true');
 
-    fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Clear' }));
+    fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Clear all chat history' }));
     expect(
       within(settingsRegion).getByText(
-        'Clear all messages in the active thread? This cannot be undone.',
+        'Clear all chat threads and messages? This cannot be undone.',
       ),
     ).toBeInTheDocument();
     fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Confirm clear' }));

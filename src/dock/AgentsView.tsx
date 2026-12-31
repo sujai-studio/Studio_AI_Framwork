@@ -1,12 +1,13 @@
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { checkChromeAvailable, getAllowedFolder, hasSearchApiKey } from '../adapters';
+import { browserCheckAvailable, checkChromeAvailable, getAllowedFolder, hasSearchApiKey } from '../adapters';
 import {
   AVAILABLE_TOOL_NAMES,
   DEFAULT_AGENT,
   TOOL_LABELS,
   type AgentProfile,
 } from '../core';
+import { isBrowserTool } from '../chat/browserTools';
 import { isToolAllowedByManifests } from '../chat/toolRunner';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { SavedNotice, SelectDropdown, useSavedNotice } from '../ui';
@@ -29,6 +30,7 @@ export function AgentsView(): ReactElement {
   const [hasSearchKey, setHasSearchKey] = useState<boolean | null>(null);
   const [hasAllowedFolder, setHasAllowedFolder] = useState<boolean | null>(null);
   const [hasChrome, setHasChrome] = useState<boolean | null>(null);
+  const [hasBrowserAgent, setHasBrowserAgent] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<string>(activeAgentId || DEFAULT_AGENT.id);
   const [nameDraft, setNameDraft] = useState('');
   const [modelDraft, setModelDraft] = useState<string>('');
@@ -40,10 +42,12 @@ export function AgentsView(): ReactElement {
       hasSearchApiKey().catch(() => false),
       getAllowedFolder().catch(() => null),
       checkChromeAvailable().catch(() => false),
-    ]).then(([hasKey, folder, chromeOk]) => {
+      browserCheckAvailable().catch(() => false),
+    ]).then(([hasKey, folder, chromeOk, browserOk]) => {
       setHasSearchKey(hasKey);
       setHasAllowedFolder(Boolean(folder));
       setHasChrome(chromeOk);
+      setHasBrowserAgent(browserOk);
     });
   }, []);
 
@@ -79,7 +83,7 @@ export function AgentsView(): ReactElement {
       })),
     ];
     if (modelDraft && !list.some((opt) => opt.value === modelDraft)) {
-      list.push({ value: modelDraft, label: `${modelDraft} (Saved)` });
+      list.push({ value: modelDraft, label: `${modelDraft} (Removed or offline)` });
     }
     return list;
   }, [modelDraft, providerModels]);
@@ -286,10 +290,12 @@ export function AgentsView(): ReactElement {
                     ? 'Needs Brave API key in Tools'
                     : toolName === 'open_in_chrome' && hasChrome === false
                       ? 'Needs Google Chrome installed'
-                      : (toolName === 'list_files' || toolName === 'read_file') &&
-                          hasAllowedFolder === false
-                        ? 'Needs folder in Tools'
-                        : null;
+                      : isBrowserTool(toolName) && hasBrowserAgent === false
+                        ? 'Needs Chrome or Edge installed'
+                        : (toolName === 'list_files' || toolName === 'read_file') &&
+                            hasAllowedFolder === false
+                          ? 'Needs folder in Tools'
+                          : null;
                 return (
                   <button
                     key={toolName}
