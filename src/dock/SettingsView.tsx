@@ -224,7 +224,7 @@ export function SettingsView(): ReactElement {
                 </span>
                 <button
                   type="button"
-                  className="v2-settings-btn"
+                  className="v2-settings-btn v2-btn--danger-outline"
                   disabled={!userName && !nameDraft}
                   onClick={handleClearName}
                 >
@@ -424,7 +424,7 @@ export function SettingsView(): ReactElement {
                 </div>
                 <button
                   type="button"
-                  className="v2-settings-btn"
+                  className="v2-settings-btn v2-btn--danger-outline"
                   onClick={() => {
                     setConfirmClearChat(true);
                   }}
@@ -447,7 +447,7 @@ export function SettingsView(): ReactElement {
                     </button>
                     <button
                       type="button"
-                      className="v2-settings-btn v2-settings-btn--sm v2-settings-btn--primary"
+                      className="v2-settings-btn v2-settings-btn--sm v2-btn--danger"
                       onClick={() => {
                         void clearAllHistory()
                           .then(() => {

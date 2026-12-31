@@ -914,7 +914,7 @@ export function ChatPanel(): ReactElement {
                         return (
                           <div
                             key={step.id}
-                            className={`chat-step${isPending ? ' chat-step--pending' : ''}${isError ? ' chat-step--error' : ''}`}
+                            className={`chat-step${isPending ? ' chat-step--pending' : ''}${step.status === 'done' ? ' chat-step--done' : ''}${isError ? ' chat-step--error' : ''}`}
                           >
                             <div className="chat-step__row">
                               <span>{step.description}</span>

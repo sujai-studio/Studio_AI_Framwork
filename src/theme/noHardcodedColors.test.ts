@@ -58,4 +58,17 @@ describe('Design Token Colour Enforcement', () => {
 
     expect(violations).toEqual([]);
   });
+
+  it('defines --status-success and --status-error in both dark and light theme blocks', () => {
+    const tokens = readFileSync(TOKENS_FILE, 'utf8');
+    const darkBlock = /\[data-theme='dark'\][\s\S]*?\{([\s\S]*?)\}/.exec(tokens)?.[1] ?? '';
+    const lightBlock = /\[data-theme='light'\][\s\S]*?\{([\s\S]*?)\}/.exec(tokens)?.[1] ?? '';
+
+    expect(darkBlock).toContain('--status-success:');
+    expect(darkBlock).toContain('--status-error:');
+    expect(darkBlock).toContain('--status-error-fg:');
+    expect(lightBlock).toContain('--status-success:');
+    expect(lightBlock).toContain('--status-error:');
+    expect(lightBlock).toContain('--status-error-fg:');
+  });
 });

@@ -525,7 +525,7 @@ export function AgentsView(): ReactElement {
           ) : (
             <button
               type="button"
-              className="v2-btn"
+              className="v2-btn v2-btn--danger-outline"
               disabled={!selectedAgent || isDefault}
               onClick={() => {
                 setConfirmDelete(true);

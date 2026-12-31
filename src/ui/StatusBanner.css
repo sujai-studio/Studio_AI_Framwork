@@ -12,14 +12,15 @@
   line-height: 1.45;
 }
 
-.ui-status-banner--error {
-  border-color: var(--color-text-primary);
+.ui-status-banner--error,
+.ui-status-banner--warning {
+  border-color: var(--status-error);
   color: var(--color-text-primary);
 }
 
-.ui-status-banner--warning {
-  border-color: var(--color-border-control);
-  color: var(--color-text-primary);
+.ui-status-banner--error .ui-status-banner__icon,
+.ui-status-banner--warning .ui-status-banner__icon {
+  color: var(--status-error);
 }
 
 .ui-status-banner__content {

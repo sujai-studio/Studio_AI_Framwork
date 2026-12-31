@@ -127,6 +127,10 @@
 
   --color-orb-default: var(--palette-50);
 
+  --status-success: #58bb43;
+  --status-error: #f84848;
+  --status-error-fg: #000000;
+
   --color-glass-surface: var(--palette-900);
   --color-glass-rail: var(--palette-950);
   --shadow-floating: none;
@@ -160,6 +164,10 @@
   --color-action-hover: var(--palette-800);
 
   --color-orb-default: var(--palette-900);
+
+  --status-success: #007542;
+  --status-error: #b30000;
+  --status-error-fg: #ffffff;
 
   --color-glass-surface: var(--palette-100);
   --color-glass-rail: var(--palette-50);

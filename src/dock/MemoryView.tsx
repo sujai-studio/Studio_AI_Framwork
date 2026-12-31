@@ -294,7 +294,7 @@ export function MemoryView(): ReactElement {
                         </button>
                         <button
                           type="button"
-                          className="v2-icon-btn"
+                          className="v2-icon-btn v2-icon-btn--danger"
                           aria-label={`Delete memory ${rec.key}`}
                           title="Delete"
                           onClick={() => {
@@ -367,7 +367,7 @@ export function MemoryView(): ReactElement {
             ) : (
               <button
                 type="button"
-                className="v2-btn"
+                className="v2-btn v2-btn--danger-outline"
                 onClick={() => {
                   setConfirmClearAll(true);
                 }}

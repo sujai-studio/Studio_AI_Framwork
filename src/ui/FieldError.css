@@ -3,7 +3,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--color-text-primary);
+  color: var(--status-error);
   font-size: var(--type-caption-size);
   font-weight: 500;
   line-height: 1.35;

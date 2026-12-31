@@ -13,7 +13,7 @@
   justify-content: flex-end;
   font-size: var(--type-caption-size);
   font-weight: 500;
-  color: var(--color-text-secondary);
+  color: var(--status-success);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;

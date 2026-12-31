@@ -151,12 +151,12 @@
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
-  background: var(--color-action-bg);
+  background: var(--status-success);
   flex-shrink: 0;
 }
 
 .v2-settings-status-dot--offline {
-  background: var(--color-text-disabled);
+  background: var(--status-error);
 }
 
 .v2-settings-status-text {

@@ -36,18 +36,28 @@ This file overrides any older colour or type rule in DESIGN_RULES.md, PLAN.md or
 - 60% canvas and rail, 30% surfaces, borders and secondary content, 10% high-contrast action.
 - One primary action per view.
 
-## 4. Status without colour
+## 4. Status colours (always paired with icon and label)
 
-Every status has an icon, a text label and a shape or weight change.
+This replaces the earlier "no colour" / "errors are monochrome" rule. Colour only the icon, label, thin border, or destructive button — never whole cards.
+
+| Token | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `--status-success` | `#007542` | `#58BB43` | Done, completed steps, saved, connected, test passed, ready, approved, `+N` counts |
+| `--status-error` | `#B30000` | `#F84848` | Errors, failed/stopped runs, offline, bad key, invalid fields, incomplete required setup, Delete/Remove actions, `-N` counts |
+| `--status-error-fg` | `#FFFFFF` | `#000000` | Text and icon on filled destructive confirm buttons |
+
+Neutral stays used for: running, thinking, waiting for approval, optional setup, off, disabled, normal buttons, active model/agent, toggles, and navigation.
+
+On dark `#262626` or lighter raised surfaces (toasts, drawers, menus), keep error **text** `--color-text-primary` (`14.50:1`) and colour the **icon and border** `--status-error` (since `#F84848` text on `#262626` is `4.33:1`).
 
 | Status | Treatment |
 | --- | --- |
-| Thinking / running | spinner icon, label, gentle pulse |
-| Waiting for approval | hand icon, strong border, Approve as primary button |
-| Success | check icon, "Done" |
-| Error | alert icon, "Error", 2px primary-text border, next step |
-| Stopped | square icon, "Stopped" |
-| Offline | broken-link icon, "Offline" |
+| Thinking / running | neutral spinner icon, label, gentle pulse |
+| Waiting for approval | neutral hand icon, strong border, Approve as primary button |
+| Success / Ready / Connected / Saved | green check icon (`--status-success`), label, thin green border |
+| Error / Offline / Failed / Stopped | red alert/square/unlink icon (`--status-error`), label, thin red border |
+| Destructive action (Delete / Remove) | red icon/text/thin border on trigger; filled `--status-error` with `--status-error-fg` text on confirm |
+| Delta counts | `+N` in `--status-success`, `-N` in `--status-error` |
 
 ## 5. Surfaces and the orb
 

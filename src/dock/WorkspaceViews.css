@@ -239,6 +239,44 @@
   border-color: transparent;
 }
 
+.v2-btn--danger {
+  background: var(--status-error);
+  border-color: var(--status-error);
+  color: var(--status-error-fg);
+}
+
+.v2-btn--danger:hover:not(:disabled) {
+  opacity: 0.9;
+  border-color: var(--status-error);
+}
+
+.v2-btn--danger-outline {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+
+.v2-btn--danger-outline:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--status-error);
+}
+
+.v2-icon-btn--danger {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+
+.ui-delta-add {
+  color: var(--status-success);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-delta-remove {
+  color: var(--status-error);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .v2-badge {
   padding: 2px 8px;
   border-radius: var(--radius-pill);

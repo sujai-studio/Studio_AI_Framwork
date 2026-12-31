@@ -726,7 +726,7 @@ export function ModelsView(): ReactElement {
               ) : (
                 <button
                   type="button"
-                  className="v2-btn"
+                  className="v2-btn v2-btn--danger-outline"
                   onClick={() => {
                     setConfirmRemove(true);
                   }}
