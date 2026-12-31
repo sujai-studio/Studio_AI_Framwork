@@ -90,8 +90,8 @@
 }
 
 .chat-panel__menu-item--danger:hover:not(:disabled) {
-  background: var(--color-bg-hover-raised);
-  color: var(--color-text-primary);
+  background: var(--status-error);
+  color: var(--status-error-fg);
 }
 
 .chat-panel__menu-item:disabled {

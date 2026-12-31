@@ -315,7 +315,7 @@ export function AgentsView(): ReactElement {
                     </span>
                     <span className="v2-gallery-card__title">{agent.name}</span>
                   </div>
-                  {isActive && <StatusChip variant="active" label="Active" />}
+                  {isActive && <StatusChip variant="ready" label="Active" />}
                 </div>
                 <p className="v2-gallery-card__desc">
                   {agent.instructions || 'No custom instructions.'}
@@ -342,7 +342,7 @@ export function AgentsView(): ReactElement {
                 {selectedId === 'new' ? 'New agent' : selectedAgent?.name ?? 'Agent'}
               </h2>
               {selectedAgent && activeAgentId === selectedAgent.id && (
-                <StatusChip variant="active" label="Active" />
+                <StatusChip variant="ready" label="Active" />
               )}
             </div>
             {isDefault && (
