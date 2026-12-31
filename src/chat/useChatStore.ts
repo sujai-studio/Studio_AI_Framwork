@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import {
+  browserCheckAvailable,
+  browserStop,
   cancelOllamaChat,
   chatClearThread,
   chatCreateThread,
@@ -10,6 +12,7 @@ import {
   chatRenameThread,
   chatUpsertMessage,
   chatWithProvider,
+  checkChromeAvailable,
   getAllowedFolder,
   hasSearchApiKey,
   isTauriRuntime,
@@ -21,12 +24,20 @@ import {
 } from '../adapters';
 import type { ProviderModel } from '../core';
 import { useOrbStore } from '../orb';
-import { useAgentStore, useRegistryStore } from '../registry';
+import {
+  toCustomToolDefinition,
+  useAgentStore,
+  useCustomToolsStore,
+  useRegistryStore,
+} from '../registry';
 import { useAppStore } from '../store';
+import { isBrowserTool } from './browserTools';
 import { buildSystemPrompt } from './systemPrompt';
 import {
   describeToolAction,
   executeStudioTool,
+  isManifestEnabled,
+  isToolAllowedByManifests,
   STUDIO_TOOLS,
   toolRequiresApproval,
 } from './toolRunner';
@@ -52,6 +63,7 @@ export interface PendingToolApproval {
   messageId: string;
   toolName: string;
   description: string;
+  args: Record<string, unknown>;
   resolve: (approved: boolean) => void;
 }
 
@@ -81,8 +93,10 @@ export interface ChatStoreState {
   messages: readonly ChatMessage[];
   activeModel: string | null;
   deepThinking: boolean;
+  isSending: boolean;
   isStreaming: boolean;
   isSlowLoading: boolean;
+  hasInitialized: boolean;
   activeRunId: number;
   activeStreamRequestId: string | null;
   pendingApproval: PendingToolApproval | null;
@@ -90,14 +104,17 @@ export interface ChatStoreState {
   initializeChatStore: () => Promise<void>;
   selectThread: (threadId: string) => Promise<void>;
   createThread: (title?: string) => Promise<string>;
+  startNewChat: () => Promise<string>;
   renameThread: (threadId: string, title: string) => Promise<void>;
   deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
   sendMessage: (rawText: string) => Promise<void>;
   stopStreaming: () => void;
-  retryLast: () => Promise<void>;
+  retryLast: (targetAssistantId?: string) => Promise<void>;
+  editAndResendMessage: (messageId: string, newContent: string) => Promise<void>;
   clearHistory: () => void;
+  clearAllHistory: () => Promise<void>;
   respondToApproval: (approved: boolean) => void;
   respondToCloudConsent: (agreed: boolean) => void;
 }
@@ -233,7 +250,7 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
   if (lower.includes('401') || lower.includes('403') || lower.includes('api key')) {
     return (
       `Authentication failed for ${modelLabel ?? 'this provider'}. ` +
-      'Open the Models dock below to check or replace your API key in the OS keychain.'
+      'Open Models in the left rail to check or replace your API key in the OS keychain.'
     );
   }
 
@@ -242,7 +259,7 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
   }
 
   if (lower.includes('404') || lower.includes('endpoint not found')) {
-    return `The endpoint for ${modelLabel ?? 'this provider'} returned HTTP 404. Check the provider base URL in the Models dock.`;
+    return `The endpoint for ${modelLabel ?? 'this provider'} returned HTTP 404. Check the provider base URL in Models.`;
   }
 
   if (lower.includes('timeout') || lower.includes('timed out')) {
@@ -307,14 +324,29 @@ function fromMessageRecord(rec: ChatMessageRecord): ChatMessage {
   };
 }
 
+async function syncThreadMessagesToDb(
+  threadId: string | null,
+  trimmedHistory: readonly ChatMessage[],
+): Promise<void> {
+  if (!threadId || !isTauriRuntime()) {
+    return;
+  }
+  await chatClearThread(threadId);
+  for (const msg of trimmedHistory) {
+    await chatUpsertMessage(toMessageRecord(threadId, msg));
+  }
+}
+
 export const useChatStore = create<ChatStoreState>()((set, get) => ({
   threads: [],
   activeThreadId: null,
   messages: loadSavedMessages(),
   activeModel: null,
   deepThinking: false,
+  isSending: false,
   isStreaming: false,
   isSlowLoading: false,
+  hasInitialized: false,
   activeRunId: 0,
   activeStreamRequestId: null,
   pendingApproval: null,
@@ -322,8 +354,17 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
   initializeChatStore: async () => {
     if (!isTauriRuntime()) {
+      set({ hasInitialized: true });
       return;
     }
+    if (get().hasInitialized) {
+      return;
+    }
+
+    const runIdAtStart = get().activeRunId;
+    const msgCountAtStart = get().messages.length;
+    const threadIdAtStart = get().activeThreadId;
+
     try {
       let threads = await chatListThreads();
       const migratedFlag =
@@ -359,18 +400,54 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         threads = [first];
       }
 
-      const activeId = threads[0]?.id ?? null;
-      const loadedMessages = activeId
-        ? (await chatGetMessages(activeId)).map(fromMessageRecord)
+      const firstThreadId = threads[0]?.id ?? null;
+      const loadedMessages = firstThreadId
+        ? (await chatGetMessages(firstThreadId)).map(fromMessageRecord)
         : [];
-      set({ threads, activeThreadId: activeId, messages: loadedMessages });
+
+      const currentState = get();
+      const sendStartedDuringInit =
+        currentState.activeRunId !== runIdAtStart ||
+        currentState.isSending ||
+        currentState.isStreaming ||
+        currentState.pendingCloudConsent !== null ||
+        currentState.pendingApproval !== null ||
+        currentState.messages.length > msgCountAtStart ||
+        currentState.activeThreadId !== threadIdAtStart;
+
+      if (sendStartedDuringInit) {
+        const existingIds = new Set(currentState.threads.map((t) => t.id));
+        const mergedThreads = [
+          ...currentState.threads,
+          ...threads.filter((t) => !existingIds.has(t.id)),
+        ];
+        set({ threads: mergedThreads, hasInitialized: true });
+        return;
+      }
+
+      // On initial launch landing on Home, do not attach an existing non-empty thread
+      // so the next prompt sent from Home starts a fresh conversation.
+      const isHomeWithHistory =
+        useAppStore.getState().activeScreen === 'start' && loadedMessages.length > 0;
+      if (isHomeWithHistory) {
+        set({ threads, activeThreadId: null, messages: [], hasInitialized: true });
+        return;
+      }
+
+      set({
+        threads,
+        activeThreadId: firstThreadId,
+        messages: loadedMessages,
+        hasInitialized: true,
+      });
     } catch {
       // Fall back to in-memory/localStorage if SQLite isn't available
+      set({ hasInitialized: true });
     }
   },
 
   selectThread: async (threadId) => {
-    if (get().isStreaming) {
+    if (get().isStreaming || get().isSending || get().pendingCloudConsent !== null) {
       get().stopStreaming();
     }
     const loaded = (await chatGetMessages(threadId)).map(fromMessageRecord);
@@ -378,7 +455,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   createThread: async (title = 'New Chat') => {
-    if (get().isStreaming) {
+    if (get().isStreaming || get().isSending || get().pendingCloudConsent !== null) {
       get().stopStreaming();
     }
     const id = createId();
@@ -389,6 +466,25 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       messages: [],
     }));
     return created.id;
+  },
+
+  startNewChat: async () => {
+    const {
+      activeThreadId,
+      messages,
+      isStreaming,
+      isSending,
+      pendingCloudConsent,
+      stopStreaming,
+      createThread,
+    } = get();
+    if (isStreaming || isSending || pendingCloudConsent !== null) {
+      stopStreaming();
+    }
+    if (activeThreadId && messages.length === 0) {
+      return activeThreadId;
+    }
+    return createThread('New Chat');
   },
 
   renameThread: async (threadId, title) => {
@@ -463,8 +559,19 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         msg.status === 'streaming' ? { ...msg, status: 'stopped' as const } : msg,
       );
       saveMessages(updated);
+      const threadId = state.activeThreadId;
+      if (threadId) {
+        for (let i = 0; i < state.messages.length; i += 1) {
+          const prevMsg = state.messages[i];
+          const nextMsg = updated[i];
+          if (prevMsg?.status === 'streaming' && nextMsg) {
+            void chatUpsertMessage(toMessageRecord(threadId, nextMsg));
+          }
+        }
+      }
       return {
         messages: updated,
+        isSending: false,
         isStreaming: false,
         isSlowLoading: false,
         activeStreamRequestId: null,
@@ -474,6 +581,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       };
     });
 
+    void browserStop();
     const orb = useOrbStore.getState();
     orb.setAudioBands({ low: 0, mid: 0, high: 0 });
     orb.setEnergy(0.45);
@@ -481,166 +589,270 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   clearHistory: () => {
+    const pending = get().pendingApproval;
+    if (pending) {
+      pending.resolve(false);
+    }
+    const consent = get().pendingCloudConsent;
+    if (consent) {
+      consent.resolve(false);
+    }
     saveMessages([]);
     const threadId = get().activeThreadId;
     if (threadId) {
       void chatClearThread(threadId);
     }
-    set({
+    set((state) => ({
       messages: [],
+      isSending: false,
       isStreaming: false,
       isSlowLoading: false,
+      activeStreamRequestId: null,
       pendingApproval: null,
       pendingCloudConsent: null,
-    });
+      activeRunId: state.activeRunId + 1,
+    }));
+  },
+
+  clearAllHistory: async () => {
+    const pending = get().pendingApproval;
+    if (pending) {
+      pending.resolve(false);
+    }
+    const consent = get().pendingCloudConsent;
+    if (consent) {
+      consent.resolve(false);
+    }
+    const currentThreads = [...get().threads];
+    saveMessages([]);
+    if (isTauriRuntime() && currentThreads.length > 0) {
+      await Promise.all(currentThreads.map((t) => chatDeleteThread(t.id)));
+    }
+    set((state) => ({
+      threads: [],
+      activeThreadId: null,
+      messages: [],
+      isSending: false,
+      isStreaming: false,
+      isSlowLoading: false,
+      activeStreamRequestId: null,
+      pendingApproval: null,
+      pendingCloudConsent: null,
+      activeRunId: state.activeRunId + 1,
+    }));
   },
 
   sendMessage: async (rawText) => {
     const text = rawText.trim();
-    if (!text || get().isStreaming) {
+    if (!text || get().isStreaming || get().isSending) {
       return;
     }
 
-    const activeAgent = useAgentStore.getState().getActiveAgent();
-    const model = resolveActiveProviderModel(activeAgent.model ?? get().activeModel);
-    const userMessage: ChatMessage = {
-      id: createId(),
-      role: 'user',
-      content: text,
-      createdAt: Date.now(),
-      status: 'complete',
-    };
-
-    if (!model) {
-      const errorMessage: ChatMessage = {
-        id: createId(),
-        role: 'assistant',
-        content:
-          'No model is connected or enabled. Open the Models dock below to connect a local server (Ollama, LM Studio, llama.cpp) or add a cloud API key.',
-        createdAt: Date.now(),
-        status: 'error',
-      };
-      set((state) => {
-        const next = [...state.messages, userMessage, errorMessage];
-        saveMessages(next);
-        return { messages: next };
-      });
-      useOrbStore.getState().triggerError();
-      return;
-    }
-
-    if (!model.isLocal && !useAppStore.getState().cloudConsentByProvider[model.providerId]) {
-      const agreed = await new Promise<boolean>((resolve) => {
-        set({
-          pendingCloudConsent: {
-            providerId: model.providerId,
-            providerName: model.providerName,
-            modelName: model.name,
-            resolve,
-          },
-        });
-      });
-
-      if (!agreed) {
-        return;
-      }
-    }
-
-    const assistantId = createId();
-    const assistantPlaceholder: ChatMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      thinking: '',
-      createdAt: Date.now(),
-      status: 'streaming',
-      model: model.name,
-      steps: [],
-    };
-
-    const runId = get().activeRunId + 1;
-    const toolsManifestEnabled = useRegistryStore
-      .getState()
-      .manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
-    const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
-      activeAgent.allowedTools.includes(t.function.name),
-    );
-    const toolsEnabled =
-      model.capabilities.tools && toolsManifestEnabled && agentAllowedTools.length > 0;
-
-    let threadId = get().activeThreadId;
-    if (!threadId && isTauriRuntime()) {
-      const created = await chatCreateThread(createId(), text.slice(0, 36));
-      threadId = created.id;
-      set((state) => ({ threads: [created, ...state.threads], activeThreadId: created.id }));
-    }
-
-    const [allowedFolder, hasSearchKey, relevantMemories] = await Promise.all([
-      getAllowedFolder().catch(() => null),
-      hasSearchApiKey().catch(() => false),
-      searchMemories(text, 5).catch(() => []),
-    ]);
-
-    const systemPrompt = buildSystemPrompt({
-      activeModel: model.name,
-      agentName: activeAgent.name,
-      agentInstructions: activeAgent.instructions,
-      allowedFolder,
-      hasSearchKey,
-      toolsEnabled,
-      memories: relevantMemories,
-    });
-
-    const historyForApi: OllamaChatMessage[] = [
-      { role: 'system', content: systemPrompt },
-      ...get()
-        .messages.filter((m) => m.status !== 'error' && m.content.trim().length > 0)
-        .slice(-6)
-        .map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: text },
-    ];
-
-    set((state) => {
-      const next = [...state.messages, userMessage, assistantPlaceholder];
-      saveMessages(next);
-      return {
-        messages: next,
-        activeModel: `${model.providerId}::${model.id}`,
-        isStreaming: true,
-        isSlowLoading: false,
-        activeRunId: runId,
-      };
-    });
-    if (threadId) {
-      void chatUpsertMessage(toMessageRecord(threadId, userMessage));
-    }
-
-    const orb = useOrbStore.getState();
-    orb.setState('thinking');
-    orb.setEnergy(0.7);
-
-    const updateStep = (step: ToolStepRecord): void => {
-      set((state) => ({
-        messages: state.messages.map((msg) => {
-          if (msg.id !== assistantId) {
-            return msg;
-          }
-          const existing = msg.steps ?? [];
-          const hasStep = existing.some((s) => s.id === step.id);
-          return {
-            ...msg,
-            steps: hasStep
-              ? existing.map((s) => (s.id === step.id ? step : s))
-              : [...existing, step],
-          };
-        }),
-      }));
-    };
+    set({ isSending: true });
 
     let thinkingTimerId: ReturnType<typeof setInterval> | null = null;
     let slowTimerId: ReturnType<typeof setTimeout> | null = null;
+    let threadId = get().activeThreadId;
+    let activeModelLabel: string | null = null;
+    let runId = get().activeRunId;
+    let assistantId = '';
 
     try {
+      const activeAgent = useAgentStore.getState().getActiveAgent();
+      const model = resolveActiveProviderModel(activeAgent.model ?? get().activeModel);
+      const userMessage: ChatMessage = {
+        id: createId(),
+        role: 'user',
+        content: text,
+        createdAt: Date.now(),
+        status: 'complete',
+      };
+
+      if (!model) {
+        if (!threadId && isTauriRuntime()) {
+          const created = await chatCreateThread(createId(), text.slice(0, 36));
+          threadId = created.id;
+          set((state) => ({
+            threads: [created, ...state.threads],
+            activeThreadId: created.id,
+          }));
+        }
+        const errorMessage: ChatMessage = {
+          id: createId(),
+          role: 'assistant',
+          content:
+            'No model is connected or enabled. Open Models in the sidebar to connect a local server (Ollama, LM Studio, llama.cpp) or add a cloud API key.',
+          createdAt: Date.now(),
+          status: 'error',
+        };
+        set((state) => {
+          const next = [...state.messages, userMessage, errorMessage];
+          saveMessages(next);
+          return { messages: next };
+        });
+        if (threadId) {
+          void chatUpsertMessage(toMessageRecord(threadId, userMessage));
+          void chatUpsertMessage(toMessageRecord(threadId, errorMessage));
+        }
+        useOrbStore.getState().triggerError();
+        return;
+      }
+
+      activeModelLabel = model.name;
+
+      if (!model.isLocal && !useAppStore.getState().cloudConsentByProvider[model.providerId]) {
+        const agreed = await new Promise<boolean>((resolve) => {
+          set({
+            pendingCloudConsent: {
+              providerId: model.providerId,
+              providerName: model.providerName,
+              modelName: model.name,
+              resolve,
+            },
+          });
+        });
+
+        if (!agreed) {
+          return;
+        }
+      }
+
+      assistantId = createId();
+      const assistantPlaceholder: ChatMessage = {
+        id: assistantId,
+        role: 'assistant',
+        content: '',
+        thinking: '',
+        createdAt: Date.now(),
+        status: 'streaming',
+        model: model.name,
+        steps: [],
+      };
+
+      runId = get().activeRunId + 1;
+      const manifests = useRegistryStore.getState().manifests;
+      const toolsManifestEnabled = isManifestEnabled(manifests, 'tool.ollama-tools', true);
+      const folderToolsEnabled = isManifestEnabled(manifests, 'tool.workspace-files', true);
+      const webSearchManifestEnabled = isManifestEnabled(manifests, 'tool.web-search', true);
+      const chromeManifestEnabled = isManifestEnabled(manifests, 'tool.chrome-browser', true);
+      const browserAgentEnabled = isManifestEnabled(manifests, 'tool.browser-agent', true);
+      const memoryEnabled = isManifestEnabled(manifests, 'memory.sqlite', true);
+      const maxSteps = useAppStore.getState().browserMaxSteps || MAX_TOOL_STEPS;
+      const customTools = useCustomToolsStore.getState().customTools;
+      const customToolDefs = customTools
+        .filter((tool) => isManifestEnabled(manifests, tool.id, tool.enabled))
+        .map(toCustomToolDefinition);
+      const agentAllowedTools = [
+        ...STUDIO_TOOLS.filter((t) => activeAgent.allowedTools.includes(t.function.name)),
+        ...customToolDefs,
+      ];
+      const toolsEnabled =
+        model.capabilities.tools && toolsManifestEnabled && agentAllowedTools.length > 0;
+
+      if (!threadId && isTauriRuntime()) {
+        const created = await chatCreateThread(createId(), text.slice(0, 36));
+        threadId = created.id;
+        set((state) => ({ threads: [created, ...state.threads], activeThreadId: created.id }));
+      }
+
+      const priorHistory: OllamaChatMessage[] = get()
+        .messages.filter((m) => m.status !== 'error' && m.content.trim().length > 0)
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      set((state) => {
+        const next = [...state.messages, userMessage, assistantPlaceholder];
+        saveMessages(next);
+        return {
+          messages: next,
+          activeModel: `${model.providerId}::${model.id}`,
+          isStreaming: true,
+          isSlowLoading: false,
+          activeRunId: runId,
+        };
+      });
+      if (threadId) {
+        void chatUpsertMessage(toMessageRecord(threadId, userMessage));
+      }
+
+      const [allowedFolder, hasSearchKey, chromeAvailable, browserAvailable, relevantMemories] =
+        await Promise.all([
+          folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
+          webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
+          chromeManifestEnabled
+            ? checkChromeAvailable().catch(() => false)
+            : Promise.resolve(false),
+          browserAgentEnabled ? browserCheckAvailable().catch(() => false) : Promise.resolve(false),
+          memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
+        ]);
+
+      if (get().activeRunId !== runId) {
+        return;
+      }
+
+      const effectiveAllowedTools = agentAllowedTools.filter((t) => {
+        if (!isToolAllowedByManifests(t.function.name, manifests)) {
+          return false;
+        }
+        if (t.function.name === 'web_search' && !hasSearchKey) {
+          return false;
+        }
+        if (t.function.name === 'open_in_chrome' && !chromeAvailable) {
+          return false;
+        }
+        if (isBrowserTool(t.function.name) && !browserAvailable) {
+          return false;
+        }
+        return true;
+      });
+      const effectiveToolsEnabled =
+        model.capabilities.tools && toolsManifestEnabled && effectiveAllowedTools.length > 0;
+
+      const systemPrompt = buildSystemPrompt({
+        activeModel: model.name,
+        agentName: activeAgent.name,
+        agentInstructions: activeAgent.instructions,
+        allowedFolder,
+        hasSearchKey: webSearchManifestEnabled && hasSearchKey,
+        toolsEnabled: effectiveToolsEnabled,
+        folderToolsEnabled,
+        webSearchEnabled: webSearchManifestEnabled,
+        chromeEnabled: chromeManifestEnabled,
+        chromeAvailable,
+        browserAgentEnabled: browserAgentEnabled && browserAvailable,
+        memoryEnabled,
+        agentAllowedTools: activeAgent.allowedTools,
+        memories: relevantMemories,
+      });
+
+      const historyForApi: OllamaChatMessage[] = [
+        { role: 'system', content: systemPrompt },
+        ...priorHistory,
+        { role: 'user', content: text },
+      ];
+
+      const orb = useOrbStore.getState();
+      orb.setState('thinking');
+      orb.setEnergy(0.7);
+
+      const updateStep = (step: ToolStepRecord): void => {
+        set((state) => ({
+          messages: state.messages.map((msg) => {
+            if (msg.id !== assistantId) {
+              return msg;
+            }
+            const existing = msg.steps ?? [];
+            const hasStep = existing.some((s) => s.id === step.id);
+            return {
+              ...msg,
+              steps: hasStep
+                ? existing.map((s) => (s.id === step.id ? step : s))
+                : [...existing, step],
+            };
+          }),
+        }));
+      };
+
       let stepCounter = 0;
       let thinkingStartedAt: number | null = null;
       let contentStarted = false;
@@ -666,7 +878,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         }
       }, 100);
 
-      for (let turn = 0; turn < MAX_TOOL_STEPS; turn += 1) {
+      let lastBrowserUrl: string | undefined;
+      let lastBrowserSnapshotId: string | undefined;
+
+      for (let turn = 0; turn < maxSteps; turn += 1) {
         if (get().activeRunId !== runId) {
           return;
         }
@@ -684,7 +899,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             stream: true,
             think: thinkEnabled,
             keepAlive: '15m',
-            ...(toolsEnabled ? { tools: [...agentAllowedTools] } : {}),
+            ...(effectiveToolsEnabled ? { tools: [...effectiveAllowedTools] } : {}),
           },
           (chunk) => {
             if (get().activeRunId !== runId) {
@@ -811,6 +1026,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           let approved = true;
+          const currentManifests = useRegistryStore.getState().manifests;
           if (!activeAgent.allowedTools.includes(toolName)) {
             const blockedMsg = `Tool "${toolName}" is not allowed for agent "${activeAgent.name}".`;
             updateStep({
@@ -823,6 +1039,24 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
+              content: blockedMsg,
+            });
+            continue;
+          }
+          if (!isToolAllowedByManifests(toolName, currentManifests)) {
+            const blockedMsg = `Tool "${toolName}" is disabled in Tools.`;
+            updateStep({
+              id: stepId,
+              name: toolName,
+              description,
+              status: 'denied',
+              output: blockedMsg,
+            });
+            historyForApi.push({
+              role: 'tool',
+              tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: blockedMsg,
             });
             continue;
@@ -843,6 +1077,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                   messageId: assistantId,
                   toolName,
                   description,
+                  args,
                   resolve,
                 },
               });
@@ -865,6 +1100,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: deniedMsg,
             });
             continue;
@@ -878,7 +1114,15 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           try {
-            const output = await executeStudioTool(toolName, args, { activeModel: model.name });
+            const output = await executeStudioTool(toolName, args, {
+              activeModel: model.name,
+              ...(lastBrowserUrl ? { expectedUrl: lastBrowserUrl } : {}),
+              ...(lastBrowserSnapshotId ? { expectedSnapshotId: lastBrowserSnapshotId } : {}),
+              onBrowserSnapshot: (page) => {
+                lastBrowserUrl = page.url;
+                lastBrowserSnapshotId = page.snapshotId;
+              },
+            });
             updateStep({
               id: stepId,
               name: toolName,
@@ -889,10 +1133,92 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: output,
             });
           } catch (toolErr) {
             const errStr = toolErr instanceof Error ? toolErr.message : String(toolErr);
+            if (errStr.includes('STALE_TARGET:') && isBrowserTool(toolName)) {
+              const reapproveDesc = `${description} (Page changed — please re-approve)`;
+              updateStep({
+                id: stepId,
+                name: toolName,
+                description: reapproveDesc,
+                status: 'pending_approval',
+                output: errStr,
+              });
+              const reapproved = await new Promise<boolean>((resolve) => {
+                set({
+                  pendingApproval: {
+                    stepId,
+                    messageId: assistantId,
+                    toolName,
+                    description: reapproveDesc,
+                    args,
+                    resolve,
+                  },
+                });
+              });
+              if (get().activeRunId !== runId) {
+                return;
+              }
+              if (reapproved) {
+                try {
+                  const retryOutput = await executeStudioTool(toolName, args, {
+                    activeModel: model.name,
+                    onBrowserSnapshot: (page) => {
+                      lastBrowserUrl = page.url;
+                      lastBrowserSnapshotId = page.snapshotId;
+                    },
+                  });
+                  updateStep({
+                    id: stepId,
+                    name: toolName,
+                    description,
+                    status: 'done',
+                    output: retryOutput,
+                  });
+                  historyForApi.push({
+                    role: 'tool',
+                    tool_name: toolName,
+                    ...(call.id ? { tool_call_id: call.id } : {}),
+                    content: retryOutput,
+                  });
+                  continue;
+                } catch (retryErr) {
+                  const retryStr = retryErr instanceof Error ? retryErr.message : String(retryErr);
+                  updateStep({
+                    id: stepId,
+                    name: toolName,
+                    description,
+                    status: 'error',
+                    output: retryStr,
+                  });
+                  historyForApi.push({
+                    role: 'tool',
+                    tool_name: toolName,
+                    ...(call.id ? { tool_call_id: call.id } : {}),
+                    content: `Tool error: ${retryStr}`,
+                  });
+                  continue;
+                }
+              }
+              const deniedMsg = `User denied re-approval after page changed for "${description}".`;
+              updateStep({
+                id: stepId,
+                name: toolName,
+                description: reapproveDesc,
+                status: 'denied',
+                output: deniedMsg,
+              });
+              historyForApi.push({
+                role: 'tool',
+                tool_name: toolName,
+                ...(call.id ? { tool_call_id: call.id } : {}),
+                content: deniedMsg,
+              });
+              continue;
+            }
             updateStep({
               id: stepId,
               name: toolName,
@@ -903,6 +1229,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: `Tool error: ${errStr}`,
             });
           }
@@ -918,22 +1245,45 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             ? {
                 ...msg,
                 content:
-                  msg.content ||
-                  `Reached the maximum tool step limit (${String(MAX_TOOL_STEPS)} steps).`,
+                  msg.content || `Reached the maximum tool step limit (${String(maxSteps)} steps).`,
                 status: 'complete' as const,
               }
             : msg,
         );
         saveMessages(next);
+        const savedMsg = next.find((m) => m.id === assistantId);
+        if (threadId && savedMsg) {
+          void chatUpsertMessage(toMessageRecord(threadId, savedMsg));
+        }
         return { messages: next, isStreaming: false, isSlowLoading: false };
       });
       useOrbStore.getState().setState('idle');
     } catch (err) {
+      if (get().activeRunId !== runId && assistantId === '') {
+        const explanation = explainChatError(err, activeModelLabel);
+        const fallbackError: ChatMessage = {
+          id: createId(),
+          role: 'assistant',
+          content: explanation,
+          createdAt: Date.now(),
+          status: 'error',
+        };
+        set((state) => {
+          const next = [...state.messages, fallbackError];
+          saveMessages(next);
+          return { messages: next, pendingCloudConsent: null };
+        });
+        if (threadId) {
+          void chatUpsertMessage(toMessageRecord(threadId, fallbackError));
+        }
+        return;
+      }
+
       if (get().activeRunId !== runId) {
         return;
       }
 
-      const explanation = explainChatError(err, model.name);
+      const explanation = explainChatError(err, activeModelLabel);
       set((state) => {
         const next = state.messages.map((msg) =>
           msg.id === assistantId
@@ -945,6 +1295,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             : msg,
         );
         saveMessages(next);
+        const savedError = next.find((m) => m.id === assistantId);
+        if (threadId && savedError) {
+          void chatUpsertMessage(toMessageRecord(threadId, savedError));
+        }
         return {
           messages: next,
           isStreaming: false,
@@ -963,20 +1317,45 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       if (slowTimerId !== null) {
         clearTimeout(slowTimerId);
       }
-      if (get().activeRunId === runId) {
-        set({ activeStreamRequestId: null, isSlowLoading: false });
-      }
+      set((state) => ({
+        isSending: false,
+        ...(state.activeRunId === runId
+          ? { activeStreamRequestId: null, isSlowLoading: false }
+          : {}),
+      }));
     }
   },
 
-  retryLast: async () => {
-    const messages = get().messages;
-    const lastUserIndex = [...messages].reverse().findIndex((m) => m.role === 'user');
-    if (lastUserIndex === -1) {
+  retryLast: async (targetAssistantId) => {
+    if (get().isStreaming || get().isSending) {
       return;
     }
 
-    const actualIndex = messages.length - 1 - lastUserIndex;
+    const messages = get().messages;
+    let actualIndex = -1;
+
+    if (targetAssistantId) {
+      const targetIdx = messages.findIndex((m) => m.id === targetAssistantId);
+      if (targetIdx === -1) {
+        return;
+      }
+      for (let i = targetIdx - 1; i >= 0; i -= 1) {
+        if (messages[i]?.role === 'user') {
+          actualIndex = i;
+          break;
+        }
+      }
+    } else {
+      const lastUserIndex = [...messages].reverse().findIndex((m) => m.role === 'user');
+      if (lastUserIndex !== -1) {
+        actualIndex = messages.length - 1 - lastUserIndex;
+      }
+    }
+
+    if (actualIndex === -1) {
+      return;
+    }
+
     const targetUserMessage = messages[actualIndex];
     if (!targetUserMessage) {
       return;
@@ -986,6 +1365,27 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     saveMessages(trimmedHistory);
     set({ messages: trimmedHistory });
 
+    await syncThreadMessagesToDb(get().activeThreadId, trimmedHistory);
     await get().sendMessage(targetUserMessage.content);
+  },
+
+  editAndResendMessage: async (messageId, newContent) => {
+    const trimmed = newContent.trim();
+    if (!trimmed || get().isStreaming || get().isSending) {
+      return;
+    }
+
+    const messages = get().messages;
+    const targetIndex = messages.findIndex((m) => m.id === messageId);
+    if (targetIndex === -1) {
+      return;
+    }
+
+    const trimmedHistory = messages.slice(0, targetIndex);
+    saveMessages(trimmedHistory);
+    set({ messages: trimmedHistory });
+
+    await syncThreadMessagesToDb(get().activeThreadId, trimmedHistory);
+    await get().sendMessage(trimmed);
   },
 }));

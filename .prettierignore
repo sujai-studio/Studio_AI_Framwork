@@ -3,3 +3,8 @@ node_modules
 src-tauri/target
 src-tauri/gen
 package-lock.json
+assets/V2/V2 UI,UX
+APP_AUDIT.md
+BACKEND_AUDIT.md
+BUG_HUNT.md
+docs/design/v2

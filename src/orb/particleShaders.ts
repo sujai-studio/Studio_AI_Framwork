@@ -290,8 +290,8 @@ export const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float core = smoothstep(0.22, 0.0, dist);
     float alpha = falloff * uAlphaScale * vIntensity * (0.72 + 0.28 * vSeed + uEnergy * 0.35);
 
-    vec3 arcTint = mix(uColor, vec3(0.45, 0.85, 1.0), vActiveArc * 0.45);
-    vec3 finalColor = arcTint + vec3(core * 0.32);
+    vec3 arcTint = mix(uColor, uColor * 1.35, vActiveArc * 0.45);
+    vec3 finalColor = arcTint + vec3(core * 0.28);
 
     gl_FragColor = vec4(finalColor, alpha);
   }

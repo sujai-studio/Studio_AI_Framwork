@@ -1,0 +1,514 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio AI — Conversation</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-background': '#FFFFFF',
+        'light-on-background': '#0A0A0A',
+        'light-sidebar': '#FAFAFA',
+        'light-on-sidebar': '#0A0A0A',
+        'light-surface': '#F5F5F5',
+        'light-on-surface': '#0A0A0A',
+        'light-on-surface-muted': '#525252',
+        'light-border': '#E5E5E5',
+        'light-primary': '#0A0A0A',
+        'light-on-primary': '#FFFFFF',
+        'dark-background': '#000000',
+        'dark-on-background': '#FAFAFA',
+        'dark-sidebar': '#0A0A0A',
+        'dark-on-sidebar': '#FAFAFA',
+        'dark-surface': '#171717',
+        'dark-on-surface': '#FAFAFA',
+        'dark-on-surface-muted': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --sidebar: #FAFAFA;
+      --surface: #F5F5F5;
+      --border: #E5E5E5;
+      --text-primary: #0A0A0A;
+      --text-secondary: #525252;
+      --btn-primary-bg: #0A0A0A;
+      --btn-primary-text: #FFFFFF;
+    }
+    html.dark {
+      --bg: #000000;
+      --sidebar: #0A0A0A;
+      --surface: #171717;
+      --border: #262626;
+      --text-primary: #FAFAFA;
+      --text-secondary: #A3A3A3;
+      --btn-primary-bg: #FAFAFA;
+      --btn-primary-text: #000000;
+    }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    try {
+      const saved = localStorage.getItem('studio-ai-theme');
+      if (saved === 'light') document.documentElement.classList.remove('dark');
+      else if (saved === 'dark') document.documentElement.classList.add('dark');
+    } catch (e) {}
+  </script>
+</head>
+<body class="bg-light-background text-light-on-background dark:bg-dark-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- 44px Title Bar -->
+    <header class="h-11 shrink-0 px-3 border-b border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="sidebar-toggle" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="panel-left" class="w-4 h-4"></i>
+        </button>
+        <a href="../start/Start.html" class="inline-flex items-center min-h-[32px] px-2 rounded font-headline text-title-md text-light-on-background dark:text-dark-on-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="title-md">Studio AI</span>
+        </a>
+      </div>
+
+      <div class="flex items-center justify-end gap-1 shrink-0">
+        <label class="relative flex items-center w-72 mr-1">
+          <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search chats and commands</span>
+          <span aria-hidden="true" class="absolute left-3 text-light-on-surface-muted dark:text-dark-on-surface-muted pointer-events-none flex items-center">
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>
+          </span>
+          <input id="global-search" type="search" placeholder="Search chats and commands, Ctrl K" class="w-full h-8 pl-8 pr-3 rounded bg-light-surface text-light-on-surface placeholder:text-light-on-surface-muted border border-light-border dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:border-dark-border font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+        </label>
+        <button id="theme-toggle" type="button" aria-label="Toggle theme" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+        <div class="w-px h-4 bg-light-border dark:bg-dark-border mx-1" aria-hidden="true"></div>
+        <button type="button" aria-label="Minimize window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+        </button>
+        <button type="button" aria-label="Maximize window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="square" class="w-3 h-3"></i>
+        </button>
+        <button type="button" aria-label="Close window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Column Workspace -->
+    <div class="flex-1 flex min-h-0">
+      <!-- 248px Sidebar -->
+      <aside id="app-sidebar" class="w-[248px] shrink-0 bg-light-sidebar dark:bg-dark-sidebar border-r border-light-border dark:border-dark-border flex flex-col justify-between gap-4 p-3">
+        <div class="flex flex-col gap-5">
+          <a href="../start/Start.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-between gap-2 min-h-[36px] px-3 py-2 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="inline-flex items-center gap-2">
+              <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg">New chat</span>
+            </span>
+            <span class="font-mono text-label-sm opacity-60">Ctrl N</span>
+          </a>
+
+          <nav aria-label="Chat history" class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Today</span>
+              <a href="../conversation/Conversation.html" aria-current="page" class="min-h-[36px] px-2.5 py-1.5 rounded flex items-center justify-between gap-2 bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface dark:text-dark-on-surface shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="truncate">Local Qwen3 latency benchmark</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">2m</span>
+              </a>
+              <a href="../approval/Approval.html" class="min-h-[36px] px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Reviewing notes.txt action items</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">18m</span>
+              </a>
+              <a href="../conversation/Conversation.html" class="min-h-[36px] px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Drafting Q1 architecture brief</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">3h</span>
+              </a>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Yesterday</span>
+              <a href="../conversation/Conversation.html" class="min-h-[36px] px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">SQLite WAL mode checklist</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">1d</span>
+              </a>
+              <a href="../conversation/Conversation.html" class="min-h-[36px] px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Summarise release changelog</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">1d</span>
+              </a>
+            </div>
+          </nav>
+
+          <nav aria-label="Workspace sections" class="flex flex-col gap-1 pt-3 border-t border-light-border dark:border-dark-border">
+            <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Workspace</span>
+            <a href="../conversation/Conversation.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="bot" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Agents</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">2</span>
+            </a>
+            <a href="../approval/Approval.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="wrench" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Tools</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">5</span>
+            </a>
+            <a href="../models/Models.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="cpu" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Models</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Local</span>
+            </a>
+            <a href="../conversation/Conversation.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="database" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Memory</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">12</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex flex-col gap-3">
+          <div class="px-2.5 py-2 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-between gap-2">
+            <span class="flex items-center gap-2 min-w-0">
+              <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+              <span class="font-mono text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">qwen3:4b</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">Ready</span>
+          </div>
+
+          <div class="pt-3 border-t border-light-border dark:border-dark-border flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-center shrink-0">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">S</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-sidebar dark:text-dark-on-sidebar truncate">Sujai</span>
+                <span class="font-body text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted truncate">Local workspace</span>
+              </div>
+            </div>
+            <a href="../models/Models.html" aria-label="Settings" title="Settings" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
+              <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Column 720px -->
+      <main class="flex-1 flex flex-col items-center px-6 py-6 min-w-0">
+        <div class="w-full max-w-[720px] flex-1 flex flex-col justify-between gap-6">
+          <div class="flex flex-col gap-6">
+            <!-- User Bubble Right -->
+            <div class="flex justify-end">
+              <div class="max-w-[540px] px-4 py-3 rounded-md bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border">
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                  Compare Ollama keep_alive settings for qwen3:4b on Windows and give me a minimal PowerShell check.
+                </p>
+              </div>
+            </div>
+
+            <!-- AI Reply Without Bubble -->
+            <article class="flex flex-col gap-4">
+              <!-- Collapsed Thinking -->
+              <details class="group">
+                <summary class="inline-flex items-center gap-2 min-h-[32px] px-2 -ml-2 rounded cursor-pointer list-none font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="chevron-right" class="w-4 h-4 transition-transform group-open:rotate-90" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md">Thinking</span>
+                </summary>
+                <div class="mt-2 pl-4 border-l border-light-border dark:border-dark-border">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Checking Ollama documentation for default keep_alive duration (5m) versus persistent residency (-1) and immediate unload (0) on Windows CPU/GPU memory.
+                  </p>
+                </div>
+              </details>
+
+              <!-- Tool Step -->
+              <div class="inline-flex items-center gap-2 min-h-[32px] px-3 py-1.5 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border self-start">
+                <i data-lucide="globe" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Searched the web</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">2 sources</span>
+              </div>
+
+              <!-- AI Prose -->
+              <div class="flex flex-col gap-3 max-w-prose">
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-background dark:text-dark-on-background text-pretty">
+                  By default, Ollama keeps <span class="font-mono text-mono-sm">qwen3:4b</span> loaded in memory for 5 minutes after the last request. On a 16 GB Windows machine, setting <span class="font-mono text-mono-sm">keep_alive</span> to <span class="font-mono text-mono-sm">-1</span> eliminates cold-start latency during active sessions, while <span class="font-mono text-mono-sm">0</span> frees VRAM immediately when switching tasks.
+                </p>
+              </div>
+
+              <!-- Code Block with Copy -->
+              <div class="rounded-md border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="px-4 py-2 border-b border-light-border dark:border-dark-border flex items-center justify-between">
+                  <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">powershell</span>
+                  <button type="button" data-copy-btn class="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-background hover:text-light-on-surface dark:hover:bg-dark-background dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                    <i data-lucide="copy" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    <span data-design-text-token="label-sm">Copy</span>
+                  </button>
+                </div>
+                <pre class="p-4 overflow-x-auto"><code class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Invoke-RestMethod -Uri &#34;http://localhost:11434/api/generate&#34; `
+  -Method Post `
+  -ContentType &#34;application/json&#34; `
+  -Body &#39;{&#34;model&#34;:&#34;qwen3:4b&#34;,&#34;prompt&#34;:&#34;ping&#34;,&#34;keep_alive&#34;:-1}&#39;</code></pre>
+              </div>
+
+              <!-- Reply Actions: Copy, Retry, Speak -->
+              <div class="flex items-center gap-1">
+                <button type="button" data-copy-btn class="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="copy" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm">Copy</span>
+                </button>
+                <button type="button" class="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm">Retry</span>
+                </button>
+                <a href="../stage-mode/StageMode.html" class="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="volume-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm">Speak</span>
+                </a>
+              </div>
+            </article>
+          </div>
+
+          <!-- Composer at Bottom -->
+          <form action="../approval/Approval.html" class="w-full rounded-lg bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border p-3 flex flex-col gap-3">
+            <label for="composer-input" class="sr-only">Ask anything</label>
+            <textarea id="composer-input" rows="2" placeholder="Ask anything" class="w-full resize-none bg-transparent border-0 p-1 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted focus:ring-0 focus:outline-none"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" aria-label="Attach file" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-background border border-light-border dark:bg-dark-background dark:border-dark-border text-light-on-surface dark:text-dark-on-surface hover:opacity-80 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+                <span class="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-full bg-light-background border border-light-border dark:bg-dark-background dark:border-dark-border font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                  <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm">Studio Assistant</span>
+                </span>
+                <a href="../models/Models.html" class="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-full bg-light-background border border-light-border dark:bg-dark-background dark:border-dark-border font-mono text-label-sm text-light-on-surface dark:text-dark-on-surface hover:opacity-80 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="cpu" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm">qwen3:4b, Local</span>
+                </a>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <a href="../stage-mode/StageMode.html" aria-label="Open Stage mode" title="Stage mode" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-background hover:text-light-on-surface dark:hover:bg-dark-background dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="audio-lines" class="w-4 h-4"></i>
+                </a>
+                <button type="button" aria-label="Voice input" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-background hover:text-light-on-surface dark:hover:bg-dark-background dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <i data-lucide="mic" class="w-4 h-4"></i>
+                </button>
+                <button type="submit" aria-label="Send message" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface">
+                  <i data-lucide="arrow-up" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </main>
+
+      <!-- Right Panel 312px -->
+      <aside aria-label="Activity inspector" class="w-[312px] shrink-0 bg-light-sidebar dark:bg-dark-sidebar border-l border-light-border dark:border-dark-border p-4 flex flex-col justify-between gap-6">
+        <div class="flex flex-col gap-6">
+          <!-- 160px Dot Sphere + State -->
+          <div class="flex flex-col items-center gap-3 pt-2 pb-4 border-b border-light-border dark:border-dark-border">
+            <svg class="dot-sphere text-light-on-background dark:text-dark-on-background" width="160" height="160" viewBox="0 0 160 160" data-size="160" aria-hidden="true"></svg>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-background dark:text-dark-on-background">Writing</span>
+          </div>
+
+          <!-- Step List -->
+          <section class="flex flex-col gap-2">
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Steps</h2>
+            <ul class="flex flex-col gap-2">
+              <li class="flex items-center gap-2.5 text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                <i data-lucide="check" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                <span data-design-text-token="body-sm">Loaded local model qwen3:4b</span>
+              </li>
+              <li class="flex items-center gap-2.5 text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                <i data-lucide="check" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                <span data-design-text-token="body-sm">Searched the web (2 results)</span>
+              </li>
+              <li class="flex items-center gap-2.5 font-label text-label-md text-light-on-background dark:text-dark-on-background">
+                <i data-lucide="pen-line" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Writing response</span>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Files in this chat -->
+          <section class="flex flex-col gap-2">
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Files in this chat</h2>
+            <div class="p-2.5 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center gap-2">
+              <i data-lucide="file-code" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+              <span data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">ollama-env.ps1</span>
+            </div>
+          </section>
+
+          <!-- Memory used -->
+          <section class="flex flex-col gap-2">
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Memory used</h2>
+            <div class="p-2.5 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border">
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Windows 11 workstation, 16 GB RAM, prefers PowerShell.</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Footer Status -->
+        <div class="pt-3 border-t border-light-border dark:border-dark-border flex items-center gap-2 text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <i data-lucide="shield-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Runs on this device</span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+
+      document.querySelectorAll('.dot-sphere').forEach((svg) => {
+        const size = Number(svg.dataset.size || 160);
+        const cx = size / 2;
+        const cy = size / 2;
+        const r = size * 0.43;
+        const count = 240;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        let circles = '';
+        for (let i = 0; i < count; i++) {
+          const y = 1 - (i / (count - 1)) * 2;
+          const radiusAtY = Math.sqrt(1 - y * y);
+          const theta = goldenAngle * i;
+          const x = Math.cos(theta) * radiusAtY;
+          const z = Math.sin(theta) * radiusAtY;
+          if (z < -0.15) continue;
+          const px = cx + x * r;
+          const py = cy + y * r;
+          const depth = (z + 1) / 2;
+          const dotR = (size / 160) * (0.85 + depth * 1.25);
+          const opacity = (0.2 + depth * 0.8).toFixed(2);
+          circles += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR.toFixed(2)}" fill="currentColor" fill-opacity="${opacity}"/>`;
+        }
+        svg.innerHTML = circles;
+      });
+
+      const themeBtn = document.getElementById('theme-toggle');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          try { localStorage.setItem('studio-ai-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+        });
+      }
+
+      const sidebarToggle = document.getElementById('sidebar-toggle');
+      const sidebar = document.getElementById('app-sidebar');
+      if (sidebarToggle && sidebar) {
+        sidebarToggle.addEventListener('click', () => {
+          sidebar.classList.toggle('hidden');
+        });
+      }
+
+      document.querySelectorAll('[data-copy-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const label = btn.querySelector('span');
+          if (label) {
+            const orig = label.textContent;
+            label.textContent = 'Copied';
+            setTimeout(() => { label.textContent = orig; }, 1500);
+          }
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          const search = document.getElementById('global-search');
+          if (search) search.focus();
+        }
+      });
+    });
+  </script>
+
+
+</body></html>

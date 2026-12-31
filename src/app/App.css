@@ -1,55 +1,26 @@
 .app-shell {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(220px, auto) 1fr clamp(320px, 28vw, 390px);
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    'brand orb chat'
-    '. orb chat';
-  gap: var(--space-lg);
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100vh;
   min-height: 100vh;
-  padding: 24px;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
   overflow: hidden;
-  transition:
-    background-color var(--duration-spring) var(--spring-fluid),
-    color var(--duration-spring) var(--spring-fluid);
 }
 
-.app-shell__brand {
-  position: relative;
-  z-index: 15;
-  grid-area: brand;
-  justify-self: start;
-  align-self: start;
+.v2-workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
 }
 
-.app-shell__orb {
-  grid-area: orb;
+.v2-workspace-main {
+  flex: 1;
   min-width: 0;
   min-height: 0;
-}
-
-.app-shell__chat {
-  position: relative;
-  z-index: 10;
-  grid-area: chat;
-  min-width: 0;
-  min-height: 0;
-}
-
-@media (max-width: 900px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'brand'
-      'orb';
-    gap: var(--space-md);
-    padding: var(--space-md);
-    padding-bottom: 164px;
-  }
+  display: flex;
+  overflow: hidden;
 }

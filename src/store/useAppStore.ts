@@ -1,9 +1,76 @@
 import { create } from 'zustand';
 
 export type ThemeMode = 'dark' | 'light';
+export type AppView = 'home' | 'chat';
+export type AppScreen =
+  'start' | 'conversation' | 'agents' | 'tools' | 'models' | 'memory' | 'settings';
+export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
 const CLOUD_CONSENT_KEY = 'studio-ai.cloud-consent.v1';
+const USER_NAME_KEY = 'studio-ai.user-name.v2';
+const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
+const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
+const THEME_KEY = 'studio-ai.theme.v2';
+const BROWSER_MAX_STEPS_KEY = 'studio-ai.browser-max-steps.v1';
+
+function loadBrowserMaxSteps(): number {
+  if (typeof window === 'undefined') {
+    return 20;
+  }
+  try {
+    const raw = window.localStorage.getItem(BROWSER_MAX_STEPS_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : 20;
+    return Number.isFinite(parsed) ? Math.min(50, Math.max(1, parsed)) : 20;
+  } catch {
+    return 20;
+  }
+}
+
+function saveBrowserMaxSteps(steps: number): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(BROWSER_MAX_STEPS_KEY, String(steps));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function loadTheme(): ThemeMode {
+  if (typeof window === 'undefined') {
+    return 'dark';
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_KEY);
+    return raw === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function saveTheme(theme: ThemeMode): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function loadEasyReadingFont(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(EASY_READING_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function loadOnboardingDone(): boolean {
   if (typeof window === 'undefined') {
@@ -11,6 +78,28 @@ function loadOnboardingDone(): boolean {
   }
   try {
     return window.localStorage.getItem(ONBOARDING_KEY) === 'done';
+  } catch {
+    return false;
+  }
+}
+
+function loadUserName(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  try {
+    return window.localStorage.getItem(USER_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function loadNamePrompted(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    return window.localStorage.getItem(NAME_PROMPTED_KEY) === 'done';
   } catch {
     return false;
   }
@@ -34,33 +123,108 @@ function loadCloudConsent(): Record<string, boolean> {
 
 export interface AppState {
   theme: ThemeMode;
+  activeView: AppView;
+  activeScreen: AppScreen;
+  isSidebarOpen: boolean;
+  isStageModeOpen: boolean;
+  isSettingsOpen: boolean;
+  memoryVersion: number;
+  requestedDrawer: RequestedDrawer;
+  isSearchChatsOpen: boolean;
   isSheetOpen: boolean;
   developerMode: boolean;
+  easyReadingFont: boolean;
   hasCompletedOnboarding: boolean;
+  userName: string;
+  hasPromptedName: boolean;
+  browserMaxSteps: number;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  setActiveView: (view: AppView) => void;
+  setActiveScreen: (screen: AppScreen) => void;
+  toggleSidebar: () => void;
+  setSidebarOpen: (open: boolean) => void;
+  setStageModeOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
+  bumpMemoryVersion: () => void;
+  requestDrawer: (drawer: RequestedDrawer) => void;
+  setSearchChatsOpen: (open: boolean) => void;
   setSheetOpen: (open: boolean) => void;
   toggleSheet: () => void;
   setDeveloperMode: (enabled: boolean) => void;
   toggleDeveloperMode: () => void;
+  toggleEasyReadingFont: () => void;
+  setUserName: (name: string) => void;
+  setBrowserMaxSteps: (steps: number) => void;
+  dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
   grantCloudConsent: (providerId: string) => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
-  theme: 'dark',
+  theme: loadTheme(),
+  activeView: 'home',
+  activeScreen: 'start',
+  isSidebarOpen: true,
+  isStageModeOpen: false,
+  isSettingsOpen: false,
+  memoryVersion: 0,
+  requestedDrawer: null,
+  isSearchChatsOpen: false,
   isSheetOpen: false,
   developerMode: false,
+  easyReadingFont: loadEasyReadingFont(),
   hasCompletedOnboarding: loadOnboardingDone(),
+  userName: loadUserName(),
+  hasPromptedName: loadNamePrompted(),
+  browserMaxSteps: loadBrowserMaxSteps(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
+    saveTheme(theme);
     set({ theme });
   },
   toggleTheme: () => {
-    set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+    set((state) => {
+      const next: ThemeMode = state.theme === 'dark' ? 'light' : 'dark';
+      saveTheme(next);
+      return { theme: next };
+    });
+  },
+  setActiveView: (activeView) => {
+    set({
+      activeView,
+      activeScreen: activeView === 'home' ? 'start' : 'conversation',
+    });
+  },
+  setActiveScreen: (activeScreen) => {
+    set({
+      activeScreen,
+      activeView: activeScreen === 'conversation' ? 'chat' : 'home',
+    });
+  },
+  toggleSidebar: () => {
+    set((state) => ({ isSidebarOpen: !state.isSidebarOpen }));
+  },
+  setSidebarOpen: (isSidebarOpen) => {
+    set({ isSidebarOpen });
+  },
+  setStageModeOpen: (isStageModeOpen) => {
+    set({ isStageModeOpen });
+  },
+  setSettingsOpen: (isSettingsOpen) => {
+    set({ isSettingsOpen });
+  },
+  bumpMemoryVersion: () => {
+    set((state) => ({ memoryVersion: state.memoryVersion + 1 }));
+  },
+  requestDrawer: (requestedDrawer) => {
+    set({ requestedDrawer });
+  },
+  setSearchChatsOpen: (isSearchChatsOpen) => {
+    set({ isSearchChatsOpen });
   },
   setSheetOpen: (isSheetOpen) => {
     set({ isSheetOpen });
@@ -73,6 +237,50 @@ export const useAppStore = create<AppState>()((set) => ({
   },
   toggleDeveloperMode: () => {
     set((state) => ({ developerMode: !state.developerMode }));
+  },
+  toggleEasyReadingFont: () => {
+    set((state) => {
+      const next = !state.easyReadingFont;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(EASY_READING_KEY, String(next));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return { easyReadingFont: next };
+    });
+  },
+  setBrowserMaxSteps: (steps) => {
+    const clamped = Math.min(50, Math.max(1, Math.round(steps)));
+    saveBrowserMaxSteps(clamped);
+    set({ browserMaxSteps: clamped });
+  },
+  setUserName: (rawName) => {
+    const userName = rawName.trim();
+    if (typeof window !== 'undefined') {
+      try {
+        if (userName) {
+          window.localStorage.setItem(USER_NAME_KEY, userName);
+        } else {
+          window.localStorage.removeItem(USER_NAME_KEY);
+        }
+        window.localStorage.setItem(NAME_PROMPTED_KEY, 'done');
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ userName, hasPromptedName: true });
+  },
+  dismissNamePrompt: () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(NAME_PROMPTED_KEY, 'done');
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ hasPromptedName: true });
   },
   completeOnboarding: () => {
     if (typeof window !== 'undefined') {

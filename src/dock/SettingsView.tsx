@@ -1,0 +1,492 @@
+import { Moon, Sun } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { resolveActiveProviderModel, useChatStore } from '../chat';
+import { useOrbStore } from '../orb';
+import { useAgentStore, useRegistryStore } from '../registry';
+import { useAppStore } from '../store';
+import { SavedNotice, StatusBanner, pushToast, useSavedNotice } from '../ui';
+import './SettingsView.css';
+
+interface OrbSwatch {
+  readonly id: string;
+  readonly label: string;
+  readonly token: string | null;
+  readonly swatchClass: string;
+}
+
+const ORB_SWATCHES: readonly OrbSwatch[] = [
+  { id: 'default', label: 'Default neutral', token: null, swatchClass: 'v2-orb-swatch--default' },
+  {
+    id: 'warm-graphite',
+    label: 'Warm graphite',
+    token: '--palette-400',
+    swatchClass: 'v2-orb-swatch--graphite',
+  },
+  {
+    id: 'slate-charcoal',
+    label: 'Slate charcoal',
+    token: '--palette-500',
+    swatchClass: 'v2-orb-swatch--charcoal',
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian',
+    token: '--palette-900',
+    swatchClass: 'v2-orb-swatch--obsidian',
+  },
+] as const;
+
+function readCssTokenValue(tokenName: string): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  return window.getComputedStyle(document.documentElement).getPropertyValue(tokenName).trim();
+}
+
+export function SettingsView(): ReactElement {
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const developerMode = useAppStore((s) => s.developerMode);
+  const toggleDeveloperMode = useAppStore((s) => s.toggleDeveloperMode);
+  const easyReadingFont = useAppStore((s) => s.easyReadingFont);
+  const toggleEasyReadingFont = useAppStore((s) => s.toggleEasyReadingFont);
+  const resetOnboarding = useAppStore((s) => s.resetOnboarding);
+  const userName = useAppStore((s) => s.userName);
+  const setUserName = useAppStore((s) => s.setUserName);
+  const browserMaxSteps = useAppStore((s) => s.browserMaxSteps);
+  const setBrowserMaxSteps = useAppStore((s) => s.setBrowserMaxSteps);
+
+  const [nameDraft, setNameDraft] = useState(userName);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
+
+  useEffect(() => {
+    setNameDraft(userName);
+  }, [userName]);
+
+  const providerModels = useRegistryStore((s) => s.providerModels);
+  const activeAgent = useAgentStore((s) => s.getActiveAgent());
+  const preferredModel = useChatStore((s) => s.activeModel);
+  const isStreaming = useChatStore((s) => s.isStreaming);
+  const clearAllHistory = useChatStore((s) => s.clearAllHistory);
+  const orbState = useOrbStore((s) => s.state);
+  const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
+  const setReducedMotionOverride = useOrbStore((s) => s.setReducedMotionOverride);
+  const customOrbColor = useOrbStore((s) => s.customOrbColor);
+  const setCustomOrbColor = useOrbStore((s) => s.setCustomOrbColor);
+
+  const activeModel = useMemo(
+    () => resolveActiveProviderModel(activeAgent.model ?? preferredModel),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [providerModels, preferredModel, activeAgent.model],
+  );
+
+  const statusPillText = useMemo(() => {
+    if (isStreaming) {
+      if (orbState === 'speaking') {
+        return 'Replying...';
+      }
+      if (orbState === 'acting') {
+        return 'Running tool...';
+      }
+      return 'Thinking...';
+    }
+    if (activeModel) {
+      return `${activeModel.name} · ${activeModel.isLocal ? 'Local' : 'Cloud'}`;
+    }
+    return 'No model connected';
+  }, [activeModel, isStreaming, orbState]);
+
+  const activeSwatch = useMemo(() => {
+    if (!customOrbColor) {
+      return ORB_SWATCHES[0] ?? null;
+    }
+    const lower = customOrbColor.toLowerCase();
+    return (
+      ORB_SWATCHES.find((s) => {
+        if (!s.token) {
+          return false;
+        }
+        if (lower === `var(${s.token})`) {
+          return true;
+        }
+        const resolved = readCssTokenValue(s.token).toLowerCase();
+        return resolved.length > 0 && resolved === lower;
+      }) ?? null
+    );
+  }, [customOrbColor]);
+
+  const orbColorLabel = activeSwatch
+    ? activeSwatch.label
+    : customOrbColor
+      ? `Custom (${customOrbColor})`
+      : 'Default neutral';
+
+  const handleSaveName = (): void => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed) {
+      return;
+    }
+    setUserName(trimmed);
+    triggerSaved();
+  };
+
+  const handleClearName = (): void => {
+    setNameDraft('');
+    setUserName('');
+    clearSaved();
+    pushToast({ variant: 'success', message: 'Local name removed' });
+  };
+
+  const handleSelectSwatch = (swatch: OrbSwatch): void => {
+    if (!swatch.token) {
+      setCustomOrbColor(null);
+      return;
+    }
+    const resolved = readCssTokenValue(swatch.token);
+    setCustomOrbColor(resolved || `var(${swatch.token})`);
+  };
+
+  return (
+    <section className="v2-settings-page" aria-label="Settings">
+      <div className="v2-settings-page__inner">
+        <header className="v2-settings-page__header">
+          <div className="v2-settings-page__heading">
+            <h1 className="v2-settings-page__title">Settings</h1>
+            <p className="v2-settings-page__subtitle">
+              Manage local identity, appearance, accessibility, and workspace controls.
+            </p>
+          </div>
+        </header>
+
+        {clearError && <StatusBanner variant="error" message={clearError} />}
+
+        {/* Identity & Status */}
+        <section className="v2-settings-section" aria-labelledby="section-identity">
+          <h2 id="section-identity" className="v2-settings-section__label">
+            Identity &amp; Status
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">Status</span>
+                <span className="v2-settings-row__desc">
+                  Active local runtime and inference target
+                </span>
+              </div>
+              <div className="v2-settings-status-pill">
+                <span
+                  className={`v2-settings-status-dot${activeModel ? '' : ' v2-settings-status-dot--offline'}`}
+                  aria-hidden="true"
+                />
+                <span className="v2-settings-status-text">{statusPillText}</span>
+              </div>
+            </div>
+
+            <div className="v2-settings-row">
+              <div className="v2-settings-row__info">
+                <label htmlFor="local-name-input" className="v2-settings-row__title">
+                  Your Name (Local Only)
+                </label>
+                <p className="v2-settings-row__desc">
+                  Stored only on this device for greetings. Never sent to any AI model.
+                </p>
+              </div>
+              <div className="v2-settings-name-row">
+                <input
+                  id="local-name-input"
+                  type="text"
+                  className="v2-settings-input"
+                  placeholder="Enter your name"
+                  aria-label="Display name"
+                  value={nameDraft}
+                  onChange={(event) => {
+                    setNameDraft(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      handleSaveName();
+                    }
+                  }}
+                />
+                <span className="ui-save-group">
+                  <SavedNotice visible={savedVisible} />
+                  <button
+                    type="button"
+                    className="v2-settings-btn v2-settings-btn--primary"
+                    disabled={!nameDraft.trim()}
+                    onClick={handleSaveName}
+                  >
+                    Save
+                  </button>
+                </span>
+                <button
+                  type="button"
+                  className="v2-settings-btn v2-btn--danger-outline"
+                  disabled={!userName && !nameDraft}
+                  onClick={handleClearName}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Appearance & Accessibility */}
+        <section className="v2-settings-section" aria-labelledby="section-appearance">
+          <h2 id="section-appearance" className="v2-settings-section__label">
+            Appearance &amp; Accessibility
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">Appearance</span>
+                <span className="v2-settings-row__desc">Switch between Dark and Light themes</span>
+              </div>
+              <div className="v2-theme-segmented" role="group" aria-label="Appearance theme">
+                <button
+                  type="button"
+                  aria-pressed={theme === 'dark'}
+                  aria-label="Switch to dark theme"
+                  className={`v2-theme-segmented__btn${theme === 'dark' ? ' v2-theme-segmented__btn--active' : ''}`}
+                  onClick={() => {
+                    setTheme('dark');
+                  }}
+                >
+                  <Moon size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Dark</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={theme === 'light'}
+                  aria-label="Switch to light theme"
+                  className={`v2-theme-segmented__btn${theme === 'light' ? ' v2-theme-segmented__btn--active' : ''}`}
+                  onClick={() => {
+                    setTheme('light');
+                  }}
+                >
+                  <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Light</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">Orb Color</span>
+                <span className="v2-settings-row__desc">{orbColorLabel}</span>
+              </div>
+              <div className="v2-orb-swatches" role="radiogroup" aria-label="Orb Color">
+                {ORB_SWATCHES.map((swatch) => {
+                  const isSelected = activeSwatch?.id === swatch.id;
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      aria-label={swatch.label}
+                      title={swatch.label}
+                      className={`v2-orb-swatch ${swatch.swatchClass}${isSelected ? ' v2-orb-swatch--selected' : ''}`}
+                      onClick={() => {
+                        handleSelectSwatch(swatch);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span id="easy-font-label" className="v2-settings-row__title">
+                  Easy-reading font
+                </span>
+                <span className="v2-settings-row__desc">
+                  Use Atkinson Hyperlegible for UI and reading
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={easyReadingFont}
+                aria-labelledby="easy-font-label"
+                className={`v2-setting-switch${easyReadingFont ? ' v2-setting-switch--on' : ''}`}
+                onClick={() => {
+                  toggleEasyReadingFont();
+                }}
+              >
+                <span className="v2-setting-switch__thumb" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span id="reduced-motion-label" className="v2-settings-row__title">
+                  Reduced Motion
+                </span>
+                <span className="v2-settings-row__desc">Minimize particle and UI transitions</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={reducedMotionOverride === true}
+                aria-labelledby="reduced-motion-label"
+                className={`v2-setting-switch${reducedMotionOverride === true ? ' v2-setting-switch--on' : ''}`}
+                onClick={() => {
+                  const next = reducedMotionOverride !== true;
+                  setReducedMotionOverride(next ? true : null);
+                }}
+              >
+                <span className="v2-setting-switch__thumb" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Developer */}
+        <section className="v2-settings-section" aria-labelledby="section-developer">
+          <h2 id="section-developer" className="v2-settings-section__label">
+            Developer
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span id="dev-mode-label" className="v2-settings-row__title">
+                  Developer Mode (FPS)
+                </span>
+                <span className="v2-settings-row__desc">Show live orb FPS and state controls</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={developerMode}
+                aria-labelledby="dev-mode-label"
+                className={`v2-setting-switch${developerMode ? ' v2-setting-switch--on' : ''}`}
+                onClick={() => {
+                  toggleDeveloperMode();
+                }}
+              >
+                <span className="v2-setting-switch__thumb" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Data & Setup */}
+        <section className="v2-settings-section" aria-labelledby="section-data">
+          <h2 id="section-data" className="v2-settings-section__label">
+            Data &amp; Setup
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <label htmlFor="settings-browser-steps" className="v2-settings-row__title">
+                  Browser Agent max steps
+                </label>
+                <span className="v2-settings-row__desc">
+                  Maximum tool steps allowed per reply (1–50)
+                </span>
+              </div>
+              <input
+                id="settings-browser-steps"
+                type="number"
+                min={1}
+                max={50}
+                className="v2-settings-input"
+                style={{ width: 88 }}
+                value={browserMaxSteps}
+                onChange={(event) => {
+                  const next = Number.parseInt(event.target.value, 10);
+                  if (Number.isFinite(next)) {
+                    setBrowserMaxSteps(next);
+                  }
+                }}
+              />
+            </div>
+
+            <div className="v2-settings-row">
+              <div className="v2-settings-row__inline-head">
+                <div className="v2-settings-row__info">
+                  <span className="v2-settings-row__title">Chat History</span>
+                  <span className="v2-settings-row__desc">
+                    Clear all saved chat threads and messages
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="v2-settings-btn v2-btn--danger-outline"
+                  onClick={() => {
+                    setConfirmClearChat(true);
+                  }}
+                >
+                  Clear all chat history
+                </button>
+              </div>
+              {confirmClearChat && (
+                <div className="v2-settings-confirm">
+                  <span>Clear all chat threads and messages? This cannot be undone.</span>
+                  <div className="v2-settings-confirm__actions">
+                    <button
+                      type="button"
+                      className="v2-settings-btn v2-settings-btn--sm"
+                      onClick={() => {
+                        setConfirmClearChat(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-settings-btn v2-settings-btn--sm v2-btn--danger"
+                      onClick={() => {
+                        void clearAllHistory()
+                          .then(() => {
+                            setConfirmClearChat(false);
+                            setClearError(null);
+                            pushToast({
+                              variant: 'success',
+                              message: 'All chat history cleared',
+                            });
+                          })
+                          .catch((err: unknown) => {
+                            setConfirmClearChat(false);
+                            setClearError(
+                              err instanceof Error ? err.message : 'Failed to clear chat history',
+                            );
+                          });
+                      }}
+                    >
+                      Confirm clear
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">First-Run Setup</span>
+                <span className="v2-settings-row__desc">
+                  Re-open local server and provider setup
+                </span>
+              </div>
+              <button
+                type="button"
+                className="v2-settings-btn"
+                onClick={() => {
+                  resetOnboarding();
+                }}
+              >
+                Open
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  );
+}

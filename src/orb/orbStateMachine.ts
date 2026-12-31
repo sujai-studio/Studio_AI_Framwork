@@ -71,15 +71,6 @@ export const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
   },
 };
 
-export const ORB_STATE_COLORS: Record<OrbState, string> = {
-  idle: '#0A84FF',
-  listening: '#30D158',
-  thinking: '#BF5AF2',
-  acting: '#0A84FF',
-  speaking: '#64D2FF',
-  error: '#FF453A',
-};
-
 export function detectDefaultQualityTier(): QualityTier {
   if (typeof navigator === 'undefined') {
     return 'medium';

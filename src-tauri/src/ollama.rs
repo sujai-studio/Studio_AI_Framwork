@@ -86,6 +86,8 @@ pub struct OllamaToolFunctionCall {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OllamaToolCall {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub function: OllamaToolFunctionCall,
 }
 
@@ -99,6 +101,8 @@ pub struct OllamaChatMessage {
     pub tool_calls: Option<Vec<OllamaToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,6 +286,7 @@ pub async fn ollama_chat(
             thinking: None,
             tool_calls: None,
             tool_name: None,
+            tool_call_id: None,
         });
         let thinking = msg.thinking.unwrap_or_default();
         let tool_calls = msg.tool_calls.unwrap_or_default();
@@ -308,7 +313,7 @@ pub async fn ollama_chat(
     let mut full_thinking = String::new();
     let mut all_tool_calls: Vec<OllamaToolCall> = Vec::new();
     let mut final_done_reason: Option<String> = None;
-    let mut buffer = String::new();
+    let mut buffer: Vec<u8> = Vec::new();
     let mut byte_stream = response.bytes_stream();
 
     loop {
@@ -324,11 +329,11 @@ pub async fn ollama_chat(
         };
 
         let bytes = item.map_err(|err| format!("Stream read error from Ollama: {err}"))?;
-        buffer.push_str(&String::from_utf8_lossy(&bytes));
+        buffer.extend_from_slice(&bytes);
 
-        while let Some(newline_idx) = buffer.find('\n') {
-            let line = buffer[..newline_idx].trim().to_string();
-            buffer.drain(..=newline_idx);
+        while let Some(newline_idx) = buffer.iter().position(|&b| b == b'\n') {
+            let line_bytes: Vec<u8> = buffer.drain(..=newline_idx).collect();
+            let line = String::from_utf8_lossy(&line_bytes).trim().to_string();
 
             if line.is_empty() {
                 continue;

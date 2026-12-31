@@ -1,6 +1,6 @@
 # Studio AI
 
-**Studio AI** is a desktop AI workspace by **Studio**, built with Tauri 2, React 19, TypeScript, and Rust. It pairs a GPU-accelerated particle orb with a calm, distraction-free chat interface, local SQLite memory and thread history, OS keychain secret storage, and support for both local and cloud AI models.
+**Studio AI** (2.0.0) is a desktop AI workspace by **Studio**, built with Tauri 2, React 19, TypeScript, and Rust. It pairs a calm, Apple-inspired monochrome interface and a reactive Fibonacci **DotSphere** orb with local SQLite memory and thread history, OS keychain secret storage, approval-gated tools, and support for both local and cloud AI models.
 
 ---
 
@@ -9,23 +9,27 @@
 - **Universal Model Support**
   - **Local:** Ollama, LM Studio, `llama.cpp`, or any local OpenAI-compatible server.
   - **Cloud:** OpenAI, Anthropic, Google Gemini, OpenRouter, or custom HTTPS OpenAI-compatible endpoints.
-  - Explicit **Local / Cloud** indicator and one-time consent prompt before sending data to a cloud provider.
-- **Interactive GPU Particle Orb**
-  - Real-time Three.js / React Three Fiber particle sphere with custom GLSL curl-noise shaders.
-  - Reactive states (`idle`, `listening`, `thinking`, `acting`, `speaking`, `error`) driven by cursor movement, audio bands, and task progress.
-- **Calm Workspace & Fixed Dock**
-  - Apple-inspired dark and light themes with responsive narrow-window layout.
-  - Fixed bottom dock for **Tools**, **Agents**, **Features**, **Models**, and **Memory**.
+  - **Active model** hero panel, guided **Add provider** flow, explicit **Local / Cloud** indicator, and one-time consent prompt before sending data to a cloud provider.
+- **Monochrome DotSphere Orb**
+  - Lightweight 210-dot Fibonacci sphere SVG (`128px` Home, `160px` Inspector, `256px` Stage Mode) reacting to `idle`, `listening`, `thinking`, `acting`, `speaking`, `error`, and reduced-motion states.
+- **Calm V2 Workspace**
+  - Borderless 44px custom title bar, collapsible left sidebar (`New chat`, grouped threads, **Agents**, **Tools**, **Models**, **Memory**, **Settings**), and **Dark / Light** themes with accessible semantic status colours (`--status-success`, `--status-error`).
+  - Self-hosted typography (`Bricolage Grotesque`, `Inter`, `JetBrains Mono`) plus an optional **Easy-reading font** (`Atkinson Hyperlegible`).
+- **Agents, Custom Tools & Browser Control**
+  - **Agents:** Card gallery with starter templates (`Writer`, `Research`, `Coder`), plain-English capability summary, and per-agent model/tool controls.
+  - **Tools:** Read-only folder access, Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) with live testing.
+  - **Memory:** Local SQLite fact storage with quick `"Remember that..."` bar, date grouping, inline edit, and delete with 5-second Undo.
 - **Local Persistence & Security**
   - Chat threads and persistent facts stored locally in SQLite (`memory.db`).
   - Provider and Brave Search API keys stored in the OS keychain (`com.studioai.app`), never returned to the frontend.
-  - Read-only folder access and web search require explicit per-action user approval; tool outputs are framed as untrusted data.
+  - Optional greeting name stays on the device and is never sent to any AI provider.
+  - Read-only folder access, web search, browser control, and custom tools require explicit per-action user approval; tool outputs are framed as untrusted data.
 
 ---
 
 ## Screenshots
 
-> Add captured screenshots to `assets/screenshots/` before publishing.
+> Add updated 2.0.0 screenshots to `assets/screenshots/` before publishing the release.
 
 | Dark Workspace                                                       | Light Workspace                                                        |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -45,6 +49,7 @@
   - [Rust](https://www.rust-lang.org/tools/install) (stable toolchain via `rustup`)
   - [Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/) (Visual Studio C++ Build Tools & WebView2 on Windows)
 - **Optional Local Model Runner:** [Ollama](https://ollama.com/), [LM Studio](https://lmstudio.ai/), or `llama.cpp`
+- **Optional Browser Integration:** Google Chrome or Microsoft Edge (for `open_in_chrome` and Browser Agent CDP)
 
 ---
 
@@ -53,13 +58,13 @@
 ### End Users (Windows Installer)
 
 1. Download the latest `Studio AI` installer (`.msi` or `-setup.exe`) from the [GitHub Releases](../../releases) page.
-2. Run the installer. Existing settings, SQLite history (`memory.db`), and OS keychain keys (`com.studioai.app`) are preserved across updates.
+2. Run the installer. Existing settings, SQLite history (`memory.db`), and OS keychain keys (`com.studioai.app`) are preserved across upgrades from `1.0.x`.
 
 ### Developers (From Source)
 
 ```bash
-git clone https://github.com/<your-org>/Studio_AI.git
-cd Studio_AI
+git clone https://github.com/sujai-studio/Studio_AI_Framwork.git
+cd Studio_AI_Framwork
 npm ci
 npm run tauri dev
 ```

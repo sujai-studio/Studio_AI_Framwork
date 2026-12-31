@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
@@ -10,12 +11,35 @@ const MAX_READ_BYTES: usize = 65_536;
 
 pub struct ToolsState {
     pub allowed_folder: Mutex<Option<PathBuf>>,
+    pub config_path: Mutex<Option<PathBuf>>,
 }
 
 impl Default for ToolsState {
     fn default() -> Self {
         Self {
             allowed_folder: Mutex::new(None),
+            config_path: Mutex::new(None),
+        }
+    }
+}
+
+impl ToolsState {
+    pub fn init_from_data_dir(&self, data_dir: &Path) {
+        let cfg = data_dir.join("allowed_folder.txt");
+        if let Ok(raw) = fs::read_to_string(&cfg) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                if let Ok(canonical) = fs::canonicalize(trimmed) {
+                    if canonical.is_dir() {
+                        if let Ok(mut guard) = self.allowed_folder.lock() {
+                            *guard = Some(canonical);
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(mut cfg_guard) = self.config_path.lock() {
+            *cfg_guard = Some(cfg);
         }
     }
 }
@@ -91,13 +115,41 @@ pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<
         .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
 
     let display = strip_verbatim_prefix(&canonical);
-    let mut guard = state
-        .allowed_folder
-        .lock()
-        .map_err(|_| "Tools state lock poisoned".to_string())?;
-    *guard = Some(canonical);
+    {
+        let mut guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        *guard = Some(canonical);
+    }
+
+    if let Ok(cfg_guard) = state.config_path.lock() {
+        if let Some(cfg) = cfg_guard.as_ref() {
+            if let Some(parent) = cfg.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::write(cfg, &display);
+        }
+    }
 
     Ok(Some(display))
+}
+
+#[tauri::command]
+pub fn clear_allowed_folder(state: State<ToolsState>) -> Result<(), String> {
+    {
+        let mut guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        *guard = None;
+    }
+    if let Ok(cfg_guard) = state.config_path.lock() {
+        if let Some(cfg) = cfg_guard.as_ref() {
+            let _ = fs::remove_file(cfg);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -120,7 +172,7 @@ pub fn list_folder_files(
             .lock()
             .map_err(|_| "Tools state lock poisoned".to_string())?;
         guard.clone().ok_or_else(|| {
-            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+            "No folder selected. Choose a folder in Tools first.".to_string()
         })?
     };
 
@@ -165,7 +217,7 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
             .lock()
             .map_err(|_| "Tools state lock poisoned".to_string())?;
         guard.clone().ok_or_else(|| {
-            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+            "No folder selected. Choose a folder in Tools first.".to_string()
         })?
     };
 
@@ -174,7 +226,11 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
         return Err("Target path is not a file.".to_string());
     }
 
-    let bytes = fs::read(&target).map_err(|err| format!("Failed to read file: {err}"))?;
+    let file = fs::File::open(&target).map_err(|err| format!("Failed to read file: {err}"))?;
+    let mut bytes = Vec::with_capacity(MAX_READ_BYTES.min(8192));
+    file.take((MAX_READ_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|err| format!("Failed to read file: {err}"))?;
     let truncated = bytes.len() > MAX_READ_BYTES;
     let slice = if truncated {
         &bytes[..MAX_READ_BYTES]
@@ -236,13 +292,16 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
     let api_key = entry.get_password().map_err(|err| match err {
         keyring::Error::NoEntry => {
-            "Web search requires a Brave Search API key. Add one in the Tools dock (stored in your OS keychain)."
+            "Web search requires a Brave Search API key. Add one in Tools (stored in your OS keychain)."
                 .to_string()
         }
         other => format!("Failed to read Brave Search API key from OS keychain: {other}"),
     })?;
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|err| format!("Failed to initialize HTTP client: {err}"))?;
     let response = client
         .get("https://api.search.brave.com/res/v1/web/search")
         .query(&[("q", trimmed), ("count", "5")])
@@ -250,12 +309,39 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         .header("X-Subscription-Token", api_key.trim())
         .send()
         .await
-        .map_err(|err| format!("Web search request failed: {err}"))?;
+        .map_err(|err| {
+            if err.is_timeout() {
+                "Web search timed out after 15 seconds. Check your internet connection and try again."
+                    .to_string()
+            } else if err.is_connect() {
+                "Could not connect to Brave Search. Check your internet connection and try again."
+                    .to_string()
+            } else {
+                format!("Web search request failed: {err}")
+            }
+        })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Brave Search returned HTTP {status}: {body}"));
+        let trimmed_body = body.trim();
+        let snippet: String = trimmed_body.chars().take(180).collect();
+        if status.as_u16() == 401 || status.as_u16() == 403 {
+            return Err(format!(
+                "Brave Search API key was rejected (HTTP {status}). Check your key in Tools."
+            ));
+        }
+        if status.as_u16() == 429 {
+            return Err(
+                "Brave Search rate limit reached (HTTP 429). Wait a moment and try again."
+                    .to_string(),
+            );
+        }
+        return Err(if snippet.is_empty() {
+            format!("Brave Search returned HTTP {status}.")
+        } else {
+            format!("Brave Search returned HTTP {status}: {snippet}")
+        });
     }
 
     let parsed: BraveSearchResponse = response
@@ -278,6 +364,93 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
     Ok(results)
 }
 
+fn validate_chrome_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("URL cannot be empty.".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("URL contains invalid whitespace or control characters.".to_string());
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|err| format!("Invalid URL for Google Chrome: {err}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(format!(
+                "Only http:// and https:// URLs can be opened in Google Chrome (got \"{other}://\")."
+            ));
+        }
+    }
+    if parsed.host_str().is_none() {
+        return Err("URL must include a valid host name.".to_string());
+    }
+    Ok(parsed.to_string())
+}
+
+fn detect_chrome_path() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+            if let Ok(base) = std::env::var(var) {
+                let candidate = PathBuf::from(base)
+                    .join("Google")
+                    .join("Chrome")
+                    .join("Application")
+                    .join("chrome.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let candidate = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        for candidate in [
+            "/usr/bin/google-chrome",
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/chromium",
+        ] {
+            let path = PathBuf::from(candidate);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+
+    None
+}
+
+#[tauri::command]
+pub fn check_chrome_available() -> bool {
+    detect_chrome_path().is_some()
+}
+
+#[tauri::command]
+pub fn open_in_chrome(url: String) -> Result<String, String> {
+    let validated = validate_chrome_url(&url)?;
+    let chrome_path = detect_chrome_path().ok_or_else(|| {
+        "Google Chrome was not found on this device. Install Google Chrome to use this tool."
+            .to_string()
+    })?;
+
+    std::process::Command::new(&chrome_path)
+        .arg(&validated)
+        .spawn()
+        .map_err(|err| format!("Failed to launch Google Chrome: {err}"))?;
+
+    Ok(format!("Opened {validated} in Google Chrome."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,5 +470,19 @@ mod tests {
         assert!(escape.is_err());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn validate_chrome_url_allows_only_http_and_https() {
+        assert_eq!(
+            validate_chrome_url("https://www.google.com/search?q=weather").expect("https valid"),
+            "https://www.google.com/search?q=weather"
+        );
+        assert!(validate_chrome_url("http://localhost:1420").is_ok());
+        assert!(validate_chrome_url("file:///C:/Windows/System32").is_err());
+        assert!(validate_chrome_url("javascript:alert(1)").is_err());
+        assert!(validate_chrome_url("chrome://settings").is_err());
+        assert!(validate_chrome_url("https://example.com --flag").is_err());
+        assert!(validate_chrome_url("   ").is_err());
     }
 }

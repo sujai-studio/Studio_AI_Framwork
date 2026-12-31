@@ -15,8 +15,65 @@ import {
 } from '../core';
 import { filterManifests, type Manifest, type ManifestType } from './manifest';
 import { SAMPLE_MANIFESTS } from './sampleManifests';
+import { toCustomToolManifest, useCustomToolsStore } from './useCustomToolsStore';
 
 const PROVIDERS_STORAGE_KEY = 'studio-ai.providers.v1';
+const MANIFESTS_ENABLED_STORAGE_KEY = 'studio-ai.manifests-enabled.v1';
+
+function loadSavedManifestFlags(): Record<string, boolean> {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(MANIFESTS_ENABLED_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const flags: Record<string, boolean> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof val === 'boolean') {
+        flags[key] = val;
+      }
+    }
+    return flags;
+  } catch {
+    return {};
+  }
+}
+
+export function loadInitialManifests(): Manifest[] {
+  const saved = loadSavedManifestFlags();
+  const base = SAMPLE_MANIFESTS.map((m) => {
+    const flag = saved[m.id];
+    return !m.comingSoon && flag !== undefined ? { ...m, enabled: flag } : m;
+  });
+  const custom = useCustomToolsStore.getState().customTools.map((tool) => {
+    const flag = saved[tool.id];
+    return toCustomToolManifest(flag !== undefined ? { ...tool, enabled: flag } : tool);
+  });
+  return [...base, ...custom];
+}
+
+function saveManifestFlags(manifests: readonly Manifest[]): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const flags: Record<string, boolean> = {};
+    for (const m of manifests) {
+      if (!m.comingSoon) {
+        flags[m.id] = m.enabled;
+      }
+    }
+    window.localStorage.setItem(MANIFESTS_ENABLED_STORAGE_KEY, JSON.stringify(flags));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export type ModelSyncStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -84,6 +141,7 @@ export interface AddProviderInput {
 export interface UpdateProviderInput {
   id: string;
   name: string;
+  preset?: ProviderPreset;
   baseUrl: string;
   enabled: boolean;
   apiKey?: string;
@@ -96,6 +154,7 @@ export interface RegistryStoreState {
   modelsStatus: ModelSyncStatus;
   modelsError: string | null;
   registerManifest: (manifest: Manifest) => void;
+  unregisterManifest: (id: string) => void;
   toggleManifest: (id: string) => void;
   setManifestEnabled: (id: string, enabled: boolean) => void;
   getByType: (type: ManifestType) => Manifest[];
@@ -109,7 +168,7 @@ export interface RegistryStoreState {
 }
 
 export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
-  manifests: SAMPLE_MANIFESTS,
+  manifests: loadInitialManifests(),
   providers: loadSavedProviders(),
   providerModels: [],
   modelsStatus: 'idle',
@@ -118,27 +177,44 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
   registerManifest: (manifest) => {
     set((state) => {
       const exists = state.manifests.some((item) => item.id === manifest.id);
-      if (exists) {
-        return {
-          manifests: state.manifests.map((item) => (item.id === manifest.id ? manifest : item)),
-        };
-      }
-      return { manifests: [...state.manifests, manifest] };
+      const next = exists
+        ? state.manifests.map((item) => (item.id === manifest.id ? manifest : item))
+        : [...state.manifests, manifest];
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
+  },
+
+  unregisterManifest: (id) => {
+    set((state) => {
+      const next = state.manifests.filter((item) => item.id !== id);
+      saveManifestFlags(next);
+      return { manifests: next };
     });
   },
 
   toggleManifest: (id) => {
-    set((state) => ({
-      manifests: state.manifests.map((item) =>
-        item.id === id ? { ...item, enabled: !item.enabled } : item,
-      ),
-    }));
+    set((state) => {
+      const target = state.manifests.find((item) => item.id === id);
+      const next = state.manifests.map((item) =>
+        item.id === id && !item.comingSoon ? { ...item, enabled: !item.enabled } : item,
+      );
+      if (target && id.startsWith('tool.custom.')) {
+        useCustomToolsStore.getState().setCustomToolEnabled(id, !target.enabled);
+      }
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
   },
 
   setManifestEnabled: (id, enabled) => {
-    set((state) => ({
-      manifests: state.manifests.map((item) => (item.id === id ? { ...item, enabled } : item)),
-    }));
+    set((state) => {
+      const next = state.manifests.map((item) =>
+        item.id === id && !item.comingSoon ? { ...item, enabled } : item,
+      );
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
   },
 
   getByType: (type) => get().manifests.filter((item) => item.type === type),
@@ -186,24 +262,33 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
     }
 
     set((state) => {
-      const next = state.providers.map((p) =>
-        p.id === input.id
-          ? {
-              ...p,
-              name: input.name.trim() || p.name,
-              baseUrl: input.baseUrl.trim() || p.baseUrl,
-              enabled: input.enabled,
-              hasKey: keySaved,
-            }
-          : p,
-      );
+      const next = state.providers.map((p) => {
+        if (p.id !== input.id) {
+          return p;
+        }
+        const meta = input.preset ? getPresetMeta(input.preset) : null;
+        return {
+          ...p,
+          name: input.name.trim() || p.name,
+          ...(meta
+            ? {
+                preset: meta.preset,
+                kind: meta.kind,
+                isLocal: meta.isLocal,
+              }
+            : {}),
+          baseUrl: input.baseUrl.trim() || p.baseUrl,
+          enabled: input.enabled,
+          hasKey: keySaved,
+        };
+      });
       saveProviders(next);
       return { providers: next };
     });
   },
 
   removeProvider: async (id) => {
-    await deleteProviderKey(id).catch(() => undefined);
+    await deleteProviderKey(id);
     set((state) => {
       const nextProviders = state.providers.filter((p) => p.id !== id);
       const nextModels = state.providerModels.filter((m) => m.providerId !== id);
@@ -253,8 +338,8 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
     const allModels: ProviderModel[] = [];
     const errors: string[] = [];
 
-    for (const provider of enabledProviders) {
-      try {
+    const settled = await Promise.allSettled(
+      enabledProviders.map(async (provider) => {
         const keyPresent = await hasProviderKey(provider.id).catch(() => provider.hasKey);
         if (keyPresent !== provider.hasKey) {
           set((state) => {
@@ -267,23 +352,28 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
         }
 
         const rawModels = await listProviderModels(provider.kind, provider.baseUrl, provider.id);
-        for (const item of rawModels) {
-          allModels.push({
-            id: item.id,
-            name: item.name,
-            providerId: provider.id,
-            providerName: provider.name,
-            kind: provider.kind,
-            baseUrl: provider.baseUrl,
-            isLocal: provider.isLocal,
-            capabilities: item.capabilities,
-          });
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to load models.';
-        errors.push(`${provider.name}: ${msg}`);
+        return rawModels.map((item): ProviderModel => ({
+          id: item.id,
+          name: item.name,
+          providerId: provider.id,
+          providerName: provider.name,
+          kind: provider.kind,
+          baseUrl: provider.baseUrl,
+          isLocal: provider.isLocal,
+          capabilities: item.capabilities,
+        }));
+      }),
+    );
+
+    settled.forEach((res, idx) => {
+      const provider = enabledProviders[idx];
+      if (res.status === 'fulfilled') {
+        allModels.push(...res.value);
+      } else {
+        const msg = res.reason instanceof Error ? res.reason.message : 'Failed to load models.';
+        errors.push(`${provider?.name ?? 'Provider'}: ${msg}`);
       }
-    }
+    });
 
     if (allModels.length === 0) {
       set({

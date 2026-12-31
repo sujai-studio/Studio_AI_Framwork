@@ -19,10 +19,32 @@ export type {
   OllamaToolFunctionDef,
 } from './ollama';
 export {
+  browserBack,
+  browserCheckAvailable,
+  browserClick,
+  browserClose,
+  browserDownload,
+  browserExtractData,
+  browserListElements,
+  browserOpen,
+  browserReadPage,
+  browserScroll,
+  browserSearch,
+  browserSelect,
+  browserStop,
+  browserSubmit,
+  browserSwitchTab,
+  browserType,
+} from './browser';
+export type { BrowserElement, BrowserPageResult, BrowserTabInfo } from './browser';
+export {
+  checkChromeAvailable,
+  clearAllowedFolder,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
   listFolderFiles,
+  openInChrome,
   pickAllowedFolder,
   readFolderFile,
   setSearchApiKey,

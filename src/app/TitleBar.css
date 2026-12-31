@@ -1,0 +1,114 @@
+.v2-titlebar {
+  height: var(--titlebar-height);
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-rail);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  user-select: none;
+}
+
+.v2-titlebar__left,
+.v2-titlebar__right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.v2-titlebar__spacer {
+  flex: 1;
+  min-width: 16px;
+  height: 100%;
+}
+
+.v2-titlebar__icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
+}
+
+.v2-titlebar__icon-btn:hover {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.v2-titlebar__brand {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: var(--type-heading-size);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.v2-titlebar__brand:hover {
+  background: var(--color-bg-surface);
+}
+
+.v2-titlebar__search-btn {
+  width: 288px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-tertiary);
+  font-size: var(--type-label-size);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 100ms ease-out,
+    color 100ms ease-out;
+}
+
+.v2-titlebar__search-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-titlebar__search-btn:hover {
+  border-color: var(--color-border-control);
+  color: var(--color-text-primary);
+}
+
+.v2-titlebar__divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--color-border-subtle);
+}
+
+@media (max-width: 760px) {
+  .v2-titlebar__search-btn {
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .v2-titlebar__search-btn span {
+    display: none;
+  }
+}

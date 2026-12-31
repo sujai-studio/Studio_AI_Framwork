@@ -62,18 +62,23 @@ export interface AgentStoreState {
   getActiveAgent: () => AgentProfile;
 }
 
+function persistActiveAgentId(id: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(ACTIVE_AGENT_KEY, id);
+  } catch {
+    // Ignore storage error
+  }
+}
+
 export const useAgentStore = create<AgentStoreState>()((set, get) => ({
   agents: loadAgents(),
   activeAgentId: loadActiveAgentId(),
 
   setActiveAgent: (id) => {
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(ACTIVE_AGENT_KEY, id);
-      } catch {
-        // Ignore storage error
-      }
-    }
+    persistActiveAgentId(id);
     set({ activeAgentId: id });
   },
 
@@ -85,6 +90,7 @@ export const useAgentStore = create<AgentStoreState>()((set, get) => ({
       model: input.model,
       allowedTools: input.allowedTools,
     };
+    persistActiveAgentId(created.id);
     set((state) => {
       const next = [...state.agents, created];
       saveAgents(next);
@@ -108,6 +114,7 @@ export const useAgentStore = create<AgentStoreState>()((set, get) => ({
       const nextActive =
         state.activeAgentId === id ? (nextAgents[0]?.id ?? DEFAULT_AGENT.id) : state.activeAgentId;
       saveAgents(nextAgents);
+      persistActiveAgentId(nextActive);
       return { agents: nextAgents, activeAgentId: nextActive };
     });
   },

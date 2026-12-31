@@ -1,3 +1,6 @@
-export { DockIcon } from './DockIcon';
-export type { DockIconProps } from './DockIcon';
-export { FixedDock } from './FixedDock';
+export { AgentsView } from './AgentsView';
+export { MemoryView } from './MemoryView';
+export { ModelsView } from './ModelsView';
+export { SettingsView } from './SettingsView';
+export { ToolsView } from './ToolsView';
+export { WorkspaceSidebar } from './WorkspaceSidebar';

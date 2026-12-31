@@ -25,6 +25,11 @@ export async function pickAllowedFolder(): Promise<string | null> {
   return invoke<string | null>('pick_allowed_folder');
 }
 
+export async function clearAllowedFolder(): Promise<void> {
+  assertTauri();
+  await invoke('clear_allowed_folder');
+}
+
 export async function getAllowedFolder(): Promise<string | null> {
   if (!isTauriRuntime()) {
     return null;
@@ -62,4 +67,16 @@ export async function deleteSearchApiKey(): Promise<void> {
 export async function webSearch(query: string): Promise<WebSearchResult[]> {
   assertTauri();
   return invoke<WebSearchResult[]>('web_search', { query });
+}
+
+export async function checkChromeAvailable(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>('check_chrome_available');
+}
+
+export async function openInChrome(url: string): Promise<string> {
+  assertTauri();
+  return invoke<string>('open_in_chrome', { url });
 }

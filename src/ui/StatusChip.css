@@ -1,0 +1,39 @@
+.ui-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ui-status-chip--connected,
+.ui-status-chip--ready {
+  border-color: var(--status-success);
+  color: var(--status-success);
+}
+
+.ui-status-chip--active {
+  border-color: var(--color-border-control);
+  color: var(--color-text-primary);
+}
+
+.ui-status-chip--error,
+.ui-status-chip--offline,
+.ui-status-chip--needs-setup {
+  border-color: var(--status-error);
+  color: var(--status-error);
+  font-weight: 600;
+}
+
+.ui-status-chip--disabled,
+.ui-status-chip--info {
+  color: var(--color-text-tertiary);
+}

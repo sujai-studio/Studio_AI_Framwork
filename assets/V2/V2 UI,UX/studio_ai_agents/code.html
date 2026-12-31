@@ -1,0 +1,656 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio AI — Agents</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-background': '#FFFFFF',
+        'light-on-background': '#0A0A0A',
+        'light-sidebar': '#FAFAFA',
+        'light-on-sidebar': '#0A0A0A',
+        'light-surface': '#F5F5F5',
+        'light-on-surface': '#0A0A0A',
+        'light-on-surface-muted': '#525252',
+        'light-border': '#E5E5E5',
+        'light-primary': '#0A0A0A',
+        'light-on-primary': '#FFFFFF',
+        'dark-background': '#000000',
+        'dark-on-background': '#FAFAFA',
+        'dark-sidebar': '#0A0A0A',
+        'dark-on-sidebar': '#FAFAFA',
+        'dark-surface': '#171717',
+        'dark-on-surface': '#FAFAFA',
+        'dark-on-surface-muted': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --sidebar: #FAFAFA;
+      --surface: #F5F5F5;
+      --border: #E5E5E5;
+      --text-primary: #0A0A0A;
+      --text-secondary: #525252;
+      --btn-primary-bg: #0A0A0A;
+      --btn-primary-text: #FFFFFF;
+    }
+    html.dark {
+      --bg: #000000;
+      --sidebar: #0A0A0A;
+      --surface: #171717;
+      --border: #262626;
+      --text-primary: #FAFAFA;
+      --text-secondary: #A3A3A3;
+      --btn-primary-bg: #FAFAFA;
+      --btn-primary-text: #000000;
+    }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    try {
+      const saved = localStorage.getItem('studio-ai-theme');
+      if (saved === 'light') document.documentElement.classList.remove('dark');
+      else if (saved === 'dark') document.documentElement.classList.add('dark');
+    } catch (e) {}
+  </script>
+</head>
+<body class="bg-light-background text-light-on-background dark:bg-dark-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- 44px Title Bar -->
+    <header class="h-11 shrink-0 px-3 border-b border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="sidebar-toggle" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="panel-left" class="w-4 h-4"></i>
+        </button>
+        <a href="../start/Start.html" class="inline-flex items-center min-h-8 px-2 rounded font-headline text-title-md text-light-on-background dark:text-dark-on-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="title-md">Studio AI</span>
+        </a>
+      </div>
+
+      <div class="flex items-center justify-end gap-1 shrink-0">
+        <label class="relative flex items-center w-72 mr-1">
+          <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search chats and commands</span>
+          <span aria-hidden="true" class="absolute left-3 text-light-on-surface-muted dark:text-dark-on-surface-muted pointer-events-none flex items-center">
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>
+          </span>
+          <input id="global-search" type="search" placeholder="Search chats and commands, Ctrl K" class="w-full h-8 pl-8 pr-3 rounded bg-light-surface text-light-on-surface placeholder:text-light-on-surface-muted border border-light-border dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:border-dark-border font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+        </label>
+        <button id="theme-toggle" type="button" aria-label="Toggle theme" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+        <div class="w-px h-4 bg-light-border dark:bg-dark-border mx-1" aria-hidden="true"></div>
+        <button type="button" aria-label="Minimize window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+        </button>
+        <button type="button" aria-label="Maximize window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="square" class="w-3 h-3"></i>
+        </button>
+        <button type="button" aria-label="Close window" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace Body -->
+    <div class="flex-1 flex min-h-0">
+      <!-- 248px Sidebar -->
+      <aside id="app-sidebar" class="w-[248px] shrink-0 bg-light-sidebar dark:bg-dark-sidebar border-r border-light-border dark:border-dark-border flex flex-col justify-between gap-4 p-3">
+        <div class="flex flex-col gap-5">
+          <a href="../start/Start.html" class="inline-flex items-center justify-between gap-2 min-h-9 px-3 py-2 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="inline-flex items-center gap-2">
+              <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg">New chat</span>
+            </span>
+            <span class="font-mono text-label-sm opacity-60">Ctrl N</span>
+          </a>
+
+          <nav aria-label="Chat history" class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Today</span>
+              <a href="../conversation/Conversation.html" class="min-h-9 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Local Qwen3 latency benchmark</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">2m</span>
+              </a>
+              <a href="../approval/Approval.html" class="min-h-9 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Reviewing notes.txt action items</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">18m</span>
+              </a>
+              <a href="../conversation/Conversation.html" class="min-h-9 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Drafting Q1 architecture brief</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">3h</span>
+              </a>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Yesterday</span>
+              <a href="../conversation/Conversation.html" class="min-h-9 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">SQLite WAL mode checklist</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">1d</span>
+              </a>
+              <a href="../conversation/Conversation.html" class="min-h-9 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-body-sm text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="body-sm" class="truncate">Summarise release changelog</span>
+                </span>
+                <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">1d</span>
+              </a>
+            </div>
+          </nav>
+
+          <nav aria-label="Workspace sections" class="flex flex-col gap-1 pt-3 border-t border-light-border dark:border-dark-border">
+            <span data-design-text-token="label-sm" class="px-2.5 py-1 font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Workspace</span>
+            <a href="../agents/Agents.html" aria-current="page" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border text-label-md font-label text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="bot" class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Agents</span>
+              </span>
+              <span id="sidebar-agents-count" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">2</span>
+            </a>
+            <a href="../tools/Tools.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="wrench" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Tools</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">4</span>
+            </a>
+            <a href="../models/Models.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="cpu" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Models</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Local</span>
+            </a>
+            <a href="../memory/Memory.html" class="min-h-8 px-2.5 py-1.5 rounded flex items-center justify-between gap-2 text-label-md font-label text-light-on-sidebar dark:text-dark-on-sidebar hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="database" class="w-4 h-4 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Memory</span>
+              </span>
+              <span class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">12</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex flex-col gap-3">
+          <div class="px-2.5 py-2 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-between gap-2">
+            <span class="flex items-center gap-2 min-w-0">
+              <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true"></i>
+              <span class="font-mono text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">qwen3:4b</span>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">Ready</span>
+          </div>
+
+          <div class="pt-3 border-t border-light-border dark:border-dark-border flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-center shrink-0">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">S</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-sidebar dark:text-dark-on-sidebar truncate">Sujai</span>
+                <span class="font-body text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted truncate">Local workspace</span>
+              </div>
+            </div>
+            <a href="../models/Models.html" aria-label="Settings" title="Settings" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface hover:text-light-on-surface dark:hover:bg-dark-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
+              <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Agents Content -->
+      <main class="flex-1 p-8 min-w-0">
+        <div class="max-w-6xl w-full mx-auto flex flex-col gap-6">
+          <!-- Page Header -->
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-light-border dark:border-dark-border">
+            <div class="flex flex-col gap-1">
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-background dark:text-dark-on-background">Agents</h1>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Decide how the AI behaves and what it may use.</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-1 p-1 rounded border border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar" role="group" aria-label="View state">
+                <button type="button" data-view-state="ready" class="min-h-8 px-2.5 rounded font-label text-label-sm bg-light-surface text-light-on-background dark:bg-dark-surface dark:text-dark-on-background">Ready</button>
+                <button type="button" data-view-state="loading" class="min-h-8 px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Loading</button>
+                <button type="button" data-view-state="empty" class="min-h-8 px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Empty</button>
+                <button type="button" data-view-state="error" class="min-h-8 px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Error</button>
+              </div>
+              <button id="new-agent-btn" type="button" class="inline-flex items-center justify-center gap-2 min-h-9 px-4 py-2 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+                <span data-design-text-token="label-lg">New agent</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Banner -->
+          <div id="state-error-banner" hidden class="rounded-md border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-4 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-light-on-background dark:text-dark-on-background shrink-0" aria-hidden="true"></i>
+              <p class="font-body text-body-sm text-light-on-background dark:text-dark-on-background">Could not load saved agents from local storage. Check workspace permissions and try again.</p>
+            </div>
+            <button type="button" id="retry-state-btn" class="inline-flex items-center min-h-8 px-3 rounded bg-light-background border border-light-border dark:bg-dark-background dark:border-dark-border font-label text-label-sm text-light-on-background dark:text-dark-on-background hover:opacity-80">Retry</button>
+          </div>
+
+          <!-- Loading State -->
+          <div id="state-loading" hidden class="flex flex-col lg:flex-row gap-6 items-start">
+            <div class="w-full lg:w-[360px] shrink-0 flex flex-col gap-2">
+              <div class="h-9 rounded bg-light-surface dark:bg-dark-surface animate-pulse"></div>
+              <div class="h-16 rounded-md bg-light-surface dark:bg-dark-surface animate-pulse"></div>
+              <div class="h-16 rounded-md bg-light-surface dark:bg-dark-surface animate-pulse"></div>
+            </div>
+            <div class="flex-1 min-w-0 w-full h-80 rounded-md border border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar animate-pulse"></div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="state-empty" hidden class="rounded-md border border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar p-12 flex flex-col items-center justify-center text-center gap-4">
+            <div class="w-10 h-10 rounded-full bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-center">
+              <i data-lucide="bot" class="w-5 h-5 text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true"></i>
+            </div>
+            <div class="flex flex-col gap-1 max-w-sm">
+              <h2 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">No custom agents yet</h2>
+              <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Create an agent to tailor instructions, default model, and allowed tools.</p>
+            </div>
+            <button type="button" id="empty-new-agent-btn" class="inline-flex items-center gap-2 min-h-9 px-4 py-2 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90">
+              <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+              <span>New agent</span>
+            </button>
+          </div>
+
+          <!-- Two-Pane Ready Content -->
+          <div id="state-ready" class="flex flex-col lg:flex-row gap-6 items-start">
+            <!-- Left List (360px) -->
+            <section aria-label="Agents list" class="w-full lg:w-[360px] shrink-0 flex flex-col gap-3">
+              <label class="relative flex items-center">
+                <span class="sr-only">Search agents</span>
+                <span aria-hidden="true" class="absolute left-3 text-light-on-surface-muted dark:text-dark-on-surface-muted pointer-events-none flex items-center">
+                  <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                </span>
+                <input id="agent-search" type="search" placeholder="Search agents" class="w-full h-9 pl-9 pr-3 rounded bg-light-surface text-light-on-surface placeholder:text-light-on-surface-muted border border-light-border dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-muted dark:border-dark-border font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+              </label>
+
+              <div id="agent-list" class="flex flex-col gap-2"></div>
+
+              <div id="agent-no-results" hidden class="p-6 rounded-md border border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar text-center flex flex-col gap-1">
+                <p class="font-label text-label-md text-light-on-background dark:text-dark-on-background">No matching agents</p>
+                <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Try another search term or clear the filter.</p>
+              </div>
+            </section>
+
+            <!-- Right Details -->
+            <section aria-label="Agent details" class="flex-1 min-w-0 w-full rounded-md border border-light-border dark:border-dark-border bg-light-sidebar dark:bg-dark-sidebar p-6 flex flex-col gap-6">
+              <div id="unsaved-banner" hidden class="px-3 py-2 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border flex items-center justify-between gap-3">
+                <span class="font-label text-label-sm text-light-on-background dark:text-dark-on-background">You have unsaved changes</span>
+                <button type="button" id="discard-changes-btn" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-background dark:hover:text-dark-on-background underline">Discard</button>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center gap-2">
+                    <h2 id="detail-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">Studio Assistant</h2>
+                    <span id="detail-active-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border font-label text-label-sm text-light-on-background dark:text-dark-on-background">
+                      <i data-lucide="check" class="w-3 h-3" aria-hidden="true"></i>
+                      <span>Active</span>
+                    </span>
+                  </div>
+                  <p id="detail-rule-note" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Default workspace agent. Cannot be deleted.</p>
+                </div>
+                <button id="use-agent-btn" type="button" class="inline-flex items-center justify-center gap-2 min-h-8 px-3 py-1.5 rounded bg-light-surface text-light-on-surface border border-light-border dark:bg-dark-surface dark:text-dark-on-surface dark:border-dark-border font-label text-label-md hover:opacity-80 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <span>Use this agent</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="flex flex-col gap-1.5">
+                  <label for="agent-name-input" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Name</label>
+                  <input id="agent-name-input" type="text" class="h-9 px-3 rounded bg-light-surface border border-light-border text-light-on-surface dark:bg-dark-surface dark:border-dark-border dark:text-dark-on-surface font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <label for="agent-model-select" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Model</label>
+                  <select id="agent-model-select" class="h-9 px-3 rounded bg-light-surface border border-light-border text-light-on-surface dark:bg-dark-surface dark:border-dark-border dark:text-dark-on-surface font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+                    <option value="Use current model">Use current model</option>
+                    <option value="qwen3:4b (Local)">qwen3:4b (Local)</option>
+                    <option value="llama3.2:3b (Local)">llama3.2:3b (Local)</option>
+                    <option value="gpt-4.1 (Cloud)">gpt-4.1 (Cloud)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <label for="agent-instructions-input" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Instructions</label>
+                <textarea id="agent-instructions-input" rows="3" class="p-3 rounded bg-light-surface border border-light-border text-light-on-surface dark:bg-dark-surface dark:border-dark-border dark:text-dark-on-surface font-body text-body-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary resize-none"></textarea>
+              </div>
+
+              <div class="flex flex-col gap-3">
+                <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Allowed tools</span>
+                <div id="allowed-tools-grid" class="rounded-md border border-light-border dark:border-dark-border bg-light-background dark:bg-dark-background divide-y divide-light-border dark:divide-dark-border"></div>
+              </div>
+
+              <div class="pt-4 border-t border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-3">
+                <div id="delete-zone" class="flex items-center gap-2">
+                  <button id="delete-agent-btn" type="button" class="inline-flex items-center justify-center min-h-8 px-3 py-1.5 rounded bg-light-surface text-light-on-surface border border-light-border dark:bg-dark-surface dark:text-dark-on-surface dark:border-dark-border font-label text-label-md hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">Delete agent</button>
+                  <div id="delete-confirm" hidden class="flex items-center gap-2">
+                    <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Confirm delete?</span>
+                    <button id="confirm-delete-btn" type="button" class="min-h-8 px-3 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-sm">Confirm</button>
+                    <button id="cancel-delete-btn" type="button" class="min-h-8 px-3 rounded bg-light-surface border border-light-border dark:bg-dark-surface dark:border-dark-border font-label text-label-sm">Cancel</button>
+                  </div>
+                </div>
+                <button id="save-agent-btn" type="button" class="inline-flex items-center justify-center min-h-9 px-4 py-2 rounded bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">Save</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const toolOptions = [
+        { id: 'folder', label: 'Folder access', desc: 'List and read files in your chosen folder' },
+        { id: 'web', label: 'Web search', desc: 'Search the web via Brave Search' },
+        { id: 'memory', label: 'Memory', desc: 'Read and save local workspace facts' },
+        { id: 'status', label: 'Studio status', desc: 'Inspect active model, time, and enabled tools' }
+      ];
+
+      let agents = [
+        {
+          id: 'studio-assistant',
+          name: 'Studio Assistant',
+          model: 'Use current model',
+          instructions: 'Be calm, concise, and direct. Ask for one-time approval before reading local files outside the active chat.',
+          tools: ['folder', 'web', 'memory', 'status'],
+          isDefault: true
+        },
+        {
+          id: 'research-helper',
+          name: 'Research helper',
+          model: 'qwen3:4b (Local)',
+          instructions: 'Find information and summarise it briefly.',
+          tools: ['web', 'memory'],
+          isDefault: false
+        }
+      ];
+
+      let activeAgentId = 'studio-assistant';
+      let selectedAgentId = 'studio-assistant';
+      let searchQuery = '';
+      let unsaved = false;
+      let viewState = 'ready';
+
+      function renderStateTabs() {
+        document.querySelectorAll('[data-view-state]').forEach((btn) => {
+          const active = btn.dataset.viewState === viewState;
+          btn.className = active
+            ? 'min-h-8 px-2.5 rounded font-label text-label-sm bg-light-surface text-light-on-background dark:bg-dark-surface dark:text-dark-on-background'
+            : 'min-h-8 px-2.5 rounded font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted';
+        });
+        document.getElementById('state-error-banner').hidden = viewState !== 'error';
+        document.getElementById('state-loading').hidden = viewState !== 'loading';
+        document.getElementById('state-empty').hidden = viewState !== 'empty';
+        document.getElementById('state-ready').hidden = !(viewState === 'ready' || viewState === 'error');
+      }
+
+      function renderList() {
+        const listEl = document.getElementById('agent-list');
+        const noResEl = document.getElementById('agent-no-results');
+        const filtered = agents.filter((a) =>
+          a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          a.model.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        document.getElementById('sidebar-agents-count').textContent = String(agents.length);
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = '';
+          noResEl.hidden = false;
+          return;
+        }
+        noResEl.hidden = true;
+
+        listEl.innerHTML = filtered.map((a) => {
+          const selected = a.id === selectedAgentId;
+          const isActive = a.id === activeAgentId;
+          return `
+            <button type="button" data-select-agent="${a.id}" class="w-full p-3.5 rounded-md text-left border ${selected ? 'bg-light-surface border-light-on-background dark:bg-dark-surface dark:border-dark-on-background' : 'bg-light-sidebar border-light-border dark:bg-dark-sidebar dark:border-dark-border hover:border-light-on-surface-muted dark:hover:border-dark-on-surface-muted'} flex items-center justify-between gap-3 transition-colors duration-state-change">
+              <div class="flex flex-col gap-0.5 min-w-0">
+                <span class="font-label text-label-lg text-light-on-background dark:text-dark-on-background truncate">${a.name}</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted truncate">${a.model}</span>
+              </div>
+              ${isActive ? '<span class="inline-flex items-center gap-1 font-label text-label-sm text-light-on-background dark:text-dark-on-background shrink-0"><i data-lucide="check" class="w-3.5 h-3.5" aria-hidden="true"></i><span>Active</span></span>' : ''}
+            </button>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-select-agent]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedAgentId = btn.dataset.selectAgent;
+            unsaved = false;
+            document.getElementById('delete-confirm').hidden = true;
+            renderAll();
+          });
+        });
+      }
+
+      function renderDetails() {
+        const agent = agents.find((a) => a.id === selectedAgentId) || agents[0];
+        if (!agent) return;
+        selectedAgentId = agent.id;
+
+        document.getElementById('detail-heading').textContent = agent.name;
+        document.getElementById('detail-active-badge').hidden = agent.id !== activeAgentId;
+        document.getElementById('detail-rule-note').textContent = agent.isDefault
+          ? 'Default workspace agent. Cannot be deleted.'
+          : 'Custom agent. Deleting switches back to Studio Assistant if active.';
+
+        document.getElementById('agent-name-input').value = agent.name;
+        document.getElementById('agent-model-select').value = agent.model;
+        document.getElementById('agent-instructions-input').value = agent.instructions;
+        document.getElementById('unsaved-banner').hidden = !unsaved;
+
+        const deleteBtn = document.getElementById('delete-agent-btn');
+        deleteBtn.disabled = agent.isDefault;
+
+        const grid = document.getElementById('allowed-tools-grid');
+        grid.innerHTML = toolOptions.map((t) => {
+          const checked = agent.tools.includes(t.id);
+          return `
+            <label class="p-3.5 flex items-center justify-between gap-4 cursor-pointer">
+              <div class="flex flex-col gap-0.5">
+                <span class="font-label text-label-md text-light-on-background dark:text-dark-on-background">${t.label}</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">${t.desc}</span>
+              </div>
+              <input type="checkbox" data-tool-check="${t.id}" ${checked ? 'checked' : ''} class="w-4 h-4 rounded border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary focus:ring-light-primary dark:focus:ring-dark-primary">
+            </label>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('[data-tool-check]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            unsaved = true;
+            document.getElementById('unsaved-banner').hidden = false;
+          });
+        });
+      }
+
+      function renderAll() {
+        renderStateTabs();
+        renderList();
+        renderDetails();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.querySelectorAll('[data-view-state]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          viewState = btn.dataset.viewState;
+          renderAll();
+        });
+      });
+      document.getElementById('retry-state-btn').addEventListener('click', () => {
+        viewState = 'ready';
+        renderAll();
+      });
+
+      document.getElementById('agent-search').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderList();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      ['agent-name-input', 'agent-model-select', 'agent-instructions-input'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', () => {
+          unsaved = true;
+          document.getElementById('unsaved-banner').hidden = false;
+        });
+      });
+
+      document.getElementById('discard-changes-btn').addEventListener('click', () => {
+        unsaved = false;
+        renderDetails();
+      });
+
+      document.getElementById('save-agent-btn').addEventListener('click', () => {
+        const agent = agents.find((a) => a.id === selectedAgentId);
+        if (!agent) return;
+        agent.name = document.getElementById('agent-name-input').value.trim() || agent.name;
+        agent.model = document.getElementById('agent-model-select').value;
+        agent.instructions = document.getElementById('agent-instructions-input').value;
+        agent.tools = Array.from(document.querySelectorAll('[data-tool-check]:checked')).map((el) => el.dataset.toolCheck);
+        unsaved = false;
+        renderAll();
+      });
+
+      document.getElementById('use-agent-btn').addEventListener('click', () => {
+        activeAgentId = selectedAgentId;
+        renderAll();
+      });
+
+      function createAgent() {
+        const id = `agent-${Date.now()}`;
+        const n = agents.length + 1;
+        agents.push({
+          id,
+          name: `Custom agent ${n}`,
+          model: 'Use current model',
+          instructions: 'Assist with workspace tasks clearly and concisely.',
+          tools: ['memory'],
+          isDefault: false
+        });
+        selectedAgentId = id;
+        viewState = 'ready';
+        unsaved = false;
+        renderAll();
+      }
+      document.getElementById('new-agent-btn').addEventListener('click', createAgent);
+      document.getElementById('empty-new-agent-btn').addEventListener('click', createAgent);
+
+      document.getElementById('delete-agent-btn').addEventListener('click', () => {
+        document.getElementById('delete-confirm').hidden = false;
+      });
+      document.getElementById('cancel-delete-btn').addEventListener('click', () => {
+        document.getElementById('delete-confirm').hidden = true;
+      });
+      document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+        const target = agents.find((a) => a.id === selectedAgentId);
+        if (!target || target.isDefault) return;
+        agents = agents.filter((a) => a.id !== selectedAgentId);
+        if (activeAgentId === selectedAgentId) activeAgentId = 'studio-assistant';
+        selectedAgentId = 'studio-assistant';
+        document.getElementById('delete-confirm').hidden = true;
+        unsaved = false;
+        renderAll();
+      });
+
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('studio-ai-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      });
+      document.getElementById('sidebar-toggle').addEventListener('click', () => {
+        document.getElementById('app-sidebar').classList.toggle('hidden');
+      });
+
+      renderAll();
+    });
+  </script>
+
+
+</body></html>

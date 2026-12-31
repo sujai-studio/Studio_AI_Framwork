@@ -1,15 +1,76 @@
 import {
+  checkChromeAvailable,
+  getAllowedFolder,
+  hasSearchApiKey,
   listFolderFiles,
+  openInChrome,
   readFolderFile,
   saveMemory,
   searchMemories,
   webSearch,
+  type BrowserPageResult,
   type OllamaToolDefinition,
 } from '../adapters';
-import { useRegistryStore } from '../registry';
+import {
+  buildCustomToolBody,
+  buildCustomToolUrl,
+  useAgentStore,
+  useCustomToolsStore,
+  useRegistryStore,
+  type CustomTool,
+  type Manifest,
+} from '../registry';
+import {
+  BROWSER_TOOL_DEFINITIONS,
+  BROWSER_TOOL_NAMES,
+  describeBrowserAction,
+  executeBrowserTool,
+  isBrowserTool,
+} from './browserTools';
 
 export interface ToolExecutionContext {
   activeModel: string;
+  expectedUrl?: string;
+  expectedSnapshotId?: string;
+  onBrowserSnapshot?: (page: BrowserPageResult) => void;
+}
+
+export function isManifestEnabled(
+  manifests: readonly Manifest[],
+  id: string,
+  defaultValue = true,
+): boolean {
+  const found = manifests.find((m) => m.id === id);
+  return found ? found.enabled : defaultValue;
+}
+
+export function isToolAllowedByManifests(
+  toolName: string,
+  manifests: readonly Manifest[],
+): boolean {
+  if (!isManifestEnabled(manifests, 'tool.ollama-tools', true)) {
+    return false;
+  }
+  if (toolName === 'list_files' || toolName === 'read_file') {
+    return isManifestEnabled(manifests, 'tool.workspace-files', true);
+  }
+  if (toolName === 'web_search') {
+    return isManifestEnabled(manifests, 'tool.web-search', true);
+  }
+  if (toolName === 'open_in_chrome') {
+    return isManifestEnabled(manifests, 'tool.chrome-browser', true);
+  }
+  if (isBrowserTool(toolName)) {
+    return isManifestEnabled(manifests, 'tool.browser-agent', true);
+  }
+  if (toolName === 'memory_search' || toolName === 'save_memory') {
+    return isManifestEnabled(manifests, 'memory.sqlite', true);
+  }
+  const customTool = useCustomToolsStore.getState().findByToolName(toolName);
+  if (customTool) {
+    return isManifestEnabled(manifests, customTool.id, customTool.enabled);
+  }
+  return true;
 }
 
 export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
@@ -77,6 +138,28 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'open_in_chrome',
+      description:
+        'Open a verified http/https URL or a Google search in Google Chrome on this device (requires user approval).',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: {
+            type: 'string',
+            description: 'Full http:// or https:// URL to open in Google Chrome.',
+          },
+          query: {
+            type: 'string',
+            description:
+              'Optional Google search query to open in Chrome if no direct URL is given.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'memory_search',
       description: 'Search saved facts in local SQLite memory.',
       parameters: {
@@ -112,12 +195,77 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
       },
     },
   },
+  ...BROWSER_TOOL_DEFINITIONS,
 ] as const;
 
-const RISKY_TOOLS = new Set<string>(['list_files', 'read_file', 'web_search', 'save_memory']);
+const RISKY_TOOLS = new Set<string>([
+  'list_files',
+  'read_file',
+  'web_search',
+  'open_in_chrome',
+  ...BROWSER_TOOL_NAMES,
+  'save_memory',
+]);
 
 export function toolRequiresApproval(name: string): boolean {
-  return RISKY_TOOLS.has(name);
+  if (RISKY_TOOLS.has(name)) {
+    return true;
+  }
+  return Boolean(useCustomToolsStore.getState().findByToolName(name));
+}
+
+export async function runCustomToolAction(
+  tool: CustomTool,
+  args: Record<string, unknown>,
+): Promise<string> {
+  const url = buildCustomToolUrl(tool, args);
+  if (tool.action === 'open_url') {
+    return openInChrome(url);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, 15000);
+  try {
+    const init: RequestInit = {
+      method: tool.action === 'http_post' ? 'POST' : 'GET',
+      signal: controller.signal,
+    };
+    if (tool.action === 'http_post') {
+      init.headers = { 'Content-Type': 'application/json' };
+      const body = buildCustomToolBody(tool, args);
+      if (body) {
+        init.body = body;
+      }
+    }
+    const res = await fetch(url, init);
+    const rawText = await res.text();
+    const snippet = rawText.length > 12000 ? `${rawText.slice(0, 12000)}\n...(truncated)` : rawText;
+    if (!res.ok) {
+      throw new Error(`HTTP ${String(res.status)} ${res.statusText}: ${snippet.slice(0, 300)}`);
+    }
+    return snippet || `HTTP ${String(res.status)} (empty response)`;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out after 15 seconds.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function resolveChromeTarget(args: Record<string, unknown>): string {
+  const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+  if (rawUrl) {
+    return rawUrl;
+  }
+  const rawQuery = typeof args.query === 'string' ? args.query.trim() : '';
+  if (rawQuery) {
+    return `https://www.google.com/search?q=${encodeURIComponent(rawQuery)}`;
+  }
+  return '';
 }
 
 export function describeToolAction(name: string, args: Record<string, unknown>): string {
@@ -134,6 +282,14 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
       const q = typeof args.query === 'string' ? args.query : '';
       return `Search web for "${q}"`;
     }
+    case 'open_in_chrome': {
+      const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+      const rawQuery = typeof args.query === 'string' ? args.query.trim() : '';
+      if (rawUrl) {
+        return `Open in Chrome: "${rawUrl}"`;
+      }
+      return `Search Google in Chrome for "${rawQuery}"`;
+    }
     case 'save_memory': {
       const k = typeof args.key === 'string' ? args.key : 'fact';
       return `Save memory "${k}"`;
@@ -144,8 +300,21 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
     }
     case 'get_studio_status':
       return 'Check Studio AI status';
-    default:
+    default: {
+      if (isBrowserTool(name)) {
+        return describeBrowserAction(name, args);
+      }
+      const customTool = useCustomToolsStore.getState().findByToolName(name);
+      if (customTool) {
+        try {
+          const resolvedUrl = buildCustomToolUrl(customTool, args);
+          return `${customTool.name}: ${resolvedUrl}`;
+        } catch {
+          return `Run ${customTool.name}`;
+        }
+      }
       return `Run ${name}`;
+    }
   }
 }
 
@@ -165,14 +334,25 @@ export async function executeStudioTool(
 ): Promise<string> {
   switch (name) {
     case 'get_studio_status': {
-      const enabledManifests = useRegistryStore
-        .getState()
-        .manifests.filter((m) => m.enabled)
-        .map((m) => m.name);
+      const manifests = useRegistryStore.getState().manifests;
+      const enabledManifests = manifests.filter((m) => m.enabled).map((m) => m.name);
+      const activeAgent = useAgentStore.getState().getActiveAgent();
+      const [hasSearchKey, chromeInstalled, allowedFolder] = await Promise.all([
+        hasSearchApiKey().catch(() => false),
+        checkChromeAvailable().catch(() => false),
+        getAllowedFolder().catch(() => null),
+      ]);
       return JSON.stringify({
         localTime: new Date().toISOString(),
         activeModel: context.activeModel,
+        activeAgent: activeAgent.name,
         enabledCapabilities: enabledManifests,
+        toolReadiness: {
+          braveSearchApiKeySaved: hasSearchKey,
+          chromeInstalled,
+          folderConnected: Boolean(allowedFolder),
+          allowedToolsForActiveAgent: activeAgent.allowedTools,
+        },
       });
     }
     case 'list_files': {
@@ -193,6 +373,13 @@ export async function executeStudioTool(
       const results = await webSearch(query);
       return wrapUntrustedToolData(name, JSON.stringify(results));
     }
+    case 'open_in_chrome': {
+      const targetUrl = resolveChromeTarget(args);
+      if (!targetUrl) {
+        throw new Error('open_in_chrome requires a "url" or "query" argument.');
+      }
+      return openInChrome(targetUrl);
+    }
     case 'memory_search': {
       const query = typeof args.query === 'string' ? args.query : '';
       const matches = await searchMemories(query, 6);
@@ -204,7 +391,21 @@ export async function executeStudioTool(
       const saved = await saveMemory(key, content);
       return JSON.stringify(saved);
     }
-    default:
+    default: {
+      if (isBrowserTool(name)) {
+        const rawPayload = await executeBrowserTool(name, args, {
+          ...(context.expectedUrl ? { expectedUrl: context.expectedUrl } : {}),
+          ...(context.expectedSnapshotId ? { expectedSnapshotId: context.expectedSnapshotId } : {}),
+          ...(context.onBrowserSnapshot ? { onSnapshot: context.onBrowserSnapshot } : {}),
+        });
+        return wrapUntrustedToolData(name, rawPayload);
+      }
+      const customTool = useCustomToolsStore.getState().findByToolName(name);
+      if (customTool) {
+        const result = await runCustomToolAction(customTool, args);
+        return customTool.action === 'open_url' ? result : wrapUntrustedToolData(name, result);
+      }
       throw new Error(`Unknown tool "${name}".`);
+    }
   }
 }
