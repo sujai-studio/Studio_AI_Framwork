@@ -1,4 +1,7 @@
 import {
+  checkChromeAvailable,
+  getAllowedFolder,
+  hasSearchApiKey,
   listFolderFiles,
   openInChrome,
   readFolderFile,
@@ -7,7 +10,7 @@ import {
   webSearch,
   type OllamaToolDefinition,
 } from '../adapters';
-import { useRegistryStore, type Manifest } from '../registry';
+import { useAgentStore, useRegistryStore, type Manifest } from '../registry';
 
 export function isManifestEnabled(
   manifests: readonly Manifest[],
@@ -244,14 +247,25 @@ export async function executeStudioTool(
 ): Promise<string> {
   switch (name) {
     case 'get_studio_status': {
-      const enabledManifests = useRegistryStore
-        .getState()
-        .manifests.filter((m) => m.enabled)
-        .map((m) => m.name);
+      const manifests = useRegistryStore.getState().manifests;
+      const enabledManifests = manifests.filter((m) => m.enabled).map((m) => m.name);
+      const activeAgent = useAgentStore.getState().getActiveAgent();
+      const [hasSearchKey, chromeInstalled, allowedFolder] = await Promise.all([
+        hasSearchApiKey().catch(() => false),
+        checkChromeAvailable().catch(() => false),
+        getAllowedFolder().catch(() => null),
+      ]);
       return JSON.stringify({
         localTime: new Date().toISOString(),
         activeModel: context.activeModel,
+        activeAgent: activeAgent.name,
         enabledCapabilities: enabledManifests,
+        toolReadiness: {
+          braveSearchApiKeySaved: hasSearchKey,
+          chromeInstalled,
+          folderConnected: Boolean(allowedFolder),
+          allowedToolsForActiveAgent: activeAgent.allowedTools,
+        },
       });
     }
     case 'list_files': {
