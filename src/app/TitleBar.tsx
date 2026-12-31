@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Moon, PanelLeft, Search, Square, Sun, X } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { isTauriRuntime } from '../adapters';
+import { useChatStore } from '../chat';
 import { useAppStore } from '../store';
 import './TitleBar.css';
 
@@ -49,6 +50,15 @@ export function TitleBar(): ReactElement {
           type="button"
           className="v2-titlebar__brand"
           onClick={() => {
+            const chat = useChatStore.getState();
+            if (!chat.isStreaming && !chat.isSending) {
+              if (chat.pendingCloudConsent) {
+                chat.respondToCloudConsent(false);
+              }
+              if (chat.messages.length > 0) {
+                useChatStore.setState({ activeThreadId: null, messages: [] });
+              }
+            }
             setActiveScreen('start');
           }}
         >

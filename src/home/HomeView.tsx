@@ -102,6 +102,7 @@ export function HomeView(): ReactElement {
   const userName = useAppStore((s) => s.userName);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
   const setStageModeOpen = useAppStore((s) => s.setStageModeOpen);
+  const cloudConsentByProvider = useAppStore((s) => s.cloudConsentByProvider);
 
   const agents = useAgentStore((s) => s.agents);
   const activeAgentId = useAgentStore((s) => s.activeAgentId);
@@ -116,7 +117,10 @@ export function HomeView(): ReactElement {
   const setActiveModel = useChatStore((s) => s.setActiveModel);
   const deepThinking = useChatStore((s) => s.deepThinking);
   const toggleDeepThinking = useChatStore((s) => s.toggleDeepThinking);
+  const isSending = useChatStore((s) => s.isSending);
   const isStreaming = useChatStore((s) => s.isStreaming);
+  const pendingCloudConsent = useChatStore((s) => s.pendingCloudConsent);
+  const respondToCloudConsent = useChatStore((s) => s.respondToCloudConsent);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const stopStreaming = useChatStore((s) => s.stopStreaming);
 
@@ -236,12 +240,31 @@ export function HomeView(): ReactElement {
 
   const handleSend = (): void => {
     const trimmed = draft.trim();
-    if (!trimmed || isStreaming) {
+    if (!trimmed || isStreaming || isSending || pendingCloudConsent !== null) {
       return;
     }
     if (isMicListening) {
       stopMic();
     }
+
+    const activeAgent = agents.find((a) => a.id === activeAgentId);
+    const resolvedForSend = resolveActiveProviderModel(activeAgent?.model ?? preferredModel);
+    const needsConsent = Boolean(
+      resolvedForSend &&
+        !resolvedForSend.isLocal &&
+        !cloudConsentByProvider[resolvedForSend.providerId],
+    );
+
+    if (useChatStore.getState().messages.length > 0) {
+      useChatStore.setState({ activeThreadId: null, messages: [] });
+    }
+
+    if (needsConsent) {
+      // Keep draft and stay on Home until the user confirms cloud consent
+      void sendMessage(trimmed);
+      return;
+    }
+
     setDraft('');
     setActiveScreen('conversation');
     void sendMessage(trimmed);
@@ -331,6 +354,44 @@ export function HomeView(): ReactElement {
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {pendingCloudConsent && (
+          <div
+            className="v2-start__status v2-start__status--error"
+            role="alertdialog"
+            aria-label="Cloud consent"
+          >
+            <span className="v2-start__status-text">
+              <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                Sending to <strong>{pendingCloudConsent.providerName}</strong> (Cloud): your chat,
+                connected file contents, and saved memories may be sent to this provider.
+              </span>
+            </span>
+            <div className="v2-start__status-actions">
+              <button
+                type="button"
+                className="v2-start__status-btn"
+                onClick={() => {
+                  respondToCloudConsent(true);
+                  setDraft('');
+                  setActiveScreen('conversation');
+                }}
+              >
+                Agree &amp; Send
+              </button>
+              <button
+                type="button"
+                className="v2-start__status-btn"
+                onClick={() => {
+                  respondToCloudConsent(false);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         )}
 
@@ -456,7 +517,7 @@ export function HomeView(): ReactElement {
                   type="button"
                   className="v2-composer__send-btn"
                   aria-label="Send message"
-                  disabled={!draft.trim()}
+                  disabled={!draft.trim() || isSending || pendingCloudConsent !== null}
                   onClick={handleSend}
                 >
                   <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />

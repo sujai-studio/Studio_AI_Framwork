@@ -108,6 +108,7 @@ export function ChatPanel(): ReactElement {
   const messagesListRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pendingConsentClearRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const micMonitorRef = useRef<MicAudioMonitorHandle | null>(null);
 
@@ -115,6 +116,7 @@ export function ChatPanel(): ReactElement {
   const toggleSheet = useAppStore((state) => state.toggleSheet);
   const setActiveView = useAppStore((state) => state.setActiveView);
   const setStageModeOpen = useAppStore((state) => state.setStageModeOpen);
+  const cloudConsentByProvider = useAppStore((state) => state.cloudConsentByProvider);
 
   const agents = useAgentStore((state) => state.agents);
   const activeAgentId = useAgentStore((state) => state.activeAgentId);
@@ -133,6 +135,7 @@ export function ChatPanel(): ReactElement {
   const setActiveModel = useChatStore((state) => state.setActiveModel);
   const deepThinking = useChatStore((state) => state.deepThinking);
   const toggleDeepThinking = useChatStore((state) => state.toggleDeepThinking);
+  const isSending = useChatStore((state) => state.isSending);
   const isStreaming = useChatStore((state) => state.isStreaming);
   const isSlowLoading = useChatStore((state) => state.isSlowLoading);
   const pendingApproval = useChatStore((state) => state.pendingApproval);
@@ -206,7 +209,9 @@ export function ChatPanel(): ReactElement {
   }, [messages, scrollToLatest, showJumpToLatest, updateScrollState]);
 
   useEffect(() => {
-    void initializeChatStore();
+    if (!useChatStore.getState().hasInitialized) {
+      void initializeChatStore();
+    }
     return () => {
       recognitionRef.current?.stop();
       micMonitorRef.current?.stop();
@@ -250,10 +255,26 @@ export function ChatPanel(): ReactElement {
 
   const handleSubmit = (): void => {
     const trimmed = draft.trim();
-    if (!trimmed || isStreaming) {
+    if (!trimmed || isStreaming || isSending || pendingCloudConsent !== null) {
       return;
     }
     const payload = replyTo ? `> ${replyTo.snippet}\n\n${trimmed}` : trimmed;
+
+    const currentAgent = agents.find((a) => a.id === activeAgentId);
+    const resolvedForSend = resolveActiveProviderModel(currentAgent?.model ?? preferredModel);
+    const needsConsent = Boolean(
+      resolvedForSend &&
+        !resolvedForSend.isLocal &&
+        !cloudConsentByProvider[resolvedForSend.providerId],
+    );
+
+    if (needsConsent) {
+      pendingConsentClearRef.current = true;
+      void sendMessage(payload);
+      return;
+    }
+
+    pendingConsentClearRef.current = false;
     setDraft('');
     setReplyTo(null);
     if (inputRef.current) {
@@ -469,7 +490,7 @@ export function ChatPanel(): ReactElement {
           <button
             type="button"
             className="chat-panel__icon-btn"
-            disabled={isStreaming}
+            disabled={isStreaming || isSending}
             title="New chat"
             aria-label="New chat"
             onClick={() => {
@@ -668,6 +689,15 @@ export function ChatPanel(): ReactElement {
               type="button"
               className="chat-step__approve"
               onClick={() => {
+                if (pendingConsentClearRef.current) {
+                  pendingConsentClearRef.current = false;
+                  setDraft('');
+                  setReplyTo(null);
+                  if (inputRef.current) {
+                    inputRef.current.style.height = 'auto';
+                  }
+                  setShowJumpToLatest(false);
+                }
                 respondToCloudConsent(true);
               }}
             >
@@ -677,6 +707,7 @@ export function ChatPanel(): ReactElement {
               type="button"
               className="chat-step__deny"
               onClick={() => {
+                pendingConsentClearRef.current = false;
                 respondToCloudConsent(false);
               }}
             >
@@ -704,6 +735,7 @@ export function ChatPanel(): ReactElement {
                     key={task}
                     type="button"
                     className="chat-panel__example"
+                    disabled={isStreaming || isSending}
                     onClick={() => {
                       void sendMessage(task);
                     }}
@@ -901,7 +933,7 @@ export function ChatPanel(): ReactElement {
                         className="chat-msg__action-btn"
                         aria-label="Edit message"
                         title="Edit message"
-                        disabled={isStreaming}
+                        disabled={isStreaming || isSending}
                         onClick={() => {
                           setEditingMsgId(msg.id);
                           setEditDraft(display.content);
@@ -958,9 +990,10 @@ export function ChatPanel(): ReactElement {
                       <button
                         type="button"
                         className="chat-msg__action-btn"
-                        title="Retry last prompt"
+                        title="Retry this prompt"
+                        disabled={isStreaming || isSending}
                         onClick={() => {
-                          void retryLast();
+                          void retryLast(msg.id);
                         }}
                       >
                         <RotateCcw size={12} strokeWidth={1.75} aria-hidden="true" />
@@ -1156,7 +1189,7 @@ export function ChatPanel(): ReactElement {
               <button
                 type="button"
                 className="chat-panel__icon-btn chat-panel__icon-btn--primary"
-                disabled={draft.trim().length === 0}
+                disabled={draft.trim().length === 0 || isSending || pendingCloudConsent !== null}
                 title="Send message (Enter)"
                 aria-label="Send message"
                 onClick={handleSubmit}
