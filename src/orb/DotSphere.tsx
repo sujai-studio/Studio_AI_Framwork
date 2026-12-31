@@ -50,12 +50,9 @@ function applySphereGeometry(
 ): void {
   const cx = size / 2;
   const cy = size / 2;
-  const audioBoost =
-    (audioBands.low * 0.5 + audioBands.mid * 0.35 + audioBands.high * 0.15) * 0.08;
+  const audioBoost = (audioBands.low * 0.5 + audioBands.mid * 0.35 + audioBands.high * 0.15) * 0.08;
   const breathe =
-    reducedMotion || state === 'idle'
-      ? 0
-      : pulse * (0.025 + energy * 0.03) + audioBoost;
+    reducedMotion || state === 'idle' ? 0 : pulse * (0.025 + energy * 0.03) + audioBoost;
   const r = size * (0.43 + breathe);
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
@@ -123,16 +120,7 @@ export function DotSphere({
   useEffect(() => {
     if (effectiveReducedMotion) {
       angleRef.current = 0;
-      applySphereGeometry(
-        circleRefs.current,
-        size,
-        0,
-        0,
-        energy,
-        audioBands,
-        state,
-        true,
-      );
+      applySphereGeometry(circleRefs.current, size, 0, 0, energy, audioBands, state, true);
       return undefined;
     }
 

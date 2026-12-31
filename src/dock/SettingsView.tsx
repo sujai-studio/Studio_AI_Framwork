@@ -244,9 +244,7 @@ export function SettingsView(): ReactElement {
             <div className="v2-settings-row v2-settings-row--inline">
               <div className="v2-settings-row__info">
                 <span className="v2-settings-row__title">Appearance</span>
-                <span className="v2-settings-row__desc">
-                  Switch between Dark and Light themes
-                </span>
+                <span className="v2-settings-row__desc">Switch between Dark and Light themes</span>
               </div>
               <div className="v2-theme-segmented" role="group" aria-label="Appearance theme">
                 <button
@@ -330,9 +328,7 @@ export function SettingsView(): ReactElement {
                 <span id="reduced-motion-label" className="v2-settings-row__title">
                   Reduced Motion
                 </span>
-                <span className="v2-settings-row__desc">
-                  Minimize particle and UI transitions
-                </span>
+                <span className="v2-settings-row__desc">Minimize particle and UI transitions</span>
               </div>
               <button
                 type="button"
@@ -362,9 +358,7 @@ export function SettingsView(): ReactElement {
                 <span id="dev-mode-label" className="v2-settings-row__title">
                   Developer Mode (FPS)
                 </span>
-                <span className="v2-settings-row__desc">
-                  Show live orb FPS and state controls
-                </span>
+                <span className="v2-settings-row__desc">Show live orb FPS and state controls</span>
               </div>
               <button
                 type="button"

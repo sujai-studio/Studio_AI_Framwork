@@ -237,7 +237,10 @@ export function MemoryView(): ReactElement {
                       />
                     </div>
                     <div className="v2-field">
-                      <label htmlFor={`memory-content-${String(rec.id)}`} className="v2-field__label">
+                      <label
+                        htmlFor={`memory-content-${String(rec.id)}`}
+                        className="v2-field__label"
+                      >
                         Fact
                       </label>
                       <textarea
@@ -420,22 +423,13 @@ export function MemoryView(): ReactElement {
       </form>
 
       {error && (
-        <StatusBanner
-          variant="error"
-          message={error}
-          actionLabel="Retry"
-          onAction={loadAll}
-        />
+        <StatusBanner variant="error" message={error} actionLabel="Retry" onAction={loadAll} />
       )}
 
       {pendingDelete && (
         <div className="v2-undo-bar" role="status" aria-live="polite">
           <span>Deleted &ldquo;{pendingDelete.record.key}&rdquo;.</span>
-          <button
-            type="button"
-            className="v2-btn v2-btn--sm"
-            onClick={handleUndoDelete}
-          >
+          <button type="button" className="v2-btn v2-btn--sm" onClick={handleUndoDelete}>
             <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
             <span>Undo</span>
           </button>

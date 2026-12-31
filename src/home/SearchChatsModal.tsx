@@ -92,12 +92,7 @@ export function SearchChatsModal(): ReactElement | null {
       }}
       onKeyDown={handleKeyDown}
     >
-      <section
-        className="search-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search chats"
-      >
+      <section className="search-modal" role="dialog" aria-modal="true" aria-label="Search chats">
         <div className="search-modal__input-row">
           <Search size={16} strokeWidth={1.75} className="search-modal__icon" aria-hidden="true" />
           <input

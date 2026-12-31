@@ -779,7 +779,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         await Promise.all([
           folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
           webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
-          chromeManifestEnabled ? checkChromeAvailable().catch(() => false) : Promise.resolve(false),
+          chromeManifestEnabled
+            ? checkChromeAvailable().catch(() => false)
+            : Promise.resolve(false),
           browserAgentEnabled ? browserCheckAvailable().catch(() => false) : Promise.resolve(false),
           memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
         ]);
@@ -1243,8 +1245,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             ? {
                 ...msg,
                 content:
-                  msg.content ||
-                  `Reached the maximum tool step limit (${String(maxSteps)} steps).`,
+                  msg.content || `Reached the maximum tool step limit (${String(maxSteps)} steps).`,
                 status: 'complete' as const,
               }
             : msg,
@@ -1318,7 +1319,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       }
       set((state) => ({
         isSending: false,
-        ...(state.activeRunId === runId ? { activeStreamRequestId: null, isSlowLoading: false } : {}),
+        ...(state.activeRunId === runId
+          ? { activeStreamRequestId: null, isSlowLoading: false }
+          : {}),
       }));
     }
   },

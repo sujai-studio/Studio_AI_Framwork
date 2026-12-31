@@ -603,9 +603,7 @@ describe('App with mocked Tauri runtime (Phase 1 sending & data regressions)', (
 
     expect(chatCalled).toBe(false);
     expect(useAppStore.getState().activeScreen).toBe('start');
-    expect(screen.getByRole('textbox', { name: 'Ask anything' })).toHaveValue(
-      'Keep my draft safe',
-    );
+    expect(screen.getByRole('textbox', { name: 'Ask anything' })).toHaveValue('Keep my draft safe');
 
     // Agree & Send clears Home draft, switches to conversation, and sends once
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Ask anything' }), {
@@ -716,7 +714,9 @@ describe('App with mocked Tauri runtime (Phase 1 sending & data regressions)', (
   });
 
   it('MED-07b: persists errored assistant replies to SQLite both on provider error and offline no-model state', async () => {
-    dbThreads = [{ id: 'err-thread', title: 'Error persistence', created_at: 100, updated_at: 100 }];
+    dbThreads = [
+      { id: 'err-thread', title: 'Error persistence', created_at: 100, updated_at: 100 },
+    ];
     dbMessages.set('err-thread', []);
 
     chatHandler = () => Promise.reject(new Error('HTTP 500 server failure'));

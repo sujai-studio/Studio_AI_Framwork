@@ -588,7 +588,9 @@ describe('ChatPanel', () => {
     vi.spyOn(adapters, 'checkChromeAvailable').mockResolvedValue(true);
     const chromeSpy = vi
       .spyOn(adapters, 'openInChrome')
-      .mockResolvedValueOnce('Opened https://www.google.com/search?q=Studio%20AI in Google Chrome.');
+      .mockResolvedValueOnce(
+        'Opened https://www.google.com/search?q=Studio%20AI in Google Chrome.',
+      );
     vi.spyOn(adapters, 'chatWithProvider')
       .mockResolvedValueOnce({
         content: '',

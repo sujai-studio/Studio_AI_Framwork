@@ -11,24 +11,13 @@ import {
   Plus,
   Square,
 } from 'lucide-react';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import {
   getVoiceCapabilities,
   startMicAudioMonitor,
   type MicAudioMonitorHandle,
 } from '../adapters';
-import {
-  resolveActiveProviderModel,
-  supportsThinkToggle,
-  useChatStore,
-} from '../chat';
+import { resolveActiveProviderModel, supportsThinkToggle, useChatStore } from '../chat';
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
@@ -150,10 +139,7 @@ export function HomeView(): ReactElement {
     [providerModels],
   );
 
-  const agentOptions = useMemo(
-    () => agents.map((a) => ({ value: a.id, label: a.name })),
-    [agents],
-  );
+  const agentOptions = useMemo(() => agents.map((a) => ({ value: a.id, label: a.name })), [agents]);
 
   const activeModelKey = activeModel ? `${activeModel.providerId}::${activeModel.id}` : '';
   const showDeepThinking = supportsThinkToggle(activeModel);
@@ -257,8 +243,8 @@ export function HomeView(): ReactElement {
     const resolvedForSend = resolveActiveProviderModel(activeAgent?.model ?? preferredModel);
     const needsConsent = Boolean(
       resolvedForSend &&
-        !resolvedForSend.isLocal &&
-        !cloudConsentByProvider[resolvedForSend.providerId],
+      !resolvedForSend.isLocal &&
+      !cloudConsentByProvider[resolvedForSend.providerId],
     );
 
     if (useChatStore.getState().messages.length > 0) {

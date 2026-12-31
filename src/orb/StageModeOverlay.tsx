@@ -51,30 +51,28 @@ export function StageModeOverlay(): ReactElement | null {
     return null;
   }
 
-  const statusText = !activeModel && !isStreaming
-    ? 'No model connected'
-    : orbState === 'listening'
-      ? 'Listening for your next instruction'
-      : orbState === 'thinking'
-        ? 'Thinking through your request'
-        : orbState === 'acting'
-          ? 'Running workspace tool'
-          : orbState === 'speaking'
-            ? 'Speaking response'
-            : orbState === 'error'
-              ? 'Something went wrong'
-              : 'Ready';
+  const statusText =
+    !activeModel && !isStreaming
+      ? 'No model connected'
+      : orbState === 'listening'
+        ? 'Listening for your next instruction'
+        : orbState === 'thinking'
+          ? 'Thinking through your request'
+          : orbState === 'acting'
+            ? 'Running workspace tool'
+            : orbState === 'speaking'
+              ? 'Speaking response'
+              : orbState === 'error'
+                ? 'Something went wrong'
+                : 'Ready';
 
   return (
-    <div
-      className="v2-stage-mode"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Stage mode"
-    >
+    <div className="v2-stage-mode" role="dialog" aria-modal="true" aria-label="Stage mode">
       <header className="v2-stage-mode__top">
         <span className="v2-stage-mode__model">
-          {activeModel ? `${activeModel.name}, ${activeModel.isLocal ? 'Local' : 'Cloud'}` : 'No model connected'}
+          {activeModel
+            ? `${activeModel.name}, ${activeModel.isLocal ? 'Local' : 'Cloud'}`
+            : 'No model connected'}
         </span>
         <button
           type="button"

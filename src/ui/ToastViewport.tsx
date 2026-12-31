@@ -22,9 +22,12 @@ function ToastRow({ item }: { readonly item: ToastItem }): ReactElement {
     }
     clearTimer();
     startedAtRef.current = Date.now();
-    timerRef.current = setTimeout(() => {
-      dismissToast(item.id);
-    }, Math.max(200, remainingRef.current));
+    timerRef.current = setTimeout(
+      () => {
+        dismissToast(item.id);
+      },
+      Math.max(200, remainingRef.current),
+    );
   };
 
   useEffect(() => {

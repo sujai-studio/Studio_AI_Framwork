@@ -3,13 +3,7 @@ import { create } from 'zustand';
 export type ThemeMode = 'dark' | 'light';
 export type AppView = 'home' | 'chat';
 export type AppScreen =
-  | 'start'
-  | 'conversation'
-  | 'agents'
-  | 'tools'
-  | 'models'
-  | 'memory'
-  | 'settings';
+  'start' | 'conversation' | 'agents' | 'tools' | 'models' | 'memory' | 'settings';
 export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';

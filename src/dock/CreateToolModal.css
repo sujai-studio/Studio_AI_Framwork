@@ -92,7 +92,9 @@
   font-size: var(--type-caption-size);
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 120ms ease-out, color 120ms ease-out;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
 .create-tool-preset:hover {
@@ -126,7 +128,10 @@
   font-size: var(--type-label-size);
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 120ms ease-out, color 120ms ease-out, background-color 120ms ease-out;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .create-tool-seg-btn:hover {
@@ -228,7 +233,9 @@
   color: var(--color-text-primary);
   text-align: center;
   cursor: pointer;
-  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .v2-tools-create-card:hover {

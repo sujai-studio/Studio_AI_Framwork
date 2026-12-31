@@ -60,7 +60,14 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     name: 'Research',
     instructions:
       'Gather accurate facts from available tools, cite sources, and separate verified facts from assumptions.',
-    allowedTools: ['web_search', 'open_in_chrome', 'browser_open', 'browser_search', 'browser_read_page', 'memory_search'],
+    allowedTools: [
+      'web_search',
+      'open_in_chrome',
+      'browser_open',
+      'browser_search',
+      'browser_read_page',
+      'memory_search',
+    ],
     icon: Search,
   },
   {
@@ -118,17 +125,13 @@ export function AgentsView(): ReactElement {
       return agents;
     }
     return agents.filter(
-      (a) =>
-        a.name.toLowerCase().includes(q) ||
-        a.instructions.toLowerCase().includes(q),
+      (a) => a.name.toLowerCase().includes(q) || a.instructions.toLowerCase().includes(q),
     );
   }, [agents, query]);
 
   const selectedAgent = useMemo(
     () =>
-      selectedId === 'new'
-        ? null
-        : agents.find((a) => a.id === selectedId) ?? agents[0] ?? null,
+      selectedId === 'new' ? null : (agents.find((a) => a.id === selectedId) ?? agents[0] ?? null),
     [agents, selectedId],
   );
 
@@ -324,9 +327,7 @@ export function AgentsView(): ReactElement {
                   <span className="v2-chip v2-chip--mono">
                     {agent.model ? (modelMatch?.name ?? agent.model) : 'Global model'}
                   </span>
-                  <span className="v2-chip">
-                    {pluralize(agent.allowedTools.length, 'tool')}
-                  </span>
+                  <span className="v2-chip">{pluralize(agent.allowedTools.length, 'tool')}</span>
                 </div>
               </button>
             );
@@ -339,7 +340,7 @@ export function AgentsView(): ReactElement {
           <div>
             <div className="v2-detail-card__title-row">
               <h2 className="v2-detail-card__title">
-                {selectedId === 'new' ? 'New agent' : selectedAgent?.name ?? 'Agent'}
+                {selectedId === 'new' ? 'New agent' : (selectedAgent?.name ?? 'Agent')}
               </h2>
               {selectedAgent && activeAgentId === selectedAgent.id && (
                 <StatusChip variant="ready" label="Active" />
@@ -383,25 +384,29 @@ export function AgentsView(): ReactElement {
         </div>
 
         <div className="v2-summary-box" role="note">
-          <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" className="v2-summary-box__icon" />
+          <Sparkles
+            size={15}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="v2-summary-box__icon"
+          />
           <div>
             <p className="v2-summary-box__title">This agent can...</p>
             <p className="v2-summary-box__text">{plainSummary}</p>
           </div>
         </div>
 
-        {modelDraft &&
-          !providerModels.some((m) => `${m.providerId}::${m.id}` === modelDraft) && (
-            <StatusBanner
-              variant="warning"
-              message={`Saved model "${modelDraft}" is removed or offline.`}
-              actionLabel="Use current model"
-              onAction={() => {
-                setModelDraft('');
-                clearSaved();
-              }}
-            />
-          )}
+        {modelDraft && !providerModels.some((m) => `${m.providerId}::${m.id}` === modelDraft) && (
+          <StatusBanner
+            variant="warning"
+            message={`Saved model "${modelDraft}" is removed or offline.`}
+            actionLabel="Use current model"
+            onAction={() => {
+              setModelDraft('');
+              clearSaved();
+            }}
+          />
+        )}
 
         <div className="v2-form-grid">
           <div className="v2-field">

@@ -169,7 +169,10 @@ export function WorkspaceSidebar(): ReactElement | null {
 
   const profileInitial = userName.trim().charAt(0).toUpperCase();
 
-  const renderThreadGroup = (label: string, items: readonly ChatThreadRecord[]): ReactElement | null => {
+  const renderThreadGroup = (
+    label: string,
+    items: readonly ChatThreadRecord[],
+  ): ReactElement | null => {
     if (items.length === 0) {
       return null;
     }
@@ -191,12 +194,24 @@ export function WorkspaceSidebar(): ReactElement | null {
             >
               {thread.title.toLowerCase().includes('note') ||
               thread.title.toLowerCase().includes('file') ? (
-                <FileText size={14} strokeWidth={1.75} className="v2-sidebar__item-icon" aria-hidden="true" />
+                <FileText
+                  size={14}
+                  strokeWidth={1.75}
+                  className="v2-sidebar__item-icon"
+                  aria-hidden="true"
+                />
               ) : (
-                <MessageSquare size={14} strokeWidth={1.75} className="v2-sidebar__item-icon" aria-hidden="true" />
+                <MessageSquare
+                  size={14}
+                  strokeWidth={1.75}
+                  className="v2-sidebar__item-icon"
+                  aria-hidden="true"
+                />
               )}
               <span className="v2-sidebar__thread-title">{thread.title}</span>
-              <span className="v2-sidebar__thread-time">{formatRelativeTime(thread.updated_at)}</span>
+              <span className="v2-sidebar__thread-time">
+                {formatRelativeTime(thread.updated_at)}
+              </span>
             </button>
           );
         })}
@@ -214,106 +229,100 @@ export function WorkspaceSidebar(): ReactElement | null {
         }}
       />
       <aside id="app-sidebar" className="v2-sidebar" aria-label="Workspace sidebar">
-      <div className="v2-sidebar__top">
-        <button
-          type="button"
-          className="v2-sidebar__new-btn"
-          onClick={handleNewChat}
-        >
-          <span className="v2-sidebar__new-label">
-            <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            <span>New chat</span>
-          </span>
-          <span className="v2-sidebar__shortcut">Ctrl N</span>
-        </button>
-      </div>
-
-      <div className="v2-sidebar__scroll">
-        {threads.length === 0 ? (
-          <EmptyState title="No chats yet" />
-        ) : (
-          <>
-            {renderThreadGroup('Today', groupedThreads.today)}
-            {renderThreadGroup('Yesterday', groupedThreads.yesterday)}
-            {renderThreadGroup('Earlier', groupedThreads.earlier)}
-          </>
-        )}
-
-        <div className="v2-sidebar__divider" />
-
-        <nav className="v2-sidebar__group" aria-label="Workspace sections">
-          <div className="v2-sidebar__group-label">Workspace</div>
-          {workspaceNav.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeScreen === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`v2-sidebar__nav-item${isActive ? ' v2-sidebar__nav-item--active' : ''}`}
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => {
-                  setActiveScreen(item.id);
-                  closeIfNarrow();
-                }}
-              >
-                <span className="v2-sidebar__nav-left">
-                  <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </span>
-                <span className="v2-sidebar__nav-meta">{item.meta}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="v2-sidebar__footer">
-        <button
-          type="button"
-          className="v2-sidebar__model-pill"
-          onClick={() => {
-            setActiveScreen('models');
-            closeIfNarrow();
-          }}
-        >
-          <span className="v2-sidebar__model-name">
-            <Cpu size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>{activeModel ? activeModel.name : 'No model'}</span>
-          </span>
-          <span className="v2-sidebar__model-status">
-            {isStreaming ? 'Working' : activeModel ? 'Ready' : 'Offline'}
-          </span>
-        </button>
-
-        <div className="v2-sidebar__profile-row">
-          <div className="v2-sidebar__profile-info">
-            <span className="v2-sidebar__avatar" aria-hidden="true">
-              {profileInitial || <User size={14} strokeWidth={1.75} />}
+        <div className="v2-sidebar__top">
+          <button type="button" className="v2-sidebar__new-btn" onClick={handleNewChat}>
+            <span className="v2-sidebar__new-label">
+              <Plus size={15} strokeWidth={2} aria-hidden="true" />
+              <span>New chat</span>
             </span>
-            <div className="v2-sidebar__profile-text">
-              <span className="v2-sidebar__profile-name">
-                {userName.trim() || 'Local user'}
-              </span>
-              <span className="v2-sidebar__profile-sub">Local workspace</span>
-            </div>
-          </div>
+            <span className="v2-sidebar__shortcut">Ctrl N</span>
+          </button>
+        </div>
 
+        <div className="v2-sidebar__scroll">
+          {threads.length === 0 ? (
+            <EmptyState title="No chats yet" />
+          ) : (
+            <>
+              {renderThreadGroup('Today', groupedThreads.today)}
+              {renderThreadGroup('Yesterday', groupedThreads.yesterday)}
+              {renderThreadGroup('Earlier', groupedThreads.earlier)}
+            </>
+          )}
+
+          <div className="v2-sidebar__divider" />
+
+          <nav className="v2-sidebar__group" aria-label="Workspace sections">
+            <div className="v2-sidebar__group-label">Workspace</div>
+            {workspaceNav.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeScreen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`v2-sidebar__nav-item${isActive ? ' v2-sidebar__nav-item--active' : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveScreen(item.id);
+                    closeIfNarrow();
+                  }}
+                >
+                  <span className="v2-sidebar__nav-left">
+                    <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
+                  <span className="v2-sidebar__nav-meta">{item.meta}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="v2-sidebar__footer">
           <button
             type="button"
-            className={`v2-sidebar__settings-btn${activeScreen === 'settings' ? ' v2-sidebar__settings-btn--active' : ''}`}
-            aria-label="Settings"
-            aria-current={activeScreen === 'settings' ? 'page' : undefined}
-            title="Settings"
+            className="v2-sidebar__model-pill"
             onClick={() => {
-              setActiveScreen('settings');
+              setActiveScreen('models');
               closeIfNarrow();
             }}
           >
-            <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span className="v2-sidebar__model-name">
+              <Cpu size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>{activeModel ? activeModel.name : 'No model'}</span>
+            </span>
+            <span className="v2-sidebar__model-status">
+              {isStreaming ? 'Working' : activeModel ? 'Ready' : 'Offline'}
+            </span>
           </button>
+
+          <div className="v2-sidebar__profile-row">
+            <div className="v2-sidebar__profile-info">
+              <span className="v2-sidebar__avatar" aria-hidden="true">
+                {profileInitial || <User size={14} strokeWidth={1.75} />}
+              </span>
+              <div className="v2-sidebar__profile-text">
+                <span className="v2-sidebar__profile-name">{userName.trim() || 'Local user'}</span>
+                <span className="v2-sidebar__profile-sub">Local workspace</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className={`v2-sidebar__settings-btn${activeScreen === 'settings' ? ' v2-sidebar__settings-btn--active' : ''}`}
+              aria-label="Settings"
+              aria-current={activeScreen === 'settings' ? 'page' : undefined}
+              title="Settings"
+              onClick={() => {
+                setActiveScreen('settings');
+                closeIfNarrow();
+              }}
+            >
+              <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
         </div>
-      </div>
       </aside>
     </>
   );

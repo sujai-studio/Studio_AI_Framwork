@@ -150,7 +150,8 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
           },
           query: {
             type: 'string',
-            description: 'Optional Google search query to open in Chrome if no direct URL is given.',
+            description:
+              'Optional Google search query to open in Chrome if no direct URL is given.',
           },
         },
       },

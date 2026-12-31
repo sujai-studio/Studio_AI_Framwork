@@ -3,14 +3,7 @@ import type { ReactElement } from 'react';
 import './StatusChip.css';
 
 export type StatusChipVariant =
-  | 'connected'
-  | 'ready'
-  | 'active'
-  | 'needs-setup'
-  | 'offline'
-  | 'disabled'
-  | 'error'
-  | 'info';
+  'connected' | 'ready' | 'active' | 'needs-setup' | 'offline' | 'disabled' | 'error' | 'info';
 
 export interface StatusChipProps {
   readonly variant: StatusChipVariant;

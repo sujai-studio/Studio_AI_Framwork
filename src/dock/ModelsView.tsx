@@ -69,7 +69,7 @@ export function ModelsView(): ReactElement {
     () =>
       selectedId === 'new'
         ? null
-        : providers.find((p) => p.id === selectedId) ?? providers[0] ?? null,
+        : (providers.find((p) => p.id === selectedId) ?? providers[0] ?? null),
     [providers, selectedId],
   );
 
@@ -216,7 +216,11 @@ export function ModelsView(): ReactElement {
     }
     return {
       variant: selectedProvider.isLocal ? ('offline' as const) : ('needs-setup' as const),
-      label: selectedProvider.isLocal ? 'Offline' : selectedProvider.hasKey ? 'No models' : 'Needs key',
+      label: selectedProvider.isLocal
+        ? 'Offline'
+        : selectedProvider.hasKey
+          ? 'No models'
+          : 'Needs key',
     };
   })();
 
@@ -227,7 +231,8 @@ export function ModelsView(): ReactElement {
           <div className="v2-page__title-row">
             <h1 className="v2-page__title">Models</h1>
             <span className="v2-count-pill">
-              {pluralize(providers.length, 'provider')} · {pluralize(providerModels.length, 'model')}
+              {pluralize(providers.length, 'provider')} ·{' '}
+              {pluralize(providerModels.length, 'model')}
             </span>
           </div>
           <p className="v2-page__subtitle">Connect AI services and choose which model answers.</p>
@@ -357,7 +362,10 @@ export function ModelsView(): ReactElement {
               : test && !test.ok
                 ? { variant: 'error' as const, label: 'Error' }
                 : count > 0 || test?.ok
-                  ? { variant: 'connected' as const, label: `Connected · ${pluralize(count, 'model')}` }
+                  ? {
+                      variant: 'connected' as const,
+                      label: `Connected · ${pluralize(count, 'model')}`,
+                    }
                   : provider.isLocal
                     ? { variant: 'offline' as const, label: 'Offline' }
                     : { variant: 'needs-setup' as const, label: 'Needs key' };
@@ -394,7 +402,7 @@ export function ModelsView(): ReactElement {
         <div className="v2-detail-card__head">
           <div className="v2-detail-card__title-row">
             <h2 className="v2-detail-card__title">
-              {selectedId === 'new' ? 'Add provider' : selectedProvider?.name ?? 'Provider'}
+              {selectedId === 'new' ? 'Add provider' : (selectedProvider?.name ?? 'Provider')}
             </h2>
             {healthChip && <StatusChip variant={healthChip.variant} label={healthChip.label} />}
           </div>
@@ -502,9 +510,7 @@ export function ModelsView(): ReactElement {
                 })
                   .then(() => refreshAllModels())
                   .catch((err: unknown) => {
-                    setFormError(
-                      err instanceof Error ? err.message : 'Failed to update provider.',
-                    );
+                    setFormError(err instanceof Error ? err.message : 'Failed to update provider.');
                   });
               }}
             >
@@ -577,7 +583,9 @@ export function ModelsView(): ReactElement {
                 id="provider-apikey"
                 type="password"
                 className="v2-input v2-input--mono"
-                placeholder={getPresetMeta(preset).isLocal ? 'Optional for local' : 'Paste API key...'}
+                placeholder={
+                  getPresetMeta(preset).isLocal ? 'Optional for local' : 'Paste API key...'
+                }
                 value={keyDraft}
                 onChange={(event) => {
                   setKeyDraft(event.target.value);
@@ -592,7 +600,10 @@ export function ModelsView(): ReactElement {
                     setFormError(null);
                     void clearProviderKey(selectedProvider.id)
                       .then(() => {
-                        pushToast({ variant: 'success', message: 'API key removed from OS keychain.' });
+                        pushToast({
+                          variant: 'success',
+                          message: 'API key removed from OS keychain.',
+                        });
                         return refreshAllModels();
                       })
                       .catch((err: unknown) => {
@@ -614,9 +625,7 @@ export function ModelsView(): ReactElement {
         {selectedProvider && (
           <>
             <div className="v2-detail-card__head">
-              <span className="v2-field__label">
-                Models ({providerAllModels.length})
-              </span>
+              <span className="v2-field__label">Models ({providerAllModels.length})</span>
               <input
                 type="search"
                 className="v2-page__search"
@@ -657,7 +666,9 @@ export function ModelsView(): ReactElement {
                         <div className="v2-input--mono">{model.name}</div>
                         <div className="v2-chip-row" style={{ marginTop: 4 }}>
                           {model.capabilities.tools && <span className="v2-chip">tools</span>}
-                          {model.capabilities.reasoning && <span className="v2-chip">thinking</span>}
+                          {model.capabilities.reasoning && (
+                            <span className="v2-chip">thinking</span>
+                          )}
                           {model.capabilities.vision && <span className="v2-chip">vision</span>}
                         </div>
                       </div>

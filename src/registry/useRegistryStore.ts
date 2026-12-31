@@ -352,18 +352,16 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
         }
 
         const rawModels = await listProviderModels(provider.kind, provider.baseUrl, provider.id);
-        return rawModels.map(
-          (item): ProviderModel => ({
-            id: item.id,
-            name: item.name,
-            providerId: provider.id,
-            providerName: provider.name,
-            kind: provider.kind,
-            baseUrl: provider.baseUrl,
-            isLocal: provider.isLocal,
-            capabilities: item.capabilities,
-          }),
-        );
+        return rawModels.map((item): ProviderModel => ({
+          id: item.id,
+          name: item.name,
+          providerId: provider.id,
+          providerName: provider.name,
+          kind: provider.kind,
+          baseUrl: provider.baseUrl,
+          isLocal: provider.isLocal,
+          capabilities: item.capabilities,
+        }));
       }),
     );
 

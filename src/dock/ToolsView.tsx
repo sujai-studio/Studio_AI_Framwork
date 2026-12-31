@@ -152,7 +152,9 @@ export function ToolsView(): ReactElement {
   const setBrowserMaxSteps = useAppStore((s) => s.setBrowserMaxSteps);
 
   const toolManifests = useMemo(() => filterManifests(manifests, 'tools', ''), [manifests]);
-  const [selectedId, setSelectedId] = useState<string>(toolManifests[0]?.id ?? 'tool.workspace-files');
+  const [selectedId, setSelectedId] = useState<string>(
+    toolManifests[0]?.id ?? 'tool.workspace-files',
+  );
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [customTestInput, setCustomTestInput] = useState('');
   const [customTestOutput, setCustomTestOutput] = useState<string | null>(null);
@@ -268,7 +270,10 @@ export function ToolsView(): ReactElement {
       )}
 
       {isLoading && (
-        <StatusBanner variant="info" message="Checking local folders, keys, and browser availability..." />
+        <StatusBanner
+          variant="info"
+          message="Checking local folders, keys, and browser availability..."
+        />
       )}
 
       {toolManifests.length === 0 ? (
@@ -387,9 +392,7 @@ export function ToolsView(): ReactElement {
             <div className="v2-field">
               <span className="v2-field__label">Selected folder</span>
               <div className="v2-sublist__row v2-sublist">
-                <span className="v2-input--mono">
-                  {allowedFolder ?? 'No folder selected yet.'}
-                </span>
+                <span className="v2-input--mono">{allowedFolder ?? 'No folder selected yet.'}</span>
                 <div className="v2-page__header-actions">
                   <button
                     type="button"
@@ -649,7 +652,10 @@ export function ToolsView(): ReactElement {
                       id="custom-tool-test-input"
                       type="text"
                       className="v2-input"
-                      placeholder={selectedCustomTool.paramDescription || `Enter ${selectedCustomTool.paramName}...`}
+                      placeholder={
+                        selectedCustomTool.paramDescription ||
+                        `Enter ${selectedCustomTool.paramName}...`
+                      }
                       value={customTestInput}
                       onChange={(event) => {
                         setCustomTestInput(event.target.value);
@@ -682,7 +688,12 @@ export function ToolsView(): ReactElement {
                     }}
                   >
                     {isTestingCustom ? (
-                      <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+                      <Loader2
+                        size={14}
+                        strokeWidth={1.75}
+                        className="chat-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Play size={14} strokeWidth={1.75} aria-hidden="true" />
                     )}

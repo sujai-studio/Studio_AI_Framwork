@@ -40,7 +40,8 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
     permissions: ['browser:open'],
     settingsSchema: {},
     enabled: true,
-    description: 'Open verified http/https URLs or Google searches in Google Chrome after approval.',
+    description:
+      'Open verified http/https URLs or Google searches in Google Chrome after approval.',
   },
   {
     id: 'tool.browser-agent',

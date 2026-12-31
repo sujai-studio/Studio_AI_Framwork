@@ -70,7 +70,9 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
       );
     }
     if (!chromeAllowedByAgent) {
-      capabilities.push('- Google Chrome browser (`open_in_chrome`) is disabled for the active agent.');
+      capabilities.push(
+        '- Google Chrome browser (`open_in_chrome`) is disabled for the active agent.',
+      );
     } else if (!chromeEnabled) {
       capabilities.push('- Google Chrome browser (`open_in_chrome`) is turned off in Tools.');
     } else if (chromeAvailable) {

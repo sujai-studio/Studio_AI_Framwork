@@ -43,7 +43,8 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'browser_open',
-      description: 'Open a public http/https URL in the isolated Studio AI browser and return page title, URL, text, and elements.',
+      description:
+        'Open a public http/https URL in the isolated Studio AI browser and return page title, URL, text, and elements.',
       parameters: {
         type: 'object',
         properties: { url: { type: 'string', description: 'Public http:// or https:// URL.' } },
@@ -55,7 +56,8 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'browser_search',
-      description: 'Search the web in the isolated Studio AI browser and return the search results page text and links.',
+      description:
+        'Search the web in the isolated Studio AI browser and return the search results page text and links.',
       parameters: {
         type: 'object',
         properties: { query: { type: 'string', description: 'Search query.' } },
@@ -86,7 +88,9 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
       description: 'Click an element by snapshot ID (e.g. "el_3") and return the updated page.',
       parameters: {
         type: 'object',
-        properties: { element_id: { type: 'string', description: 'Element ID from the latest snapshot.' } },
+        properties: {
+          element_id: { type: 'string', description: 'Element ID from the latest snapshot.' },
+        },
         required: ['element_id'],
       },
     },
@@ -95,7 +99,8 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'browser_type',
-      description: 'Type non-sensitive text into an input/textarea by snapshot ID. Passwords and payment fields are blocked.',
+      description:
+        'Type non-sensitive text into an input/textarea by snapshot ID. Passwords and payment fields are blocked.',
       parameters: {
         type: 'object',
         properties: {
@@ -174,7 +179,9 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
       description: 'Submit a form or click a submit button (blocked on sensitive/CAPTCHA forms).',
       parameters: {
         type: 'object',
-        properties: { element_id: { type: 'string', description: 'Optional form or submit button ID.' } },
+        properties: {
+          element_id: { type: 'string', description: 'Optional form or submit button ID.' },
+        },
       },
     },
   },
@@ -185,7 +192,9 @@ export const BROWSER_TOOL_DEFINITIONS: readonly OllamaToolDefinition[] = [
       description: 'Download a public http/https file (max 25 MB) into the Downloads folder.',
       parameters: {
         type: 'object',
-        properties: { url: { type: 'string', description: 'Public http:// or https:// file URL.' } },
+        properties: {
+          url: { type: 'string', description: 'Public http:// or https:// file URL.' },
+        },
         required: ['url'],
       },
     },
@@ -324,7 +333,12 @@ export async function executeBrowserTool(
       result = await browserClick(str('element_id'), expUrl, expSnap);
       break;
     case 'browser_type':
-      result = await browserType(str('element_id'), typeof args.text === 'string' ? args.text : '', expUrl, expSnap);
+      result = await browserType(
+        str('element_id'),
+        typeof args.text === 'string' ? args.text : '',
+        expUrl,
+        expSnap,
+      );
       break;
     case 'browser_select':
       result = await browserSelect(str('element_id'), str('value'), expUrl, expSnap);

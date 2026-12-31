@@ -13,7 +13,14 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactElement, type SyntheticEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type SyntheticEvent,
+} from 'react';
 import {
   extractTemplateParam,
   slugifyToolName,
@@ -206,17 +213,10 @@ export function CreateToolModal({
               <h2 id="create-tool-title" className="create-tool-modal__title">
                 New tool
               </h2>
-              <p className="create-tool-modal__subtitle">
-                Asks approval before every run.
-              </p>
+              <p className="create-tool-modal__subtitle">Asks approval before every run.</p>
             </div>
           </div>
-          <button
-            type="button"
-            className="v2-icon-btn"
-            aria-label="Close"
-            onClick={onClose}
-          >
+          <button type="button" className="v2-icon-btn" aria-label="Close" onClick={onClose}>
             <X size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
@@ -340,9 +340,7 @@ export function CreateToolModal({
           <details className="create-tool-advanced">
             <summary className="create-tool-advanced__summary">
               <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
-              <span>
-                Advanced{detectedParam ? ` · {${detectedParam}}` : ''}
-              </span>
+              <span>Advanced{detectedParam ? ` · {${detectedParam}}` : ''}</span>
             </summary>
             <div className="v2-form-grid create-tool-advanced__body">
               <div className="v2-field">
