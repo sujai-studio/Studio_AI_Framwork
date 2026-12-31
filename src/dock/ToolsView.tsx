@@ -217,7 +217,7 @@ export function ToolsView(): ReactElement {
           description="Installed tools will appear here when registered."
         />
       ) : (
-        <div className="v2-card-grid v2-card-grid--wide" aria-label="Tool permission cards">
+        <div className="v2-tools-grid" aria-label="Tool permission cards">
           {toolManifests.map((tool) => {
             const status = getToolStatus(
               tool,
@@ -231,7 +231,7 @@ export function ToolsView(): ReactElement {
             return (
               <div
                 key={tool.id}
-                className={`v2-gallery-card v2-gallery-card--interactive${isSelected ? ' v2-gallery-card--active' : ''}`}
+                className={`v2-gallery-card v2-gallery-card--interactive v2-tools-card${isSelected ? ' v2-gallery-card--active' : ''}`}
                 onClick={() => {
                   setSelectedId(tool.id);
                   setPanelError(null);
@@ -243,7 +243,7 @@ export function ToolsView(): ReactElement {
                     <span className="v2-gallery-card__icon" aria-hidden="true">
                       <Icon size={16} strokeWidth={1.75} />
                     </span>
-                    <div>
+                    <div className="v2-tools-card__heading">
                       <h2 className="v2-gallery-card__title">{tool.name}</h2>
                       <StatusChip variant={status.variant} label={status.label} />
                     </div>
@@ -264,18 +264,18 @@ export function ToolsView(): ReactElement {
                   </button>
                 </div>
 
-                <p className="v2-gallery-card__desc">{tool.description}</p>
+                <p className="v2-tools-card__desc">{tool.description}</p>
 
-                <div className="v2-gallery-card__meta-grid">
+                <div className="v2-tools-card__meta-grid">
                   <div className="v2-gallery-card__meta-item">
-                    <span className="v2-gallery-card__meta-label">What it can access</span>
-                    <span className="v2-gallery-card__meta-value">
+                    <span className="v2-tools-card__meta-label">What it can access</span>
+                    <span className="v2-tools-card__meta-value">
                       {getToolAccessSummary(tool.id)}
                     </span>
                   </div>
                   <div className="v2-gallery-card__meta-item">
-                    <span className="v2-gallery-card__meta-label">What leaves my device</span>
-                    <span className="v2-gallery-card__meta-value">
+                    <span className="v2-tools-card__meta-label">What leaves my device</span>
+                    <span className="v2-tools-card__meta-value">
                       {getToolEgressSummary(tool.id)}
                     </span>
                   </div>
@@ -287,7 +287,7 @@ export function ToolsView(): ReactElement {
       )}
 
       {selectedTool && selectedStatus && (
-        <div className="v2-detail-card">
+        <div className="v2-detail-card v2-tools-setup-card">
           <div className="v2-detail-card__head">
             <div>
               <div className="v2-detail-card__title-row">
