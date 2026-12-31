@@ -358,6 +358,10 @@ export function AgentsView(): ReactElement {
                   className="v2-btn"
                   onClick={() => {
                     setActiveAgent(selectedAgent.id);
+                    pushToast({
+                      variant: 'success',
+                      message: `Active agent: ${selectedAgent.name}`,
+                    });
                   }}
                 >
                   Use this agent

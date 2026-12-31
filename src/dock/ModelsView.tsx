@@ -105,7 +105,13 @@ export function ModelsView(): ReactElement {
     void testProvider(providerId)
       .then((res) => {
         setTestResults((prev) => ({ ...prev, [providerId]: res }));
-        if (!res.ok) {
+        if (res.ok) {
+          pushToast({
+            variant: 'success',
+            message: res.message || `Connected · ${pluralize(res.model_count, 'model')}`,
+          });
+          void refreshAllModels();
+        } else {
           pushToast({ variant: 'error', message: res.message });
         }
       })
@@ -276,6 +282,7 @@ export function ModelsView(): ReactElement {
               className="v2-btn"
               onClick={() => {
                 updateAgent({ ...activeAgent, model: null });
+                pushToast({ variant: 'success', message: 'Now using global model' });
               }}
             >
               Use global model
@@ -321,6 +328,7 @@ export function ModelsView(): ReactElement {
           actionLabel="Use global model"
           onAction={() => {
             updateAgent({ ...activeAgent, model: null });
+            pushToast({ variant: 'success', message: 'Now using global model' });
           }}
         />
       )}
@@ -662,6 +670,10 @@ export function ModelsView(): ReactElement {
                           className="v2-btn"
                           onClick={() => {
                             setActiveModel(key);
+                            pushToast({
+                              variant: 'success',
+                              message: `Active model set to ${model.name}`,
+                            });
                           }}
                         >
                           Use

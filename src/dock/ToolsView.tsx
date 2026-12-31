@@ -170,7 +170,7 @@ export function ToolsView(): ReactElement {
   const [keyError, setKeyError] = useState<string | null>(null);
   const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
-  const loadStatuses = (): void => {
+  const loadStatuses = (notify = false): void => {
     setIsLoading(true);
     void Promise.all([
       getAllowedFolder(),
@@ -184,9 +184,16 @@ export function ToolsView(): ReactElement {
         setHasChrome(chromeOk);
         setHasBrowserAgent(browserOk);
         setPanelError(null);
+        if (notify) {
+          pushToast({ variant: 'success', message: 'Tool status updated' });
+        }
       })
       .catch((err: unknown) => {
-        setPanelError(err instanceof Error ? err.message : 'Failed to load tool status.');
+        const message = err instanceof Error ? err.message : 'Failed to load tool status.';
+        setPanelError(message);
+        if (notify) {
+          pushToast({ variant: 'error', message });
+        }
       })
       .finally(() => {
         setIsLoading(false);
@@ -240,7 +247,9 @@ export function ToolsView(): ReactElement {
             type="button"
             className="v2-btn"
             disabled={isLoading}
-            onClick={loadStatuses}
+            onClick={() => {
+              loadStatuses(true);
+            }}
           >
             {isLoading ? 'Checking...' : 'Recheck status'}
           </button>
@@ -252,7 +261,9 @@ export function ToolsView(): ReactElement {
           variant="error"
           message={panelError}
           actionLabel="Retry"
-          onAction={loadStatuses}
+          onAction={() => {
+            loadStatuses(true);
+          }}
         />
       )}
 
@@ -389,6 +400,7 @@ export function ToolsView(): ReactElement {
                           if (folder) {
                             setAllowedFolder(folder);
                             setPanelError(null);
+                            pushToast({ variant: 'success', message: 'Folder connected' });
                           }
                         })
                         .catch((err: unknown) => {
