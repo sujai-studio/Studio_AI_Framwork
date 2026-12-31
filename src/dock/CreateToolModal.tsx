@@ -1,4 +1,18 @@
-import { X } from 'lucide-react';
+import {
+  BookOpen,
+  CloudSun,
+  Download,
+  Globe,
+  Link2,
+  Play,
+  Send,
+  SlidersHorizontal,
+  Tag,
+  Terminal,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type SyntheticEvent } from 'react';
 import {
   extractTemplateParam,
@@ -7,59 +21,69 @@ import {
   type CreateCustomToolInput,
   type CustomToolAction,
 } from '../registry';
-import { FieldError, SelectDropdown } from '../ui';
+import { FieldError } from '../ui';
 import './CreateToolModal.css';
 
 interface ToolPreset {
   readonly id: string;
   readonly label: string;
+  readonly icon: LucideIcon;
   readonly input: CreateCustomToolInput;
 }
 
 const TOOL_PRESETS: readonly ToolPreset[] = [
   {
     id: 'weather',
-    label: 'Weather API',
+    label: 'Weather',
+    icon: CloudSun,
     input: {
       name: 'Weather Lookup',
-      description: 'Get the current weather for a city using wttr.in.',
+      description: 'Get current weather for a city.',
       action: 'http_get',
       urlTemplate: 'https://wttr.in/{city}?format=3',
       paramName: 'city',
-      paramDescription: 'City name to check the weather for (e.g. London or Chennai).',
+      paramDescription: 'City name',
     },
   },
   {
     id: 'youtube',
-    label: 'YouTube Search',
+    label: 'YouTube',
+    icon: Play,
     input: {
       name: 'YouTube Search',
-      description: 'Open YouTube search results in Google Chrome for a topic.',
+      description: 'Open YouTube search results in Chrome.',
       action: 'open_url',
       urlTemplate: 'https://www.youtube.com/results?search_query={query}',
       paramName: 'query',
-      paramDescription: 'Words to search for on YouTube.',
+      paramDescription: 'Search words',
     },
   },
   {
     id: 'wiki',
-    label: 'Wikipedia Summary',
+    label: 'Wikipedia',
+    icon: BookOpen,
     input: {
       name: 'Wikipedia Summary',
-      description: 'Fetch a concise JSON summary for an encyclopedia topic.',
+      description: 'Fetch a short summary for a topic.',
       action: 'http_get',
       urlTemplate: 'https://en.wikipedia.org/api/rest_v1/page/summary/{topic}',
       paramName: 'topic',
-      paramDescription: 'Topic title (e.g. Python_(programming_language)).',
+      paramDescription: 'Topic title',
     },
   },
 ] as const;
 
-const ACTION_OPTIONS = [
-  { value: 'http_get', label: 'HTTP GET (fetch data from API)' },
-  { value: 'http_post', label: 'HTTP POST (send JSON to webhook / API)' },
-  { value: 'open_url', label: 'Open URL in Google Chrome' },
-];
+interface ActionChoice {
+  readonly value: CustomToolAction;
+  readonly label: string;
+  readonly icon: LucideIcon;
+}
+
+const ACTION_CHOICES: readonly ActionChoice[] = [
+  { value: 'http_get', label: 'GET', icon: Download },
+  { value: 'http_post', label: 'POST', icon: Send },
+  { value: 'open_url', label: 'Chrome', icon: Globe },
+] as const;
 
 export interface CreateToolModalProps {
   readonly isOpen: boolean;
@@ -113,7 +137,7 @@ export function CreateToolModal({
     };
   }, [isOpen, onClose]);
 
-  const previewFunctionName = useMemo(() => slugifyToolName(name || 'my_tool'), [name]);
+  const previewFunctionName = useMemo(() => slugifyToolName(name || 'tool'), [name]);
   const detectedParam = useMemo(
     () => extractTemplateParam(urlTemplate, bodyTemplate),
     [bodyTemplate, urlTemplate],
@@ -138,7 +162,7 @@ export function CreateToolModal({
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const cleanName = name.trim();
-    const nextNameError = cleanName ? null : 'Give your tool a short name.';
+    const nextNameError = cleanName ? null : 'Enter a tool name.';
     const nextUrlError = validateToolUrlTemplate(urlTemplate);
     setNameError(nextNameError);
     setUrlError(nextUrlError);
@@ -174,14 +198,18 @@ export function CreateToolModal({
         aria-labelledby="create-tool-title"
       >
         <div className="create-tool-modal__head">
-          <div>
-            <h2 id="create-tool-title" className="create-tool-modal__title">
-              Create custom tool
-            </h2>
-            <p className="create-tool-modal__subtitle">
-              Add a working API call, webhook, or browser shortcut. The AI always asks for your
-              approval before running it.
-            </p>
+          <div className="create-tool-modal__head-left">
+            <span className="create-tool-modal__icon" aria-hidden="true">
+              <Wrench size={18} strokeWidth={1.75} />
+            </span>
+            <div>
+              <h2 id="create-tool-title" className="create-tool-modal__title">
+                New tool
+              </h2>
+              <p className="create-tool-modal__subtitle">
+                Asks approval before every run.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -193,60 +221,73 @@ export function CreateToolModal({
           </button>
         </div>
 
-        <div className="create-tool-modal__presets">
-          <span className="v2-section-label">Start from:</span>
-          {TOOL_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="v2-template-chip"
-              onClick={() => {
-                applyPreset(preset);
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
+        <div className="create-tool-modal__presets" role="group" aria-label="Starter presets">
+          {TOOL_PRESETS.map((preset) => {
+            const Icon = preset.icon;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className="create-tool-preset"
+                onClick={() => {
+                  applyPreset(preset);
+                }}
+              >
+                <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <form onSubmit={handleSubmit} className="v2-field" style={{ gap: 14 }}>
-          <div className="v2-form-grid">
-            <div className="v2-field">
-              <label htmlFor="custom-tool-name" className="v2-field__label">
-                Tool name
-              </label>
-              <input
-                ref={nameInputRef}
-                id="custom-tool-name"
-                type="text"
-                className="v2-input"
-                placeholder="e.g. Weather Lookup"
-                aria-invalid={Boolean(nameError)}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  if (nameError) setNameError(null);
-                }}
-              />
-              <FieldError message={nameError} />
-            </div>
-
-            <div className="v2-field">
-              <span className="v2-field__label">Action</span>
-              <SelectDropdown
-                ariaLabel="Custom tool action"
-                value={action}
-                options={ACTION_OPTIONS}
-                onChange={(next) => {
-                  setAction(next as CustomToolAction);
-                }}
-              />
-            </div>
+        <form onSubmit={handleSubmit} className="create-tool-modal__form">
+          <div className="create-tool-segmented" role="radiogroup" aria-label="Action type">
+            {ACTION_CHOICES.map((choice) => {
+              const Icon = choice.icon;
+              const isActive = action === choice.value;
+              return (
+                <button
+                  key={choice.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  className={`create-tool-seg-btn${isActive ? ' create-tool-seg-btn--active' : ''}`}
+                  onClick={() => {
+                    setAction(choice.value);
+                  }}
+                >
+                  <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{choice.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="v2-field">
-            <label htmlFor="custom-tool-url" className="v2-field__label">
-              URL template (use {'{query}'} for dynamic input)
+            <label htmlFor="custom-tool-name" className="create-tool-label">
+              <Tag size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>Name</span>
+            </label>
+            <input
+              ref={nameInputRef}
+              id="custom-tool-name"
+              type="text"
+              className="v2-input"
+              placeholder="Weather Lookup"
+              aria-invalid={Boolean(nameError)}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (nameError) setNameError(null);
+              }}
+            />
+            <FieldError message={nameError} />
+          </div>
+
+          <div className="v2-field">
+            <label htmlFor="custom-tool-url" className="create-tool-label">
+              <Link2 size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>URL</span>
             </label>
             <input
               id="custom-tool-url"
@@ -265,12 +306,13 @@ export function CreateToolModal({
 
           {action === 'http_post' && (
             <div className="v2-field">
-              <label htmlFor="custom-tool-body" className="v2-field__label">
-                JSON body template (optional)
+              <label htmlFor="custom-tool-body" className="create-tool-label">
+                <Send size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>JSON body</span>
               </label>
               <textarea
                 id="custom-tool-body"
-                className="v2-textarea v2-input--mono"
+                className="v2-textarea v2-input--mono create-tool-textarea"
                 placeholder='{"query": "{query}"}'
                 value={bodyTemplate}
                 onChange={(event) => {
@@ -280,48 +322,14 @@ export function CreateToolModal({
             </div>
           )}
 
-          <div className="v2-form-grid">
-            <div className="v2-field">
-              <label htmlFor="custom-tool-param" className="v2-field__label">
-                Parameter name {detectedParam ? `(detected: ${detectedParam})` : '(optional)'}
-              </label>
-              <input
-                id="custom-tool-param"
-                type="text"
-                className="v2-input v2-input--mono"
-                placeholder={detectedParam || 'query'}
-                value={paramName}
-                onChange={(event) => {
-                  setParamName(event.target.value);
-                }}
-              />
-            </div>
-
-            <div className="v2-field">
-              <label htmlFor="custom-tool-param-desc" className="v2-field__label">
-                Parameter hint for AI
-              </label>
-              <input
-                id="custom-tool-param-desc"
-                type="text"
-                className="v2-input"
-                placeholder="e.g. City name to look up"
-                value={paramDescription}
-                onChange={(event) => {
-                  setParamDescription(event.target.value);
-                }}
-              />
-            </div>
-          </div>
-
           <div className="v2-field">
-            <label htmlFor="custom-tool-desc" className="v2-field__label">
-              When should the AI use this tool?
+            <label htmlFor="custom-tool-desc" className="create-tool-label">
+              <span>Description</span>
             </label>
             <textarea
               id="custom-tool-desc"
-              className="v2-textarea"
-              placeholder="Explain briefly what this tool returns so the model knows when to call it."
+              className="v2-textarea create-tool-textarea"
+              placeholder="When should the AI use this?"
               value={description}
               onChange={(event) => {
                 setDescription(event.target.value);
@@ -329,24 +337,61 @@ export function CreateToolModal({
             />
           </div>
 
-          <div className="create-tool-modal__preview">
-            <span>
-              Tool function: <strong>{previewFunctionName}</strong>
-            </span>
-            <span>
-              {action === 'open_url'
-                ? 'Opens the resolved URL locally in Google Chrome after your approval.'
-                : 'Sends only the approved request to this URL and returns untrusted data to the AI.'}
-            </span>
-          </div>
+          <details className="create-tool-advanced">
+            <summary className="create-tool-advanced__summary">
+              <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                Advanced{detectedParam ? ` · {${detectedParam}}` : ''}
+              </span>
+            </summary>
+            <div className="v2-form-grid create-tool-advanced__body">
+              <div className="v2-field">
+                <label htmlFor="custom-tool-param" className="create-tool-label">
+                  Parameter
+                </label>
+                <input
+                  id="custom-tool-param"
+                  type="text"
+                  className="v2-input v2-input--mono"
+                  placeholder={detectedParam || 'query'}
+                  value={paramName}
+                  onChange={(event) => {
+                    setParamName(event.target.value);
+                  }}
+                />
+              </div>
+
+              <div className="v2-field">
+                <label htmlFor="custom-tool-param-desc" className="create-tool-label">
+                  Hint
+                </label>
+                <input
+                  id="custom-tool-param-desc"
+                  type="text"
+                  className="v2-input"
+                  placeholder="City name"
+                  value={paramDescription}
+                  onChange={(event) => {
+                    setParamDescription(event.target.value);
+                  }}
+                />
+              </div>
+            </div>
+          </details>
 
           <div className="create-tool-modal__footer">
-            <button type="button" className="v2-btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="v2-btn v2-btn--primary">
-              Create tool
-            </button>
+            <span className="create-tool-fn-pill" title={previewFunctionName}>
+              <Terminal size={12} strokeWidth={1.75} aria-hidden="true" />
+              <span>{previewFunctionName}</span>
+            </span>
+            <div className="create-tool-footer-actions">
+              <button type="button" className="v2-btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="v2-btn v2-btn--primary">
+                Create tool
+              </button>
+            </div>
           </div>
         </form>
       </section>
