@@ -392,6 +392,7 @@ export function ModelsView(): ReactElement {
           </div>
 
           <div className="v2-page__header-actions">
+            <SavedNotice visible={savedVisible} />
             {selectedProvider && (
               <button
                 type="button"
@@ -411,22 +412,19 @@ export function ModelsView(): ReactElement {
                 </span>
               </button>
             )}
-            <span className="ui-save-group">
-              <SavedNotice visible={savedVisible} />
-              <button
-                type="button"
-                className="v2-btn v2-btn--primary"
-                disabled={!nameDraft.trim() || !urlDraft.trim() || isSaving}
-                onClick={() => {
-                  void handleSave();
-                }}
-              >
-                {isSaving && (
-                  <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
-                )}
-                <span>{isSaving ? 'Saving...' : 'Save'}</span>
-              </button>
-            </span>
+            <button
+              type="button"
+              className="v2-btn v2-btn--primary"
+              disabled={!nameDraft.trim() || !urlDraft.trim() || isSaving}
+              onClick={() => {
+                void handleSave();
+              }}
+            >
+              {isSaving && (
+                <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+              )}
+              <span>{isSaving ? 'Saving...' : 'Save'}</span>
+            </button>
           </div>
         </div>
 
