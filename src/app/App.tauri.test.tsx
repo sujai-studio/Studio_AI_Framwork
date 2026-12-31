@@ -511,6 +511,7 @@ describe('App with mocked Tauri runtime (Phase 1 sending & data regressions)', (
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument();
+      expect(callCount).toBe(1);
     });
 
     // Retry buttons must be disabled while streaming, and direct retryLast() must be ignored
