@@ -6,6 +6,7 @@ import {
   AgentsView,
   MemoryView,
   ModelsView,
+  SettingsView,
   ToolsView,
   WorkspaceSidebar,
 } from '../dock';
@@ -14,7 +15,6 @@ import { OrbDevPanel, StageModeOverlay } from '../orb';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { FirstRunModal } from './FirstRunModal';
-import { SettingsModal } from './SettingsModal';
 import { TitleBar } from './TitleBar';
 import '../dock/WorkspaceViews.css';
 import './App.css';
@@ -89,6 +89,7 @@ export function App(): ReactElement {
           {activeScreen === 'tools' && <ToolsView />}
           {activeScreen === 'models' && <ModelsView />}
           {activeScreen === 'memory' && <MemoryView />}
+          {activeScreen === 'settings' && <SettingsView />}
         </div>
       </div>
 
@@ -96,7 +97,6 @@ export function App(): ReactElement {
 
       <StageModeOverlay />
       <SearchChatsModal />
-      <SettingsModal />
       <FirstRunModal />
     </main>
   );

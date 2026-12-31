@@ -74,7 +74,6 @@ export function WorkspaceSidebar(): ReactElement | null {
   const isSidebarOpen = useAppStore((s) => s.isSidebarOpen);
   const activeScreen = useAppStore((s) => s.activeScreen);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
-  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const memoryVersion = useAppStore((s) => s.memoryVersion);
   const userName = useAppStore((s) => s.userName);
 
@@ -265,11 +264,12 @@ export function WorkspaceSidebar(): ReactElement | null {
 
           <button
             type="button"
-            className="v2-sidebar__settings-btn"
+            className={`v2-sidebar__settings-btn${activeScreen === 'settings' ? ' v2-sidebar__settings-btn--active' : ''}`}
             aria-label="Settings"
+            aria-current={activeScreen === 'settings' ? 'page' : undefined}
             title="Settings"
             onClick={() => {
-              setSettingsOpen(true);
+              setActiveScreen('settings');
             }}
           >
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />

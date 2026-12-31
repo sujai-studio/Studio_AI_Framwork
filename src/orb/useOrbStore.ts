@@ -9,13 +9,15 @@ import {
 
 const CUSTOM_ORB_COLOR_KEY = 'studio-ai.orb-color.v2';
 
+const VALID_ORB_COLOR_RE = /^(?:#[0-9a-fA-F]{6}|var\(--palette-[a-z0-9-]+\))$/;
+
 function loadCustomOrbColor(): string | null {
   if (typeof window === 'undefined') {
     return null;
   }
   try {
     const saved = window.localStorage.getItem(CUSTOM_ORB_COLOR_KEY);
-    return saved && /^#[0-9a-fA-F]{6}$/.test(saved) ? saved : null;
+    return saved && VALID_ORB_COLOR_RE.test(saved) ? saved : null;
   } catch {
     return null;
   }
@@ -88,7 +90,7 @@ export const useOrbStore = create<OrbStoreState>()((set) => ({
     set({ reducedMotionOverride });
   },
   setCustomOrbColor: (color) => {
-    const valid = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
+    const valid = color && VALID_ORB_COLOR_RE.test(color) ? color : null;
     if (typeof window !== 'undefined') {
       try {
         if (valid) {

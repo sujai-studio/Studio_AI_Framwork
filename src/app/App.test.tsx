@@ -34,7 +34,7 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /FPS/i })).not.toBeInTheDocument();
   });
 
-  it('toggles between dark and light themes from titlebar and Settings modal', () => {
+  it('toggles between dark and light themes from titlebar and Settings page', () => {
     render(<App />);
 
     const shell = screen.getByRole('main', { name: 'Studio AI shell' });
@@ -42,8 +42,10 @@ describe('App', () => {
     expect(shell).toHaveAttribute('data-theme', 'light');
 
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
-    const themeButton = within(settingsDialog).getByRole('button', { name: 'Switch to dark theme' });
+    const settingsRegion = screen.getByRole('region', { name: 'Settings' });
+    const themeButton = within(settingsRegion).getByRole('button', {
+      name: 'Switch to dark theme',
+    });
     fireEvent.click(themeButton);
     expect(shell).toHaveAttribute('data-theme', 'dark');
   });
@@ -108,6 +110,28 @@ describe('App', () => {
 
     expect(shell).toHaveAttribute('data-easy-reading', 'true');
     expect(document.documentElement).toHaveAttribute('data-easy-reading', 'true');
+  });
+
+  it('supports Orb Colour swatches, Chat History clear confirmation, and First-Run Setup from Settings page', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const settingsRegion = screen.getByRole('region', { name: 'Settings' });
+
+    const graphiteRadio = within(settingsRegion).getByRole('radio', { name: 'Warm graphite' });
+    fireEvent.click(graphiteRadio);
+    expect(graphiteRadio).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Clear' }));
+    expect(
+      within(settingsRegion).getByText(
+        'Clear all messages in the active thread? This cannot be undone.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Confirm clear' }));
+
+    fireEvent.click(within(settingsRegion).getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('dialog', { name: 'First-run setup' })).toBeInTheDocument();
   });
 
   it('switches across workspace screens from the sidebar and opens Stage mode', () => {
