@@ -71,7 +71,7 @@ describe('Registry and persistence stores', () => {
       target: { value: 'Researcher' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByText('Saved "Researcher".')).toBeInTheDocument();
+    expect(screen.getByText('Saved')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Studio Assistant/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Use this agent' }));

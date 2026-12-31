@@ -10,6 +10,7 @@ import {
   setSearchApiKey,
 } from '../adapters';
 import { filterManifests, useRegistryStore } from '../registry';
+import { SavedNotice, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 export function ToolsView(): ReactElement {
@@ -24,6 +25,7 @@ export function ToolsView(): ReactElement {
   const [hasChrome, setHasChrome] = useState<boolean | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [toolsNote, setToolsNote] = useState<string | null>(null);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   useEffect(() => {
     void Promise.all([getAllowedFolder(), hasSearchApiKey(), checkChromeAvailable()])
@@ -187,26 +189,31 @@ export function ToolsView(): ReactElement {
                       setApiKeyDraft(event.target.value);
                     }}
                   />
-                  <button
-                    type="button"
-                    className="v2-btn v2-btn--primary"
-                    disabled={!apiKeyDraft.trim()}
-                    onClick={() => {
-                      void setSearchApiKey(apiKeyDraft)
-                        .then(() => {
-                          setHasSearchKey(true);
-                          setApiKeyDraft('');
-                          setToolsNote('Saved API key to OS keychain.');
-                        })
-                        .catch((err: unknown) => {
-                          setToolsNote(
-                            err instanceof Error ? err.message : 'Failed to save API key.',
-                          );
-                        });
-                    }}
-                  >
-                    Save
-                  </button>
+                  <span className="ui-save-group">
+                    <SavedNotice visible={savedVisible} />
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--primary"
+                      disabled={!apiKeyDraft.trim()}
+                      onClick={() => {
+                        void setSearchApiKey(apiKeyDraft)
+                          .then(() => {
+                            setHasSearchKey(true);
+                            setApiKeyDraft('');
+                            setToolsNote(null);
+                            triggerSaved();
+                          })
+                          .catch((err: unknown) => {
+                            clearSaved();
+                            setToolsNote(
+                              err instanceof Error ? err.message : 'Failed to save API key.',
+                            );
+                          });
+                      }}
+                    >
+                      Save
+                    </button>
+                  </span>
                   {hasSearchKey && (
                     <button
                       type="button"

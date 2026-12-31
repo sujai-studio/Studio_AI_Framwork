@@ -4,6 +4,7 @@ import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { SavedNotice, useSavedNotice } from '../ui';
 import './SettingsView.css';
 
 interface OrbSwatch {
@@ -58,6 +59,7 @@ export function SettingsView(): ReactElement {
   const setUserName = useAppStore((s) => s.setUserName);
 
   const [nameDraft, setNameDraft] = useState(userName);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   useEffect(() => {
     setNameDraft(userName);
@@ -145,12 +147,13 @@ export function SettingsView(): ReactElement {
       return;
     }
     setUserName(trimmed);
-    showFeedback('Name saved locally');
+    triggerSaved();
   };
 
   const handleClearName = (): void => {
     setNameDraft('');
     setUserName('');
+    clearSaved();
     showFeedback('Local name removed');
   };
 
@@ -231,14 +234,17 @@ export function SettingsView(): ReactElement {
                     }
                   }}
                 />
-                <button
-                  type="button"
-                  className="v2-settings-btn v2-settings-btn--primary"
-                  disabled={!nameDraft.trim()}
-                  onClick={handleSaveName}
-                >
-                  Save
-                </button>
+                <span className="ui-save-group">
+                  <SavedNotice visible={savedVisible} />
+                  <button
+                    type="button"
+                    className="v2-settings-btn v2-settings-btn--primary"
+                    disabled={!nameDraft.trim()}
+                    onClick={handleSaveName}
+                  >
+                    Save
+                  </button>
+                </span>
                 <button
                   type="button"
                   className="v2-settings-btn"

@@ -8,7 +8,7 @@ import {
   type ProviderPreset,
 } from '../core';
 import { useRegistryStore } from '../registry';
-import { SelectDropdown } from '../ui';
+import { SavedNotice, SelectDropdown, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 const PRESET_OPTIONS = PROVIDER_PRESETS.map((item) => ({
@@ -38,6 +38,7 @@ export function ModelsView(): ReactElement {
   const [testResults, setTestResults] = useState<Record<string, ConnectionTestResult>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   const activeModel = useMemo(
     () => resolveActiveProviderModel(preferredModel),
@@ -105,8 +106,10 @@ export function ModelsView(): ReactElement {
         });
       }
       setKeyDraft('');
+      triggerSaved();
       await refreshAllModels();
     } catch (err) {
+      clearSaved();
       setFormError(err instanceof Error ? err.message : 'Failed to save provider.');
     }
   };
@@ -231,16 +234,19 @@ export function ModelsView(): ReactElement {
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                className="v2-btn v2-btn--primary"
-                disabled={!nameDraft.trim() || !urlDraft.trim()}
-                onClick={() => {
-                  void handleSave();
-                }}
-              >
-                Save
-              </button>
+              <span className="ui-save-group">
+                <SavedNotice visible={savedVisible} />
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  disabled={!nameDraft.trim() || !urlDraft.trim()}
+                  onClick={() => {
+                    void handleSave();
+                  }}
+                >
+                  Save
+                </button>
+              </span>
             </div>
           </div>
 

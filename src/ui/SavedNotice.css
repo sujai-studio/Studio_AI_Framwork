@@ -1,0 +1,32 @@
+.ui-save-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ui-saved-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+  justify-content: flex-end;
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 220ms ease-out;
+}
+
+.ui-saved-notice--visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-saved-notice {
+    transition: none;
+  }
+}

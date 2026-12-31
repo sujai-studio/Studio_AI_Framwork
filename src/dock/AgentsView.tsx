@@ -9,7 +9,7 @@ import {
 } from '../core';
 import { isToolAllowedByManifests } from '../chat/toolRunner';
 import { useAgentStore, useRegistryStore } from '../registry';
-import { SelectDropdown } from '../ui';
+import { SavedNotice, SelectDropdown, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 export function AgentsView(): ReactElement {
@@ -24,7 +24,7 @@ export function AgentsView(): ReactElement {
   const providerModels = useRegistryStore((s) => s.providerModels);
 
   const [query, setQuery] = useState('');
-  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hasSearchKey, setHasSearchKey] = useState<boolean | null>(null);
   const [hasAllowedFolder, setHasAllowedFolder] = useState<boolean | null>(null);
@@ -90,12 +90,12 @@ export function AgentsView(): ReactElement {
     setModelDraft('');
     setInstructionsDraft('Be calm, concise, and direct.');
     setToolsDraft([...AVAILABLE_TOOL_NAMES]);
-    setSaveNote(null);
+    clearSaved();
     setConfirmDelete(false);
   };
 
   const toggleTool = (toolName: string): void => {
-    setSaveNote(null);
+    clearSaved();
     setToolsDraft((prev) =>
       prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName],
     );
@@ -124,7 +124,7 @@ export function AgentsView(): ReactElement {
       };
       updateAgent(updated);
     }
-    setSaveNote(`Saved "${cleanName}".`);
+    triggerSaved();
   };
 
   const isDefault = selectedAgent?.id === DEFAULT_AGENT.id;
@@ -172,7 +172,7 @@ export function AgentsView(): ReactElement {
                   className={`v2-list-card${isSelected ? ' v2-list-card--active' : ''}`}
                   onClick={() => {
                     setSelectedId(agent.id);
-                    setSaveNote(null);
+                    clearSaved();
                     setConfirmDelete(false);
                   }}
                 >
@@ -239,7 +239,7 @@ export function AgentsView(): ReactElement {
                 value={nameDraft}
                 onChange={(event) => {
                   setNameDraft(event.target.value);
-                  setSaveNote(null);
+                  clearSaved();
                 }}
               />
             </div>
@@ -252,7 +252,7 @@ export function AgentsView(): ReactElement {
                 options={modelOptions}
                 onChange={(next) => {
                   setModelDraft(next);
-                  setSaveNote(null);
+                  clearSaved();
                 }}
               />
             </div>
@@ -269,7 +269,7 @@ export function AgentsView(): ReactElement {
               value={instructionsDraft}
               onChange={(event) => {
                 setInstructionsDraft(event.target.value);
-                setSaveNote(null);
+                clearSaved();
               }}
             />
           </div>
@@ -320,12 +320,6 @@ export function AgentsView(): ReactElement {
             </div>
           </div>
 
-          {saveNote && (
-            <p className="v2-list-card__desc" role="status">
-              {saveNote}
-            </p>
-          )}
-
           <div className="v2-detail-footer">
             {confirmDelete && selectedAgent && !isDefault ? (
               <div className="v2-page__header-actions">
@@ -336,7 +330,7 @@ export function AgentsView(): ReactElement {
                     deleteAgent(selectedAgent.id);
                     setSelectedId(DEFAULT_AGENT.id);
                     setConfirmDelete(false);
-                    setSaveNote(null);
+                    clearSaved();
                   }}
                 >
                   Confirm delete
@@ -365,14 +359,17 @@ export function AgentsView(): ReactElement {
               </button>
             )}
 
-            <button
-              type="button"
-              className="v2-btn v2-btn--primary"
-              disabled={!nameDraft.trim()}
-              onClick={handleSave}
-            >
-              Save
-            </button>
+            <span className="ui-save-group">
+              <SavedNotice visible={savedVisible} />
+              <button
+                type="button"
+                className="v2-btn v2-btn--primary"
+                disabled={!nameDraft.trim()}
+                onClick={handleSave}
+              >
+                Save
+              </button>
+            </span>
           </div>
         </div>
       </div>

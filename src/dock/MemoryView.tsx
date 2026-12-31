@@ -9,6 +9,7 @@ import {
   type MemoryRecord,
 } from '../adapters';
 import { useAppStore } from '../store';
+import { SavedNotice, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 export function MemoryView(): ReactElement {
@@ -21,6 +22,7 @@ export function MemoryView(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   const loadAll = (): void => {
     void listMemories()
@@ -84,9 +86,11 @@ export function MemoryView(): ReactElement {
           setMemories((prev) => [created, ...prev]);
           setSelectedId(created.id);
           setError(null);
+          triggerSaved();
           bumpMemoryVersion();
         })
         .catch((err: unknown) => {
+          clearSaved();
           setError(err instanceof Error ? err.message : 'Failed to save memory.');
         });
     } else {
@@ -94,8 +98,10 @@ export function MemoryView(): ReactElement {
         .then((updated) => {
           setMemories((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
           setError(null);
+          triggerSaved();
         })
         .catch((err: unknown) => {
+          clearSaved();
           setError(err instanceof Error ? err.message : 'Failed to update memory.');
         });
     }
@@ -308,14 +314,17 @@ export function MemoryView(): ReactElement {
               <span />
             )}
 
-            <button
-              type="button"
-              className="v2-btn v2-btn--primary"
-              disabled={!keyDraft.trim() || !contentDraft.trim()}
-              onClick={handleSave}
-            >
-              Save
-            </button>
+            <span className="ui-save-group">
+              <SavedNotice visible={savedVisible} />
+              <button
+                type="button"
+                className="v2-btn v2-btn--primary"
+                disabled={!keyDraft.trim() || !contentDraft.trim()}
+                onClick={handleSave}
+              >
+                Save
+              </button>
+            </span>
           </div>
         </div>
       </div>
