@@ -135,18 +135,23 @@ export function WorkspaceSidebar(): ReactElement | null {
     return null;
   }
 
+  const closeIfNarrow = (): void => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 820) {
+      setSidebarOpen(false);
+    }
+  };
+
   const handleOpenThread = (threadId: string): void => {
     void selectThread(threadId).then(() => {
       setActiveScreen('conversation');
-      if (typeof window !== 'undefined' && window.innerWidth <= 820) {
-        setSidebarOpen(false);
-      }
+      closeIfNarrow();
     });
   };
 
   const handleNewChat = (): void => {
     void startNewChat().then(() => {
       setActiveScreen('start');
+      closeIfNarrow();
     });
   };
 
@@ -249,6 +254,7 @@ export function WorkspaceSidebar(): ReactElement | null {
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   setActiveScreen(item.id);
+                  closeIfNarrow();
                 }}
               >
                 <span className="v2-sidebar__nav-left">
@@ -268,6 +274,7 @@ export function WorkspaceSidebar(): ReactElement | null {
           className="v2-sidebar__model-pill"
           onClick={() => {
             setActiveScreen('models');
+            closeIfNarrow();
           }}
         >
           <span className="v2-sidebar__model-name">
@@ -300,6 +307,7 @@ export function WorkspaceSidebar(): ReactElement | null {
             title="Settings"
             onClick={() => {
               setActiveScreen('settings');
+              closeIfNarrow();
             }}
           >
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
