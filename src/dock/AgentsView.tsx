@@ -1,11 +1,13 @@
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { getAllowedFolder, hasSearchApiKey } from '../adapters';
 import {
   AVAILABLE_TOOL_NAMES,
   DEFAULT_AGENT,
   TOOL_LABELS,
   type AgentProfile,
 } from '../core';
+import { isToolAllowedByManifests } from '../chat/toolRunner';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { SelectDropdown } from '../ui';
 import './WorkspaceViews.css';
@@ -18,15 +20,29 @@ export function AgentsView(): ReactElement {
   const updateAgent = useAgentStore((s) => s.updateAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
 
+  const manifests = useRegistryStore((s) => s.manifests);
   const providerModels = useRegistryStore((s) => s.providerModels);
 
   const [query, setQuery] = useState('');
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [hasSearchKey, setHasSearchKey] = useState<boolean | null>(null);
+  const [hasAllowedFolder, setHasAllowedFolder] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<string>(activeAgentId || DEFAULT_AGENT.id);
   const [nameDraft, setNameDraft] = useState('');
   const [modelDraft, setModelDraft] = useState<string>('');
   const [instructionsDraft, setInstructionsDraft] = useState('');
   const [toolsDraft, setToolsDraft] = useState<string[]>([...AVAILABLE_TOOL_NAMES]);
+
+  useEffect(() => {
+    void Promise.all([
+      hasSearchApiKey().catch(() => false),
+      getAllowedFolder().catch(() => null),
+    ]).then(([hasKey, folder]) => {
+      setHasSearchKey(hasKey);
+      setHasAllowedFolder(Boolean(folder));
+    });
+  }, []);
 
   const filteredAgents = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -47,19 +63,23 @@ export function AgentsView(): ReactElement {
       setModelDraft(selectedAgent.model ?? '');
       setInstructionsDraft(selectedAgent.instructions);
       setToolsDraft([...selectedAgent.allowedTools]);
+      setConfirmDelete(false);
     }
   }, [selectedAgent]);
 
-  const modelOptions = useMemo(
-    () => [
+  const modelOptions = useMemo(() => {
+    const list = [
       { value: '', label: 'Use current model' },
       ...providerModels.map((m) => ({
         value: `${m.providerId}::${m.id}`,
         label: `${m.name} (${m.isLocal ? 'Local' : 'Cloud'})`,
       })),
-    ],
-    [providerModels],
-  );
+    ];
+    if (modelDraft && !list.some((opt) => opt.value === modelDraft)) {
+      list.push({ value: modelDraft, label: `${modelDraft} (Saved)` });
+    }
+    return list;
+  }, [modelDraft, providerModels]);
 
   const handleNewAgent = (): void => {
     setSelectedId('new');
@@ -67,9 +87,12 @@ export function AgentsView(): ReactElement {
     setModelDraft('');
     setInstructionsDraft('Be calm, concise, and direct.');
     setToolsDraft([...AVAILABLE_TOOL_NAMES]);
+    setSaveNote(null);
+    setConfirmDelete(false);
   };
 
   const toggleTool = (toolName: string): void => {
+    setSaveNote(null);
     setToolsDraft((prev) =>
       prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName],
     );
@@ -146,6 +169,8 @@ export function AgentsView(): ReactElement {
                   className={`v2-list-card${isSelected ? ' v2-list-card--active' : ''}`}
                   onClick={() => {
                     setSelectedId(agent.id);
+                    setSaveNote(null);
+                    setConfirmDelete(false);
                   }}
                 >
                   <div className="v2-list-card__top">
@@ -211,6 +236,7 @@ export function AgentsView(): ReactElement {
                 value={nameDraft}
                 onChange={(event) => {
                   setNameDraft(event.target.value);
+                  setSaveNote(null);
                 }}
               />
             </div>
@@ -223,6 +249,7 @@ export function AgentsView(): ReactElement {
                 options={modelOptions}
                 onChange={(next) => {
                   setModelDraft(next);
+                  setSaveNote(null);
                 }}
               />
             </div>
@@ -239,6 +266,7 @@ export function AgentsView(): ReactElement {
               value={instructionsDraft}
               onChange={(event) => {
                 setInstructionsDraft(event.target.value);
+                setSaveNote(null);
               }}
             />
           </div>
@@ -248,6 +276,15 @@ export function AgentsView(): ReactElement {
             <div className="v2-sublist">
               {AVAILABLE_TOOL_NAMES.map((toolName) => {
                 const enabled = toolsDraft.includes(toolName);
+                const allowedInTools = isToolAllowedByManifests(toolName, manifests);
+                const setupHint = !allowedInTools
+                  ? 'Turned off in Tools'
+                  : toolName === 'web_search' && hasSearchKey === false
+                    ? 'Needs Brave API key in Tools'
+                    : (toolName === 'list_files' || toolName === 'read_file') &&
+                        hasAllowedFolder === false
+                      ? 'Needs folder in Tools'
+                      : null;
                 return (
                   <button
                     key={toolName}
@@ -259,7 +296,14 @@ export function AgentsView(): ReactElement {
                       toggleTool(toolName);
                     }}
                   >
-                    <span className="v2-list-card__title">{TOOL_LABELS[toolName]}</span>
+                    <span className="v2-list-card__title">
+                      {TOOL_LABELS[toolName]}
+                      {setupHint ? (
+                        <span className="v2-list-card__meta" style={{ marginLeft: 8 }}>
+                          · {setupHint}
+                        </span>
+                      ) : null}
+                    </span>
                     {enabled ? (
                       <Check size={14} strokeWidth={2} aria-hidden="true" />
                     ) : (
@@ -278,20 +322,43 @@ export function AgentsView(): ReactElement {
           )}
 
           <div className="v2-detail-footer">
-            <button
-              type="button"
-              className="v2-btn"
-              disabled={!selectedAgent || isDefault}
-              onClick={() => {
-                if (selectedAgent && !isDefault) {
-                  deleteAgent(selectedAgent.id);
-                  setSelectedId(DEFAULT_AGENT.id);
-                }
-              }}
-            >
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>Delete agent</span>
-            </button>
+            {confirmDelete && selectedAgent && !isDefault ? (
+              <div className="v2-page__header-actions">
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--danger"
+                  onClick={() => {
+                    deleteAgent(selectedAgent.id);
+                    setSelectedId(DEFAULT_AGENT.id);
+                    setConfirmDelete(false);
+                    setSaveNote(null);
+                  }}
+                >
+                  Confirm delete
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="v2-btn"
+                disabled={!selectedAgent || isDefault}
+                onClick={() => {
+                  setConfirmDelete(true);
+                }}
+              >
+                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>Delete agent</span>
+              </button>
+            )}
 
             <button
               type="button"

@@ -757,7 +757,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         hasSearchKey: webSearchManifestEnabled && hasSearchKey,
         toolsEnabled: effectiveToolsEnabled,
         folderToolsEnabled,
+        webSearchEnabled: webSearchManifestEnabled,
         memoryEnabled,
+        agentAllowedTools: activeAgent.allowedTools,
         memories: relevantMemories,
       });
 

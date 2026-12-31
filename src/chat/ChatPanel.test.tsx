@@ -289,6 +289,7 @@ describe('ChatPanel', () => {
     });
     expect(prompt).toContain('"Studio_AI"');
     expect(prompt).not.toContain('\\\\?\\');
+    expect(prompt).toContain('no Brave Search API key is saved in Tools yet');
 
     useChatStore.setState({
       messages: [

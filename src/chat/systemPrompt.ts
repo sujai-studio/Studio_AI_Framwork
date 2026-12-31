@@ -8,7 +8,9 @@ export interface SystemPromptOptions {
   hasSearchKey: boolean;
   toolsEnabled: boolean;
   folderToolsEnabled?: boolean;
+  webSearchEnabled?: boolean;
   memoryEnabled?: boolean;
+  agentAllowedTools?: readonly string[];
   memories: readonly MemoryRecord[];
 }
 
@@ -23,7 +25,10 @@ export function getShortFolderName(folderPath: string | null): string | null {
 
 export function buildSystemPrompt(options: SystemPromptOptions): string {
   const folderToolsEnabled = options.folderToolsEnabled ?? true;
+  const webSearchEnabled = options.webSearchEnabled ?? true;
   const memoryEnabled = options.memoryEnabled ?? true;
+  const webSearchAllowedByAgent =
+    !options.agentAllowedTools || options.agentAllowedTools.includes('web_search');
   const shortFolder = folderToolsEnabled ? getShortFolderName(options.allowedFolder) : null;
 
   const capabilities: string[] = ['- Local chat with streaming replies.'];
@@ -41,12 +46,20 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
         );
       } else {
         capabilities.push(
-          '- No folder is connected yet. The user can choose one in the Tools dock for read-only `list_files` and `read_file` access.',
+          '- No folder is connected yet. The user can choose one in Tools for read-only `list_files` and `read_file` access.',
         );
       }
     }
-    if (options.hasSearchKey) {
+    if (!webSearchAllowedByAgent) {
+      capabilities.push('- Web search is disabled for the active agent in Agents settings.');
+    } else if (!webSearchEnabled) {
+      capabilities.push('- Web search is turned off in Tools.');
+    } else if (options.hasSearchKey) {
       capabilities.push('- Web search (`web_search`, needs user Approve click).');
+    } else {
+      capabilities.push(
+        '- Web search (`web_search`) is currently unavailable because no Brave Search API key is saved in Tools yet. If asked why web search cannot be used, tell the user to add a Brave Search API key in Tools.',
+      );
     }
   }
 

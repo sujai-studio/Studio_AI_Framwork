@@ -1,5 +1,8 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../adapters';
+import { AgentsView } from '../dock';
 import { useAppStore } from '../store';
 import { DEFAULT_PROVIDERS, SAMPLE_MANIFESTS, useAgentStore, useRegistryStore } from './index';
 
@@ -8,6 +11,8 @@ describe('Registry and persistence stores', () => {
     window.localStorage.clear();
     vi.restoreAllMocks();
     vi.spyOn(adapters, 'hasProviderKey').mockResolvedValue(false);
+    vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValue(false);
+    vi.spyOn(adapters, 'getAllowedFolder').mockResolvedValue(null);
     useRegistryStore.setState({
       manifests: SAMPLE_MANIFESTS,
       providers: [...DEFAULT_PROVIDERS],
@@ -52,5 +57,29 @@ describe('Registry and persistence stores', () => {
 
     useAgentStore.getState().deleteAgent(created.id);
     expect(window.localStorage.getItem('studio-ai.active-agent.v1')).not.toBe(created.id);
+  });
+
+  it('creates, edits, activates, shows tool setup hints, and deletes agents in AgentsView', async () => {
+    render(createElement(AgentsView));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Needs Brave API key in Tools/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Researcher' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Saved "Researcher".')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Studio Assistant/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this agent' }));
+    expect(useAgentStore.getState().activeAgentId).toBe('agent.default');
+
+    fireEvent.click(screen.getByRole('button', { name: /Researcher/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    expect(useAgentStore.getState().agents.some((a) => a.name === 'Researcher')).toBe(false);
   });
 });
