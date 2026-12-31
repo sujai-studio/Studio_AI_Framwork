@@ -45,7 +45,7 @@ import {
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
-import { SelectDropdown } from '../ui';
+import { SelectDropdown, StatusBanner } from '../ui';
 import { getBrowserApprovalTitle, getToolRiskLabel, isBrowserTool } from './browserTools';
 import { MarkdownContent } from './MarkdownContent';
 import {
@@ -104,7 +104,6 @@ export function ChatPanel(): ReactElement {
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmAction, setConfirmAction] = useState<'clear' | 'delete' | null>(null);
-  const [dismissLegacyBanner, setDismissLegacyBanner] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [replyTo, setReplyTo] = useState<{ id: string; snippet: string } | null>(null);
@@ -184,10 +183,7 @@ export function ChatPanel(): ReactElement {
 
   const activeModelValue = activeModel ? `${activeModel.providerId}::${activeModel.id}` : '';
   const showThinkToggle = useMemo(() => supportsThinkToggle(activeModel), [activeModel]);
-  const showLegacyBanner = useMemo(
-    () => !dismissLegacyBanner && hasLegacyLeakedHistory(messages),
-    [dismissLegacyBanner, messages],
-  );
+  const showLegacyBanner = useMemo(() => hasLegacyLeakedHistory(messages), [messages]);
 
   const voiceCaps = useMemo(() => getVoiceCapabilities(), []);
 
@@ -666,29 +662,14 @@ export function ChatPanel(): ReactElement {
       </header>
 
       {showLegacyBanner && (
-        <div className="chat-panel__legacy-banner" role="status">
-          <span>Older saved replies may include leaked reasoning.</span>
-          <div className="chat-step__actions">
-            <button
-              type="button"
-              className="chat-msg__action-btn"
-              onClick={() => {
-                clearHistory();
-              }}
-            >
-              Clear old chat
-            </button>
-            <button
-              type="button"
-              className="chat-step__deny"
-              onClick={() => {
-                setDismissLegacyBanner(true);
-              }}
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <StatusBanner
+          variant="warning"
+          message="Older saved replies may include leaked reasoning."
+          actionLabel="Clear old chat"
+          onAction={() => {
+            clearHistory();
+          }}
+        />
       )}
 
       {pendingCloudConsent && (

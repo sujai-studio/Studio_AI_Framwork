@@ -13,8 +13,50 @@ import {
 } from '../adapters';
 import { filterManifests, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
-import { SavedNotice, useSavedNotice } from '../ui';
+import {
+  EmptyState,
+  FieldError,
+  SavedNotice,
+  StatusBanner,
+  StatusChip,
+  pushToast,
+  useSavedNotice,
+  type StatusChipVariant,
+} from '../ui';
 import './WorkspaceViews.css';
+
+interface ToolStatus {
+  readonly variant: StatusChipVariant;
+  readonly label: string;
+}
+
+function getToolStatus(
+  tool: { id: string; enabled: boolean; comingSoon?: boolean },
+  allowedFolder: string | null,
+  hasSearchKey: boolean,
+  hasChrome: boolean | null,
+  hasBrowserAgent: boolean | null,
+): ToolStatus {
+  if (tool.comingSoon) {
+    return { variant: 'info', label: 'Coming soon' };
+  }
+  if (!tool.enabled) {
+    return { variant: 'disabled', label: 'Disabled' };
+  }
+  if (tool.id === 'tool.workspace-files' && !allowedFolder) {
+    return { variant: 'needs-setup', label: 'Needs setup' };
+  }
+  if (tool.id === 'tool.web-search' && !hasSearchKey) {
+    return { variant: 'needs-setup', label: 'Needs setup' };
+  }
+  if (tool.id === 'tool.chrome-browser' && hasChrome === false) {
+    return { variant: 'needs-setup', label: 'Needs setup' };
+  }
+  if (tool.id === 'tool.browser-agent' && hasBrowserAgent === false) {
+    return { variant: 'needs-setup', label: 'Needs setup' };
+  }
+  return { variant: 'ready', label: 'Ready' };
+}
 
 export function ToolsView(): ReactElement {
   const manifests = useRegistryStore((s) => s.manifests);
@@ -30,7 +72,8 @@ export function ToolsView(): ReactElement {
   const [hasChrome, setHasChrome] = useState<boolean | null>(null);
   const [hasBrowserAgent, setHasBrowserAgent] = useState<boolean | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
-  const [toolsNote, setToolsNote] = useState<string | null>(null);
+  const [panelError, setPanelError] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
   const { savedVisible, triggerSaved, clearSaved } = useSavedNotice();
 
   useEffect(() => {
@@ -45,9 +88,10 @@ export function ToolsView(): ReactElement {
         setHasSearchKey(hasKey);
         setHasChrome(chromeOk);
         setHasBrowserAgent(browserOk);
+        setPanelError(null);
       })
       .catch((err: unknown) => {
-        setToolsNote(err instanceof Error ? err.message : 'Failed to load tool status.');
+        setPanelError(err instanceof Error ? err.message : 'Failed to load tool status.');
       });
   }, []);
 
@@ -55,6 +99,10 @@ export function ToolsView(): ReactElement {
     () => toolManifests.find((t) => t.id === selectedId) ?? toolManifests[0],
     [selectedId, toolManifests],
   );
+
+  const selectedStatus = selectedTool
+    ? getToolStatus(selectedTool, allowedFolder, hasSearchKey, hasChrome, hasBrowserAgent)
+    : null;
 
   return (
     <section className="v2-page" aria-label="Tools">
@@ -65,73 +113,67 @@ export function ToolsView(): ReactElement {
         </div>
       </header>
 
+      {panelError && <StatusBanner variant="error" message={panelError} />}
+
       <div className="v2-page__split">
         <div className="v2-page__list-col">
-          {toolManifests.map((tool) => (
-            <div
-              key={tool.id}
-              className={`v2-list-card${selectedTool?.id === tool.id ? ' v2-list-card--active' : ''}`}
-            >
-              <div className="v2-list-card__top">
-                <button
-                  type="button"
-                  className="rail-chat-row__select"
-                  onClick={() => {
-                    setSelectedId(tool.id);
-                    setToolsNote(null);
-                  }}
+          {toolManifests.length === 0 ? (
+            <EmptyState title="No tools available" />
+          ) : (
+            toolManifests.map((tool) => {
+              const status = getToolStatus(
+                tool,
+                allowedFolder,
+                hasSearchKey,
+                hasChrome,
+                hasBrowserAgent,
+              );
+              return (
+                <div
+                  key={tool.id}
+                  className={`v2-list-card${selectedTool?.id === tool.id ? ' v2-list-card--active' : ''}`}
                 >
-                  <span className="v2-list-card__title">{tool.name}</span>
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={tool.enabled}
-                  aria-label={`Toggle ${tool.name}`}
-                  className={`v2-btn${tool.enabled ? ' v2-btn--primary' : ''}`}
-                  disabled={tool.comingSoon}
-                  onClick={() => {
-                    toggleManifest(tool.id);
-                  }}
-                >
-                  {tool.enabled ? 'On' : 'Off'}
-                </button>
-              </div>
-              <span className="v2-list-card__desc">
-                {tool.comingSoon
-                  ? 'Coming soon'
-                  : !tool.enabled
-                    ? 'Disabled'
-                    : tool.id === 'tool.workspace-files' && !allowedFolder
-                      ? 'Needs setup'
-                      : tool.id === 'tool.web-search' && !hasSearchKey
-                        ? 'Needs setup'
-                        : tool.id === 'tool.chrome-browser' && hasChrome === false
-                          ? 'Needs setup'
-                          : 'Ready'}
-              </span>
-            </div>
-          ))}
+                  <div className="v2-list-card__top">
+                    <button
+                      type="button"
+                      className="rail-chat-row__select"
+                      onClick={() => {
+                        setSelectedId(tool.id);
+                        setPanelError(null);
+                        setKeyError(null);
+                      }}
+                    >
+                      <span className="v2-list-card__title">{tool.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={tool.enabled}
+                      aria-label={`Toggle ${tool.name}`}
+                      className={`v2-btn${tool.enabled ? ' v2-btn--primary' : ''}`}
+                      disabled={tool.comingSoon}
+                      onClick={() => {
+                        toggleManifest(tool.id);
+                      }}
+                    >
+                      {tool.enabled ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                  <StatusChip variant={status.variant} label={status.label} />
+                </div>
+              );
+            })
+          )}
         </div>
 
-        {selectedTool && (
+        {selectedTool && selectedStatus && (
           <div className="v2-detail-card">
             <div className="v2-detail-card__head">
               <div>
                 <h2 className="v2-detail-card__title">{selectedTool.name}</h2>
                 <p className="v2-detail-card__desc">{selectedTool.description}</p>
               </div>
-              <span className="v2-badge">
-                {!selectedTool.enabled
-                  ? 'Disabled'
-                  : selectedTool.id === 'tool.workspace-files' && !allowedFolder
-                    ? 'Needs setup'
-                    : selectedTool.id === 'tool.web-search' && !hasSearchKey
-                      ? 'Needs setup'
-                      : selectedTool.id === 'tool.chrome-browser' && hasChrome === false
-                        ? 'Needs setup'
-                        : 'Ready'}
-              </span>
+              <StatusChip variant={selectedStatus.variant} label={selectedStatus.label} />
             </div>
 
             {selectedTool.id === 'tool.workspace-files' && (
@@ -150,11 +192,11 @@ export function ToolsView(): ReactElement {
                           .then((folder) => {
                             if (folder) {
                               setAllowedFolder(folder);
-                              setToolsNote(null);
+                              setPanelError(null);
                             }
                           })
                           .catch((err: unknown) => {
-                            setToolsNote(
+                            setPanelError(
                               err instanceof Error ? err.message : 'Failed to select folder.',
                             );
                           });
@@ -170,10 +212,14 @@ export function ToolsView(): ReactElement {
                           void clearAllowedFolder()
                             .then(() => {
                               setAllowedFolder(null);
-                              setToolsNote('Cleared connected folder.');
+                              setPanelError(null);
+                              pushToast({
+                                variant: 'success',
+                                message: 'Cleared connected folder',
+                              });
                             })
                             .catch((err: unknown) => {
-                              setToolsNote(
+                              setPanelError(
                                 err instanceof Error ? err.message : 'Failed to clear folder.',
                               );
                             });
@@ -199,8 +245,12 @@ export function ToolsView(): ReactElement {
                     className="v2-input v2-input--mono"
                     placeholder="Enter Brave Search API key..."
                     value={apiKeyDraft}
+                    aria-invalid={keyError ? true : undefined}
                     onChange={(event) => {
                       setApiKeyDraft(event.target.value);
+                      if (keyError) {
+                        setKeyError(null);
+                      }
                     }}
                   />
                   <span className="ui-save-group">
@@ -214,12 +264,12 @@ export function ToolsView(): ReactElement {
                           .then(() => {
                             setHasSearchKey(true);
                             setApiKeyDraft('');
-                            setToolsNote(null);
+                            setKeyError(null);
                             triggerSaved();
                           })
                           .catch((err: unknown) => {
                             clearSaved();
-                            setToolsNote(
+                            setKeyError(
                               err instanceof Error ? err.message : 'Failed to save API key.',
                             );
                           });
@@ -236,10 +286,14 @@ export function ToolsView(): ReactElement {
                         void deleteSearchApiKey()
                           .then(() => {
                             setHasSearchKey(false);
-                            setToolsNote('Removed API key from OS keychain.');
+                            setKeyError(null);
+                            pushToast({
+                              variant: 'success',
+                              message: 'Removed API key from OS keychain',
+                            });
                           })
                           .catch((err: unknown) => {
-                            setToolsNote(
+                            setKeyError(
                               err instanceof Error ? err.message : 'Failed to remove API key.',
                             );
                           });
@@ -249,6 +303,7 @@ export function ToolsView(): ReactElement {
                     </button>
                   )}
                 </div>
+                <FieldError message={keyError} />
               </div>
             )}
 
@@ -271,10 +326,14 @@ export function ToolsView(): ReactElement {
                       onClick={() => {
                         void openInChrome('https://www.google.com')
                           .then((msg) => {
-                            setToolsNote(msg);
+                            setPanelError(null);
+                            pushToast({
+                              variant: 'success',
+                              message: msg || 'Opened Google Chrome',
+                            });
                           })
                           .catch((err: unknown) => {
-                            setToolsNote(
+                            setPanelError(
                               err instanceof Error ? err.message : 'Failed to open Google Chrome.',
                             );
                           });
@@ -305,10 +364,14 @@ export function ToolsView(): ReactElement {
                       onClick={() => {
                         void browserClose()
                           .then((msg) => {
-                            setToolsNote(msg);
+                            setPanelError(null);
+                            pushToast({
+                              variant: 'success',
+                              message: msg || 'Browser session closed',
+                            });
                           })
                           .catch((err: unknown) => {
-                            setToolsNote(
+                            setPanelError(
                               err instanceof Error ? err.message : 'Failed to close browser.',
                             );
                           });
@@ -340,8 +403,6 @@ export function ToolsView(): ReactElement {
                 </div>
               </div>
             )}
-
-            {toolsNote && <span className="v2-list-card__desc">{toolsNote}</span>}
 
             <div className="v2-privacy-grid">
               <div className="v2-privacy-col">

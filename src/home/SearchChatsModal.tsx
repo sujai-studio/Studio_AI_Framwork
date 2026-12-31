@@ -2,6 +2,7 @@ import { MessageSquare, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useChatStore } from '../chat';
 import { useAppStore } from '../store';
+import { EmptyState } from '../ui';
 import './SearchChatsModal.css';
 
 export function SearchChatsModal(): ReactElement | null {
@@ -124,11 +125,14 @@ export function SearchChatsModal(): ReactElement | null {
 
         <div className="search-modal__list" role="listbox" aria-label="Matching chats">
           {filteredThreads.length === 0 ? (
-            <div className="search-modal__empty">
-              {threads.length === 0
-                ? 'No chats yet. Start a conversation from Home.'
-                : 'No chats match your search.'}
-            </div>
+            <EmptyState
+              title={threads.length === 0 ? 'No chats yet' : 'No chats match your search'}
+              description={
+                threads.length === 0
+                  ? 'Start a conversation from Home.'
+                  : 'Try a different search term.'
+              }
+            />
           ) : (
             filteredThreads.map((thread, index) => {
               const isSelected = index === selectedIndex;

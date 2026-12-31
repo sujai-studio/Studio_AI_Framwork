@@ -1,14 +1,24 @@
-import { Activity, Plus, Trash2 } from 'lucide-react';
+import { Activity, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import {
   getPresetMeta,
+  pluralize,
   PROVIDER_PRESETS,
   type ConnectionTestResult,
   type ProviderPreset,
 } from '../core';
 import { useAgentStore, useRegistryStore } from '../registry';
-import { SavedNotice, SelectDropdown, useSavedNotice } from '../ui';
+import {
+  EmptyState,
+  FieldError,
+  pushToast,
+  SavedNotice,
+  SelectDropdown,
+  StatusBanner,
+  StatusChip,
+  useSavedNotice,
+} from '../ui';
 import './WorkspaceViews.css';
 
 const PRESET_OPTIONS = PROVIDER_PRESETS.map((item) => ({
@@ -37,6 +47,7 @@ export function ModelsView(): ReactElement {
   const [modelSearch, setModelSearch] = useState('');
   const [testResults, setTestResults] = useState<Record<string, ConnectionTestResult>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
@@ -66,6 +77,7 @@ export function ModelsView(): ReactElement {
       setUrlDraft(selectedProvider.baseUrl);
       setKeyDraft('');
       setFormError(null);
+      setAddressError(null);
       setConfirmRemove(false);
       clearSaved();
     }
@@ -79,6 +91,37 @@ export function ModelsView(): ReactElement {
     setUrlDraft(meta.defaultBaseUrl);
     setKeyDraft('');
     setFormError(null);
+    setAddressError(null);
+    setConfirmRemove(false);
+    clearSaved();
+  };
+
+  const handleTest = (providerId: string): void => {
+    setFormError(null);
+    setTestingProviderId(providerId);
+    void testProvider(providerId)
+      .then((res) => {
+        setTestResults((prev) => ({ ...prev, [providerId]: res }));
+        if (!res.ok) {
+          pushToast({ variant: 'error', message: res.message });
+        }
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Connection test failed.';
+        setTestResults((prev) => ({
+          ...prev,
+          [providerId]: {
+            ok: false,
+            status: 'error',
+            message,
+            model_count: 0,
+          },
+        }));
+        pushToast({ variant: 'error', message });
+      })
+      .finally(() => {
+        setTestingProviderId((curr) => (curr === providerId ? null : curr));
+      });
   };
 
   const handleSave = async (): Promise<void> => {
@@ -86,15 +129,18 @@ export function ModelsView(): ReactElement {
       return;
     }
     setFormError(null);
+    setAddressError(null);
     const trimmedUrl = urlDraft.trim();
     try {
       const parsed = new URL(trimmedUrl);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        setFormError('Address must start with http:// or https://.');
+        setAddressError('Address must start with http:// or https://.');
         return;
       }
     } catch {
-      setFormError('Enter a valid URL (for example http://localhost:11434 or https://api.openai.com/v1).');
+      setAddressError(
+        'Enter a valid URL (for example http://localhost:11434 or https://api.openai.com/v1).',
+      );
       return;
     }
 
@@ -129,15 +175,41 @@ export function ModelsView(): ReactElement {
     }
   };
 
-  const providerSpecificModels = useMemo(() => {
+  const providerAllModels = useMemo(() => {
     if (!selectedProvider) {
       return [];
     }
+    return providerModels.filter((m) => m.providerId === selectedProvider.id);
+  }, [providerModels, selectedProvider]);
+
+  const providerSpecificModels = useMemo(() => {
     const q = modelSearch.trim().toLowerCase();
-    return providerModels
-      .filter((m) => m.providerId === selectedProvider.id)
-      .filter((m) => (q ? m.name.toLowerCase().includes(q) : true));
-  }, [modelSearch, providerModels, selectedProvider]);
+    return providerAllModels.filter((m) => (q ? m.name.toLowerCase().includes(q) : true));
+  }, [modelSearch, providerAllModels]);
+
+  const selectedTest = selectedProvider ? testResults[selectedProvider.id] : undefined;
+  const healthChip = (() => {
+    if (!selectedProvider) {
+      return null;
+    }
+    if (!selectedProvider.enabled) {
+      return { variant: 'disabled' as const, label: 'Disabled' };
+    }
+    if (selectedTest && !selectedTest.ok) {
+      return { variant: 'error' as const, label: 'Connection error' };
+    }
+    const count = selectedTest?.ok ? selectedTest.model_count : providerAllModels.length;
+    if (count > 0 || selectedTest?.ok) {
+      return {
+        variant: 'connected' as const,
+        label: `Connected · ${pluralize(count, 'model')}`,
+      };
+    }
+    return {
+      variant: selectedProvider.isLocal ? ('offline' as const) : ('needs-setup' as const),
+      label: selectedProvider.isLocal ? 'Offline' : selectedProvider.hasKey ? 'No models' : 'Needs key',
+    };
+  })();
 
   return (
     <section className="v2-page" aria-label="Models">
@@ -157,18 +229,18 @@ export function ModelsView(): ReactElement {
       <div className="v2-page__split">
         <div className="v2-page__list-col">
           {providers.map((provider) => {
+            const count = providerModels.filter((m) => m.providerId === provider.id).length;
             const isSelected = selectedId !== 'new' && selectedProvider?.id === provider.id;
             const test = testResults[provider.id];
-            const count = providerModels.filter((m) => m.providerId === provider.id).length;
-            const statusText = test
-              ? test.ok
-                ? 'Connected'
-                : 'Offline'
-              : count > 0
-                ? 'Connected'
-                : provider.isLocal
-                  ? 'Offline'
-                  : 'Needs key';
+            const statusChip = !provider.enabled
+              ? { variant: 'disabled' as const, label: 'Off' }
+              : test && !test.ok
+                ? { variant: 'error' as const, label: 'Error' }
+                : count > 0 || test?.ok
+                  ? { variant: 'connected' as const, label: 'Connected' }
+                  : provider.isLocal
+                    ? { variant: 'offline' as const, label: 'Offline' }
+                    : { variant: 'needs-setup' as const, label: 'Needs key' };
             return (
               <button
                 key={provider.id}
@@ -180,10 +252,11 @@ export function ModelsView(): ReactElement {
               >
                 <div className="v2-list-card__top">
                   <span className="v2-list-card__title">{provider.name}</span>
-                  <span className="v2-list-card__meta">{statusText}</span>
+                  <StatusChip variant={statusChip.variant} label={statusChip.label} />
                 </div>
                 <span className="v2-list-card__desc">
                   {provider.isLocal ? 'Local' : 'Cloud'}
+                  {count > 0 ? ` · ${pluralize(count, 'model')}` : ''}
                 </span>
               </button>
             );
@@ -192,93 +265,32 @@ export function ModelsView(): ReactElement {
 
         <div className="v2-detail-card">
           <div className="v2-detail-card__head">
-            <div>
+            <div className="v2-detail-card__title-row">
               <h2 className="v2-detail-card__title">
                 {selectedId === 'new' ? 'Add provider' : selectedProvider?.name ?? 'Provider'}
               </h2>
-              <p className="v2-detail-card__desc">
-                {selectedProvider
-                  ? `${String(providerSpecificModels.length)} models detected`
-                  : 'Configure endpoint and credentials'}
-              </p>
+              {healthChip && <StatusChip variant={healthChip.variant} label={healthChip.label} />}
             </div>
 
             <div className="v2-page__header-actions">
               {selectedProvider && (
-                <>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={selectedProvider.enabled}
-                    aria-label={`Toggle ${selectedProvider.name}`}
-                    className="v2-btn"
-                    onClick={() => {
-                      void updateProvider({
-                        id: selectedProvider.id,
-                        name: selectedProvider.name,
-                        preset: selectedProvider.preset,
-                        baseUrl: selectedProvider.baseUrl,
-                        enabled: !selectedProvider.enabled,
-                      }).then(() => refreshAllModels());
-                    }}
-                  >
-                    {selectedProvider.enabled ? 'Enabled' : 'Disabled'}
-                  </button>
-                  {selectedProvider.hasKey && (
-                    <button
-                      type="button"
-                      className="v2-btn"
-                      onClick={() => {
-                        setFormError(null);
-                        void clearProviderKey(selectedProvider.id)
-                          .then(() => refreshAllModels())
-                          .catch((err: unknown) => {
-                            setFormError(
-                              err instanceof Error
-                                ? `Failed to clear API key: ${err.message}`
-                                : 'Failed to clear API key from OS keychain.',
-                            );
-                          });
-                      }}
-                    >
-                      Clear API key
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="v2-btn"
-                    disabled={testingProviderId === selectedProvider.id}
-                    onClick={() => {
-                      setTestingProviderId(selectedProvider.id);
-                      void testProvider(selectedProvider.id)
-                        .then((res) => {
-                          setTestResults((prev) => ({ ...prev, [selectedProvider.id]: res }));
-                        })
-                        .catch((err: unknown) => {
-                          setTestResults((prev) => ({
-                            ...prev,
-                            [selectedProvider.id]: {
-                              ok: false,
-                              status: 'error',
-                              message:
-                                err instanceof Error ? err.message : 'Connection test failed.',
-                              model_count: 0,
-                            },
-                          }));
-                        })
-                        .finally(() => {
-                          setTestingProviderId((curr) =>
-                            curr === selectedProvider.id ? null : curr,
-                          );
-                        });
-                    }}
-                  >
+                <button
+                  type="button"
+                  className="v2-btn"
+                  disabled={testingProviderId === selectedProvider.id}
+                  onClick={() => {
+                    handleTest(selectedProvider.id);
+                  }}
+                >
+                  {testingProviderId === selectedProvider.id ? (
+                    <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+                  ) : (
                     <Activity size={14} strokeWidth={1.75} aria-hidden="true" />
-                    <span>
-                      {testingProviderId === selectedProvider.id ? 'Testing...' : 'Test connection'}
-                    </span>
-                  </button>
-                </>
+                  )}
+                  <span>
+                    {testingProviderId === selectedProvider.id ? 'Testing...' : 'Test connection'}
+                  </span>
+                </button>
               )}
               <span className="ui-save-group">
                 <SavedNotice visible={savedVisible} />
@@ -290,40 +302,74 @@ export function ModelsView(): ReactElement {
                     void handleSave();
                   }}
                 >
-                  {isSaving ? 'Saving...' : 'Save'}
+                  {isSaving && (
+                    <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+                  )}
+                  <span>{isSaving ? 'Saving...' : 'Save'}</span>
                 </button>
               </span>
             </div>
           </div>
 
           {activeAgent?.model && (
-            <div className="v2-sublist__row v2-sublist" role="status">
-              <span className="v2-list-card__desc">
-                Active agent <strong>{activeAgent.name}</strong> overrides the model to{' '}
-                <code>{activeAgent.model}</code>.
-              </span>
+            <StatusBanner
+              variant="info"
+              message={`Active agent "${activeAgent.name}" overrides the model to ${activeAgent.model}.`}
+              actionLabel="Use global model"
+              onAction={() => {
+                updateAgent({ ...activeAgent, model: null });
+              }}
+            />
+          )}
+
+          {formError && <StatusBanner variant="error" message={formError} />}
+
+          {selectedProvider && selectedTest && !selectedTest.ok && (
+            <StatusBanner
+              variant="error"
+              message={selectedTest.message}
+              actionLabel="Retry"
+              onAction={() => {
+                handleTest(selectedProvider.id);
+              }}
+            />
+          )}
+
+          {selectedProvider && (
+            <div className="v2-sublist__row v2-sublist">
+              <div>
+                <span id="provider-enabled-label" className="v2-list-card__title">
+                  Enabled
+                </span>
+                <p className="v2-list-card__desc" style={{ margin: '2px 0 0' }}>
+                  Include this provider when listing and running models
+                </p>
+              </div>
               <button
                 type="button"
-                className="v2-btn"
+                role="switch"
+                aria-checked={selectedProvider.enabled}
+                aria-labelledby="provider-enabled-label"
+                className={`v2-setting-switch${selectedProvider.enabled ? ' v2-setting-switch--on' : ''}`}
                 onClick={() => {
-                  updateAgent({ ...activeAgent, model: null });
+                  void updateProvider({
+                    id: selectedProvider.id,
+                    name: selectedProvider.name,
+                    preset: selectedProvider.preset,
+                    baseUrl: selectedProvider.baseUrl,
+                    enabled: !selectedProvider.enabled,
+                  })
+                    .then(() => refreshAllModels())
+                    .catch((err: unknown) => {
+                      setFormError(
+                        err instanceof Error ? err.message : 'Failed to update provider.',
+                      );
+                    });
                 }}
               >
-                Use global model
+                <span className="v2-setting-switch__thumb" aria-hidden="true" />
               </button>
             </div>
-          )}
-
-          {formError && (
-            <p className="v2-list-card__desc" role="alert">
-              {formError}
-            </p>
-          )}
-
-          {selectedProvider && testResults[selectedProvider.id] && (
-            <p className="v2-list-card__desc" role="status">
-              {testResults[selectedProvider.id]?.message}
-            </p>
           )}
 
           <div className="v2-form-grid">
@@ -338,6 +384,7 @@ export function ModelsView(): ReactElement {
                 value={nameDraft}
                 onChange={(event) => {
                   setNameDraft(event.target.value);
+                  clearSaved();
                 }}
               />
             </div>
@@ -355,6 +402,7 @@ export function ModelsView(): ReactElement {
                     setNameDraft(meta.label);
                     setUrlDraft(meta.defaultBaseUrl);
                   }
+                  clearSaved();
                 }}
               />
             </div>
@@ -367,27 +415,58 @@ export function ModelsView(): ReactElement {
                 id="provider-address"
                 type="text"
                 className="v2-input v2-input--mono"
+                aria-invalid={Boolean(addressError)}
+                aria-describedby={addressError ? 'provider-address-error' : undefined}
                 value={urlDraft}
                 onChange={(event) => {
                   setUrlDraft(event.target.value);
+                  setAddressError(null);
+                  clearSaved();
                 }}
               />
+              <FieldError id="provider-address-error" message={addressError} />
             </div>
 
             <div className="v2-field">
               <label htmlFor="provider-apikey" className="v2-field__label">
                 API key
               </label>
-              <input
-                id="provider-apikey"
-                type="password"
-                className="v2-input v2-input--mono"
-                placeholder={getPresetMeta(preset).isLocal ? 'Optional for local' : 'Paste API key...'}
-                value={keyDraft}
-                onChange={(event) => {
-                  setKeyDraft(event.target.value);
-                }}
-              />
+              <div className="v2-page__header-actions">
+                <input
+                  id="provider-apikey"
+                  type="password"
+                  className="v2-input v2-input--mono"
+                  placeholder={getPresetMeta(preset).isLocal ? 'Optional for local' : 'Paste API key...'}
+                  value={keyDraft}
+                  onChange={(event) => {
+                    setKeyDraft(event.target.value);
+                    clearSaved();
+                  }}
+                />
+                {selectedProvider?.hasKey && (
+                  <button
+                    type="button"
+                    className="v2-btn"
+                    onClick={() => {
+                      setFormError(null);
+                      void clearProviderKey(selectedProvider.id)
+                        .then(() => {
+                          pushToast({ variant: 'success', message: 'API key removed from OS keychain.' });
+                          return refreshAllModels();
+                        })
+                        .catch((err: unknown) => {
+                          setFormError(
+                            err instanceof Error
+                              ? `Failed to clear API key: ${err.message}`
+                              : 'Failed to clear API key from OS keychain.',
+                          );
+                        });
+                    }}
+                  >
+                    Clear key
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -410,9 +489,18 @@ export function ModelsView(): ReactElement {
 
               <div className="v2-sublist">
                 {providerSpecificModels.length === 0 ? (
-                  <div className="v2-sublist__row">
-                    <span className="v2-list-card__desc">No models found for this provider.</span>
-                  </div>
+                  providerAllModels.length === 0 ? (
+                    <EmptyState
+                      title="No models found for this provider"
+                      description="Test the connection to refresh available models."
+                      actionLabel="Test connection"
+                      onAction={() => {
+                        handleTest(selectedProvider.id);
+                      }}
+                    />
+                  ) : (
+                    <EmptyState title="No matching models" />
+                  )
                 ) : (
                   providerSpecificModels.map((model) => {
                     const key = `${model.providerId}::${model.id}`;
@@ -433,15 +521,19 @@ export function ModelsView(): ReactElement {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          className={`v2-btn${isCurrent ? ' v2-btn--primary' : ''}`}
-                          onClick={() => {
-                            setActiveModel(key);
-                          }}
-                        >
-                          {isCurrent ? 'Active' : 'Use'}
-                        </button>
+                        {isCurrent ? (
+                          <StatusChip variant="active" label="Active" />
+                        ) : (
+                          <button
+                            type="button"
+                            className="v2-btn"
+                            onClick={() => {
+                              setActiveModel(key);
+                            }}
+                          >
+                            Use
+                          </button>
+                        )}
                       </div>
                     );
                   })
@@ -456,11 +548,13 @@ export function ModelsView(): ReactElement {
                       className="v2-btn v2-btn--danger"
                       onClick={() => {
                         setFormError(null);
+                        const removedName = selectedProvider.name;
                         void removeProvider(selectedProvider.id)
                           .then(() => {
                             const next = providers.find((p) => p.id !== selectedProvider.id);
                             setSelectedId(next ? next.id : 'new');
                             setConfirmRemove(false);
+                            pushToast({ variant: 'success', message: `Removed "${removedName}".` });
                           })
                           .catch((err: unknown) => {
                             setConfirmRemove(false);

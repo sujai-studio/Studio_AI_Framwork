@@ -5,13 +5,11 @@ import {
   Brain,
   FileText,
   FolderKanban,
-  Loader2,
   Mail,
   Mic,
   MicOff,
   Plus,
   Square,
-  Unlink,
 } from 'lucide-react';
 import {
   useEffect,
@@ -34,7 +32,7 @@ import {
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
-import { SelectDropdown } from '../ui';
+import { SelectDropdown, StatusBanner } from '../ui';
 import { getTimeGreeting } from './greeting';
 import './HomeView.css';
 
@@ -311,62 +309,27 @@ export function HomeView(): ReactElement {
           <p className="v2-start__subtitle">What would you like to do?</p>
         </div>
 
-        {(hasModelError || (!hasModels && !isLoadingModels) || isLoadingModels) && (
-          <div
-            className={`v2-start__status${hasModelError ? ' v2-start__status--error' : ''}`}
-            role="status"
-          >
-            {isLoadingModels ? (
-              <span className="v2-start__status-text">
-                <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
-                <span>Checking connected models...</span>
-              </span>
-            ) : hasModelError ? (
-              <>
-                <span className="v2-start__status-text">
-                  <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Error: {modelsError ?? 'Could not reach model providers.'}</span>
-                </span>
-                <div className="v2-start__status-actions">
-                  <button
-                    type="button"
-                    className="v2-start__status-btn"
-                    onClick={() => {
-                      void refreshAllModels();
-                    }}
-                  >
-                    Retry
-                  </button>
-                  <button
-                    type="button"
-                    className="v2-start__status-btn"
-                    onClick={() => {
-                      setActiveScreen('models');
-                    }}
-                  >
-                    Open Models
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="v2-start__status-text">
-                  <Unlink size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Offline: No model connected yet.</span>
-                </span>
-                <button
-                  type="button"
-                  className="v2-start__status-btn"
-                  onClick={() => {
-                    setActiveScreen('models');
-                  }}
-                >
-                  Connect a model
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        {isLoadingModels ? (
+          <StatusBanner variant="info" message="Checking connected models..." />
+        ) : hasModelError ? (
+          <StatusBanner
+            variant="error"
+            message={modelsError ?? 'Could not reach model providers.'}
+            actionLabel="Retry"
+            onAction={() => {
+              void refreshAllModels();
+            }}
+          />
+        ) : !hasModels ? (
+          <StatusBanner
+            variant="warning"
+            message="Offline: No model connected yet."
+            actionLabel="Connect a model"
+            onAction={() => {
+              setActiveScreen('models');
+            }}
+          />
+        ) : null}
 
         {pendingCloudConsent && (
           <div

@@ -1,4 +1,4 @@
-import { AlertCircle, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   clearMemories,
@@ -9,7 +9,7 @@ import {
   type MemoryRecord,
 } from '../adapters';
 import { useAppStore } from '../store';
-import { SavedNotice, useSavedNotice } from '../ui';
+import { EmptyState, SavedNotice, StatusBanner, pushToast, useSavedNotice } from '../ui';
 import './WorkspaceViews.css';
 
 export function MemoryView(): ReactElement {
@@ -127,6 +127,7 @@ export function MemoryView(): ReactElement {
         setMemories(remaining);
         setConfirmDelete(false);
         bumpMemoryVersion();
+        pushToast({ variant: 'success', message: 'Memory deleted' });
         const next = remaining[0];
         if (next) {
           selectRecord(next);
@@ -164,6 +165,7 @@ export function MemoryView(): ReactElement {
                         setContentDraft('');
                         setConfirmClearAll(false);
                         bumpMemoryVersion();
+                        pushToast({ variant: 'success', message: 'All memories cleared' });
                       })
                       .catch((err: unknown) => {
                         setError(err instanceof Error ? err.message : 'Failed to clear memories.');
@@ -200,14 +202,7 @@ export function MemoryView(): ReactElement {
         </div>
       </header>
 
-      {error && (
-        <div className="v2-start__status v2-start__status--error" role="alert">
-          <span className="v2-start__status-text">
-            <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>Error: {error}</span>
-          </span>
-        </div>
-      )}
+      {error && <StatusBanner variant="error" message={error} />}
 
       <div className="v2-page__split">
         <div className="v2-page__list-col">
@@ -223,11 +218,14 @@ export function MemoryView(): ReactElement {
           />
 
           {filtered.length === 0 ? (
-            <div className="v2-detail-card">
-              <span className="v2-list-card__desc">
-                {memories.length === 0 ? 'No saved memories yet.' : 'No matching memories.'}
-              </span>
-            </div>
+            <EmptyState
+              title={memories.length === 0 ? 'No saved memories yet' : 'No matching memories'}
+              description={
+                memories.length === 0
+                  ? 'Add facts you want Studio AI to remember locally.'
+                  : 'Try a different search term.'
+              }
+            />
           ) : (
             filtered.map((rec) => (
               <button

@@ -14,6 +14,7 @@ import { HomeView, SearchChatsModal } from '../home';
 import { OrbDevPanel, StageModeOverlay } from '../orb';
 import { useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { ToastViewport } from '../ui';
 import { FirstRunModal } from './FirstRunModal';
 import { TitleBar } from './TitleBar';
 import '../dock/WorkspaceViews.css';
@@ -78,6 +79,7 @@ export function App(): ReactElement {
       aria-label="Studio AI shell"
     >
       <TitleBar />
+      <ToastViewport />
 
       <div className="v2-workspace-body">
         <WorkspaceSidebar />

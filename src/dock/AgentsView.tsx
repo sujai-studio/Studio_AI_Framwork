@@ -1,4 +1,4 @@
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { browserCheckAvailable, checkChromeAvailable, getAllowedFolder, hasSearchApiKey } from '../adapters';
 import {
@@ -10,7 +10,15 @@ import {
 import { isBrowserTool } from '../chat/browserTools';
 import { isToolAllowedByManifests } from '../chat/toolRunner';
 import { useAgentStore, useRegistryStore } from '../registry';
-import { SavedNotice, SelectDropdown, useSavedNotice } from '../ui';
+import {
+  EmptyState,
+  SavedNotice,
+  SelectDropdown,
+  StatusBanner,
+  StatusChip,
+  pushToast,
+  useSavedNotice,
+} from '../ui';
 import './WorkspaceViews.css';
 
 export function AgentsView(): ReactElement {
@@ -162,9 +170,7 @@ export function AgentsView(): ReactElement {
           />
 
           {filteredAgents.length === 0 ? (
-            <div className="v2-detail-card">
-              <span className="v2-list-card__desc">No matching agents.</span>
-            </div>
+            <EmptyState title="No matching agents" description="Try a different search term." />
           ) : (
             filteredAgents.map((agent) => {
               const isSelected = selectedId !== 'new' && selectedAgent?.id === agent.id;
@@ -182,12 +188,7 @@ export function AgentsView(): ReactElement {
                 >
                   <div className="v2-list-card__top">
                     <span className="v2-list-card__title">{agent.name}</span>
-                    {isActive && (
-                      <span className="v2-list-card__meta">
-                        <Check size={12} strokeWidth={2} aria-hidden="true" />
-                        Active
-                      </span>
-                    )}
+                    {isActive && <StatusChip variant="active" label="Active" />}
                   </div>
                   <span className="v2-list-card__desc">
                     {agent.model ? agent.model : 'Use current model'}
@@ -206,10 +207,7 @@ export function AgentsView(): ReactElement {
                   {selectedId === 'new' ? 'New agent' : selectedAgent?.name ?? 'Agent'}
                 </h2>
                 {selectedAgent && activeAgentId === selectedAgent.id && (
-                  <span className="v2-badge">
-                    <Check size={12} strokeWidth={2} aria-hidden="true" />
-                    Active
-                  </span>
+                  <StatusChip variant="active" label="Active" />
                 )}
               </div>
               {isDefault && (
@@ -229,6 +227,19 @@ export function AgentsView(): ReactElement {
               </button>
             )}
           </div>
+
+          {modelDraft &&
+            !providerModels.some((m) => `${m.providerId}::${m.id}` === modelDraft) && (
+              <StatusBanner
+                variant="warning"
+                message={`Saved model "${modelDraft}" is removed or offline.`}
+                actionLabel="Use current model"
+                onAction={() => {
+                  setModelDraft('');
+                  clearSaved();
+                }}
+              />
+            )}
 
           <div className="v2-form-grid">
             <div className="v2-field">
@@ -284,17 +295,17 @@ export function AgentsView(): ReactElement {
               {AVAILABLE_TOOL_NAMES.map((toolName) => {
                 const enabled = toolsDraft.includes(toolName);
                 const allowedInTools = isToolAllowedByManifests(toolName, manifests);
-                const setupHint = !allowedInTools
-                  ? 'Turned off in Tools'
+                const setupStatus = !allowedInTools
+                  ? { variant: 'disabled' as const, label: 'Turned off in Tools' }
                   : toolName === 'web_search' && hasSearchKey === false
-                    ? 'Needs Brave API key in Tools'
+                    ? { variant: 'needs-setup' as const, label: 'Needs Brave API key' }
                     : toolName === 'open_in_chrome' && hasChrome === false
-                      ? 'Needs Google Chrome installed'
+                      ? { variant: 'needs-setup' as const, label: 'Needs Chrome' }
                       : isBrowserTool(toolName) && hasBrowserAgent === false
-                        ? 'Needs Chrome or Edge installed'
+                        ? { variant: 'needs-setup' as const, label: 'Needs Chrome or Edge' }
                         : (toolName === 'list_files' || toolName === 'read_file') &&
                             hasAllowedFolder === false
-                          ? 'Needs folder in Tools'
+                          ? { variant: 'needs-setup' as const, label: 'Needs folder' }
                           : null;
                 return (
                   <button
@@ -307,19 +318,16 @@ export function AgentsView(): ReactElement {
                       toggleTool(toolName);
                     }}
                   >
-                    <span className="v2-list-card__title">
-                      {TOOL_LABELS[toolName]}
-                      {setupHint ? (
-                        <span className="v2-list-card__meta" style={{ marginLeft: 8 }}>
-                          · {setupHint}
-                        </span>
-                      ) : null}
+                    <span className="v2-list-card__title">{TOOL_LABELS[toolName]}</span>
+                    <span className="v2-page__header-actions">
+                      {setupStatus && (
+                        <StatusChip variant={setupStatus.variant} label={setupStatus.label} />
+                      )}
+                      <StatusChip
+                        variant={enabled ? 'ready' : 'disabled'}
+                        label={enabled ? 'On' : 'Off'}
+                      />
                     </span>
-                    {enabled ? (
-                      <Check size={14} strokeWidth={2} aria-hidden="true" />
-                    ) : (
-                      <span className="v2-list-card__meta">Off</span>
-                    )}
                   </button>
                 );
               })}
@@ -337,6 +345,7 @@ export function AgentsView(): ReactElement {
                     setSelectedId(DEFAULT_AGENT.id);
                     setConfirmDelete(false);
                     clearSaved();
+                    pushToast({ variant: 'success', message: 'Agent deleted' });
                   }}
                 >
                   Confirm delete

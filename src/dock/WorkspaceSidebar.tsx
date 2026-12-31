@@ -15,6 +15,7 @@ import { listMemories, type ChatThreadRecord } from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { EmptyState } from '../ui';
 import './WorkspaceSidebar.css';
 
 type WorkspaceSection = 'agents' | 'tools' | 'models' | 'memory';
@@ -224,7 +225,7 @@ export function WorkspaceSidebar(): ReactElement | null {
 
       <div className="v2-sidebar__scroll">
         {threads.length === 0 ? (
-          <div className="v2-sidebar__empty">No chats yet</div>
+          <EmptyState title="No chats yet" />
         ) : (
           <>
             {renderThreadGroup('Today', groupedThreads.today)}

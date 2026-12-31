@@ -1,10 +1,10 @@
-import { Check, Moon, Sun } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
-import { SavedNotice, useSavedNotice } from '../ui';
+import { SavedNotice, StatusBanner, pushToast, useSavedNotice } from '../ui';
 import './SettingsView.css';
 
 interface OrbSwatch {
@@ -45,8 +45,7 @@ function readCssTokenValue(tokenName: string): string {
 
 export function SettingsView(): ReactElement {
   const [confirmClearChat, setConfirmClearChat] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -66,24 +65,6 @@ export function SettingsView(): ReactElement {
   useEffect(() => {
     setNameDraft(userName);
   }, [userName]);
-
-  useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current !== null) {
-        clearTimeout(feedbackTimerRef.current);
-      }
-    };
-  }, []);
-
-  const showFeedback = (message: string): void => {
-    setFeedback(message);
-    if (feedbackTimerRef.current !== null) {
-      clearTimeout(feedbackTimerRef.current);
-    }
-    feedbackTimerRef.current = setTimeout(() => {
-      setFeedback(null);
-    }, 2500);
-  };
 
   const providerModels = useRegistryStore((s) => s.providerModels);
   const activeAgent = useAgentStore((s) => s.getActiveAgent());
@@ -156,18 +137,16 @@ export function SettingsView(): ReactElement {
     setNameDraft('');
     setUserName('');
     clearSaved();
-    showFeedback('Local name removed');
+    pushToast({ variant: 'success', message: 'Local name removed' });
   };
 
   const handleSelectSwatch = (swatch: OrbSwatch): void => {
     if (!swatch.token) {
       setCustomOrbColor(null);
-      showFeedback(`Orb color: ${swatch.label}`);
       return;
     }
     const resolved = readCssTokenValue(swatch.token);
     setCustomOrbColor(resolved || `var(${swatch.token})`);
-    showFeedback(`Orb colour: ${swatch.label}`);
   };
 
   return (
@@ -180,13 +159,9 @@ export function SettingsView(): ReactElement {
               Manage local identity, appearance, accessibility, and workspace controls.
             </p>
           </div>
-          {feedback && (
-            <div className="v2-settings-feedback" role="status" aria-live="polite">
-              <Check size={14} strokeWidth={2} aria-hidden="true" />
-              <span>{feedback}</span>
-            </div>
-          )}
         </header>
+
+        {clearError && <StatusBanner variant="error" message={clearError} />}
 
         {/* Identity & Status */}
         <section className="v2-settings-section" aria-labelledby="section-identity">
@@ -281,7 +256,6 @@ export function SettingsView(): ReactElement {
                   className={`v2-theme-segmented__btn${theme === 'dark' ? ' v2-theme-segmented__btn--active' : ''}`}
                   onClick={() => {
                     setTheme('dark');
-                    showFeedback('Dark theme enabled');
                   }}
                 >
                   <Moon size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -294,7 +268,6 @@ export function SettingsView(): ReactElement {
                   className={`v2-theme-segmented__btn${theme === 'light' ? ' v2-theme-segmented__btn--active' : ''}`}
                   onClick={() => {
                     setTheme('light');
-                    showFeedback('Light theme enabled');
                   }}
                 >
                   <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -346,7 +319,6 @@ export function SettingsView(): ReactElement {
                 className={`v2-setting-switch${easyReadingFont ? ' v2-setting-switch--on' : ''}`}
                 onClick={() => {
                   toggleEasyReadingFont();
-                  showFeedback(`Easy-reading font ${!easyReadingFont ? 'enabled' : 'disabled'}`);
                 }}
               >
                 <span className="v2-setting-switch__thumb" aria-hidden="true" />
@@ -371,7 +343,6 @@ export function SettingsView(): ReactElement {
                 onClick={() => {
                   const next = reducedMotionOverride !== true;
                   setReducedMotionOverride(next ? true : null);
-                  showFeedback(`Reduced Motion ${next ? 'enabled' : 'disabled'}`);
                 }}
               >
                 <span className="v2-setting-switch__thumb" aria-hidden="true" />
@@ -403,7 +374,6 @@ export function SettingsView(): ReactElement {
                 className={`v2-setting-switch${developerMode ? ' v2-setting-switch--on' : ''}`}
                 onClick={() => {
                   toggleDeveloperMode();
-                  showFeedback(`Developer Mode (FPS) ${!developerMode ? 'enabled' : 'disabled'}`);
                 }}
               >
                 <span className="v2-setting-switch__thumb" aria-hidden="true" />
@@ -482,11 +452,15 @@ export function SettingsView(): ReactElement {
                         void clearAllHistory()
                           .then(() => {
                             setConfirmClearChat(false);
-                            showFeedback('All chat history cleared');
+                            setClearError(null);
+                            pushToast({
+                              variant: 'success',
+                              message: 'All chat history cleared',
+                            });
                           })
                           .catch((err: unknown) => {
                             setConfirmClearChat(false);
-                            showFeedback(
+                            setClearError(
                               err instanceof Error ? err.message : 'Failed to clear chat history',
                             );
                           });

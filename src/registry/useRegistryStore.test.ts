@@ -63,7 +63,7 @@ describe('Registry and persistence stores', () => {
     render(createElement(AgentsView));
 
     await waitFor(() => {
-      expect(screen.getByText(/Needs Brave API key in Tools/i)).toBeInTheDocument();
+      expect(screen.getByText(/Needs Brave API key/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
