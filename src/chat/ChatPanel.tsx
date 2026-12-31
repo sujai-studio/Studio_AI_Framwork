@@ -752,7 +752,7 @@ export function ChatPanel(): ReactElement {
               return (
                 <article
                   key={msg.id}
-                  className={`chat-msg chat-msg--${msg.role}${msg.status === 'error' ? ' chat-msg--error' : ''}`}
+                  className={`chat-msg chat-msg--${msg.role}${editingMsgId === msg.id ? ' chat-msg--editing' : ''}${msg.status === 'error' ? ' chat-msg--error' : ''}`}
                 >
                   {combinedThinking.length > 0 && (
                     <details className="chat-msg__thinking-box">
@@ -972,7 +972,7 @@ export function ChatPanel(): ReactElement {
                         <textarea
                           className="chat-msg__edit-input"
                           aria-label="Edit message"
-                          rows={2}
+                          rows={5}
                           value={editDraft}
                           onChange={(event) => {
                             setEditDraft(event.target.value);
