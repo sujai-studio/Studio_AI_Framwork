@@ -1155,21 +1155,33 @@ export function ChatPanel(): ReactElement {
               }}
             />
 
-            <SelectDropdown
-              ariaLabel="Active model"
-              variant="pill"
-              dotKind={activeModel ? (activeModel.isLocal ? 'local' : 'cloud') : null}
-              title={
-                activeModel
-                  ? `${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'})`
-                  : 'No model connected'
-              }
-              value={activeModelValue}
-              options={modelOptions}
-              onChange={(nextVal) => {
-                setActiveModel(nextVal || null);
-              }}
-            />
+            {providerModels.length > 0 ? (
+              <SelectDropdown
+                ariaLabel="Active model"
+                variant="pill"
+                dotKind={activeModel ? (activeModel.isLocal ? 'local' : 'cloud') : null}
+                title={
+                  activeModel
+                    ? `${activeModel.name} (${activeModel.isLocal ? 'Local' : 'Cloud'})`
+                    : 'No model connected'
+                }
+                value={activeModelValue}
+                options={modelOptions}
+                onChange={(nextVal) => {
+                  setActiveModel(nextVal || null);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="v2-composer__pill-btn"
+                onClick={() => {
+                  useAppStore.getState().setActiveScreen('models');
+                }}
+              >
+                No model connected
+              </button>
+            )}
           </div>
 
           <div className="chat-panel__composer-controls">

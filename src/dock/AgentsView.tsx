@@ -21,6 +21,7 @@ export function AgentsView(): ReactElement {
   const providerModels = useRegistryStore((s) => s.providerModels);
 
   const [query, setQuery] = useState('');
+  const [saveNote, setSaveNote] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>(activeAgentId || DEFAULT_AGENT.id);
   const [nameDraft, setNameDraft] = useState('');
   const [modelDraft, setModelDraft] = useState<string>('');
@@ -97,6 +98,7 @@ export function AgentsView(): ReactElement {
       };
       updateAgent(updated);
     }
+    setSaveNote(`Saved "${cleanName}".`);
   };
 
   const isDefault = selectedAgent?.id === DEFAULT_AGENT.id;
@@ -268,6 +270,12 @@ export function AgentsView(): ReactElement {
               })}
             </div>
           </div>
+
+          {saveNote && (
+            <p className="v2-list-card__desc" role="status">
+              {saveNote}
+            </p>
+          )}
 
           <div className="v2-detail-footer">
             <button

@@ -157,7 +157,7 @@ export function SettingsView(): ReactElement {
   const handleSelectSwatch = (swatch: OrbSwatch): void => {
     if (!swatch.token) {
       setCustomOrbColor(null);
-      showFeedback(`Orb colour: ${swatch.label}`);
+      showFeedback(`Orb color: ${swatch.label}`);
       return;
     }
     const resolved = readCssTokenValue(swatch.token);
@@ -297,10 +297,10 @@ export function SettingsView(): ReactElement {
 
             <div className="v2-settings-row v2-settings-row--inline">
               <div className="v2-settings-row__info">
-                <span className="v2-settings-row__title">Orb Colour</span>
+                <span className="v2-settings-row__title">Orb Color</span>
                 <span className="v2-settings-row__desc">{orbColorLabel}</span>
               </div>
-              <div className="v2-orb-swatches" role="radiogroup" aria-label="Orb Colour">
+              <div className="v2-orb-swatches" role="radiogroup" aria-label="Orb Color">
                 {ORB_SWATCHES.map((swatch) => {
                   const isSelected = activeSwatch?.id === swatch.id;
                   return (
