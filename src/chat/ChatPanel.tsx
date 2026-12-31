@@ -46,6 +46,7 @@ import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { SelectDropdown } from '../ui';
+import { getBrowserApprovalTitle, getToolRiskLabel, isBrowserTool } from './browserTools';
 import { MarkdownContent } from './MarkdownContent';
 import {
   hasLegacyLeakedHistory,
@@ -791,7 +792,9 @@ export function ChatPanel(): ReactElement {
                         const isError = step.status === 'error' || step.status === 'denied';
                         if (pendingApproval?.stepId === step.id) {
                           const ApprovalIcon =
-                            step.name === 'web_search' || step.name === 'open_in_chrome'
+                            step.name === 'web_search' ||
+                            step.name === 'open_in_chrome' ||
+                            isBrowserTool(step.name)
                               ? Globe
                               : step.name === 'list_files'
                                 ? Folder
@@ -800,8 +803,9 @@ export function ChatPanel(): ReactElement {
                                   : step.name === 'save_memory' || step.name === 'memory_search'
                                     ? Database
                                     : Terminal;
-                          const approvalTitle =
-                            step.name === 'web_search'
+                          const approvalTitle = isBrowserTool(step.name)
+                            ? getBrowserApprovalTitle(step.name)
+                            : step.name === 'web_search'
                               ? 'Allow Studio AI to search the web?'
                               : step.name === 'open_in_chrome'
                                 ? 'Allow Studio AI to open Google Chrome?'
@@ -812,17 +816,16 @@ export function ChatPanel(): ReactElement {
                                     : step.name === 'save_memory'
                                       ? 'Allow Studio AI to save to memory?'
                                       : 'Allow Studio AI to run this tool?';
-                          const riskLabel: 'Read' | 'Interact' | 'Send' =
-                            step.name === 'open_in_chrome'
-                              ? 'Interact'
-                              : step.name === 'web_search' || step.name === 'save_memory'
-                                ? 'Send'
-                                : 'Read';
+                          const riskLabel = getToolRiskLabel(step.name);
                           const approvalArgs = pendingApproval.args;
                           let targetSite = 'Local device';
                           if (step.name === 'web_search') {
                             targetSite = 'api.search.brave.com';
-                          } else if (step.name === 'open_in_chrome') {
+                          } else if (
+                            step.name === 'open_in_chrome' ||
+                            step.name === 'browser_open' ||
+                            step.name === 'browser_download'
+                          ) {
                             const rawUrl =
                               typeof approvalArgs.url === 'string' ? approvalArgs.url.trim() : '';
                             if (rawUrl) {
@@ -832,11 +835,18 @@ export function ChatPanel(): ReactElement {
                                 targetSite = rawUrl;
                               }
                             } else {
-                              targetSite = 'google.com';
+                              targetSite =
+                                step.name === 'open_in_chrome' ? 'google.com' : 'Browser page';
                             }
+                          } else if (step.name === 'browser_search') {
+                            targetSite = 'html.duckduckgo.com';
+                          } else if (isBrowserTool(step.name)) {
+                            targetSite = 'Browser tab';
                           } else if (step.name === 'save_memory' || step.name === 'memory_search') {
                             targetSite = 'Local SQLite';
                           }
+                          const showCloudWarning =
+                            isBrowserTool(step.name) && activeModel !== null && !activeModel.isLocal;
                           const hasArgs = Object.keys(approvalArgs).length > 0;
                           const dataPreview = hasArgs
                             ? JSON.stringify(approvalArgs, null, 2)
@@ -865,6 +875,11 @@ export function ChatPanel(): ReactElement {
                                   <p className="chat-approval-card__detail">
                                     {targetSite} · {step.description}
                                   </p>
+                                  {showCloudWarning && (
+                                    <p className="chat-approval-card__detail" role="alert">
+                                      Page content will be sent to cloud model {activeModel.name}.
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                               <div className="chat-approval-card__footer">

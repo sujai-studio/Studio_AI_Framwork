@@ -42,6 +42,17 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
     enabled: true,
     description: 'Open verified http/https URLs or Google searches in Google Chrome after approval.',
   },
+  {
+    id: 'tool.browser-agent',
+    type: 'tools',
+    name: 'Browser Agent (CDP)',
+    icon: 'globe',
+    permissions: ['browser:control', 'browser:read'],
+    settingsSchema: {},
+    enabled: true,
+    description:
+      'Control an isolated Chrome/Edge profile to search, read, click, type, extract data, and cite pages. Every action requires approval.',
+  },
 
   // Agents
   {

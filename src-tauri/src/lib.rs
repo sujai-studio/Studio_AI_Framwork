@@ -1,3 +1,4 @@
+mod browser;
 mod memory;
 mod ollama;
 mod providers;
@@ -10,6 +11,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(ollama::ActiveChats::default())
         .manage(tools::ToolsState::default())
+        .manage(browser::BrowserState::default())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -20,6 +22,7 @@ pub fn run() {
                 .map_err(Box::<dyn std::error::Error>::from)?;
             app.manage(db);
             app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
+            app.state::<browser::BrowserState>().init_from_data_dir(&data_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -44,6 +47,22 @@ pub fn run() {
             tools::web_search,
             tools::check_chrome_available,
             tools::open_in_chrome,
+            browser::browser_check_available,
+            browser::browser_stop,
+            browser::browser_open,
+            browser::browser_search,
+            browser::browser_read_page,
+            browser::browser_list_elements,
+            browser::browser_click,
+            browser::browser_type,
+            browser::browser_select,
+            browser::browser_scroll,
+            browser::browser_back,
+            browser::browser_switch_tab,
+            browser::browser_extract_data,
+            browser::browser_submit,
+            browser::browser_download,
+            browser::browser_close,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

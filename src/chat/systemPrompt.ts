@@ -11,6 +11,7 @@ export interface SystemPromptOptions {
   webSearchEnabled?: boolean;
   chromeEnabled?: boolean;
   chromeAvailable?: boolean;
+  browserAgentEnabled?: boolean;
   memoryEnabled?: boolean;
   agentAllowedTools?: readonly string[];
   memories: readonly MemoryRecord[];
@@ -30,6 +31,7 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
   const webSearchEnabled = options.webSearchEnabled ?? true;
   const chromeEnabled = options.chromeEnabled ?? true;
   const chromeAvailable = options.chromeAvailable ?? false;
+  const browserAgentEnabled = options.browserAgentEnabled ?? true;
   const memoryEnabled = options.memoryEnabled ?? true;
   const webSearchAllowedByAgent =
     !options.agentAllowedTools || options.agentAllowedTools.includes('web_search');
@@ -79,6 +81,13 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
       capabilities.push(
         '- Google Chrome browser (`open_in_chrome`) is unavailable because Google Chrome was not detected on this device.',
       );
+    }
+    if (browserAgentEnabled && chromeAvailable) {
+      capabilities.push(
+        '- Browser Agent (`browser_search`, `browser_open`, `browser_read_page`, `browser_list_elements`, `browser_click`, `browser_type`, `browser_select`, `browser_scroll`, `browser_back`, `browser_switch_tab`, `browser_extract_data`, `browser_submit`, `browser_download`, `browser_close`): every action needs user approval, returns the real page URL, title, visible text, and elements, and blocks local/private addresses. Always answer strictly from the returned page text and cite the page title and URL. Never report success without verifying the returned result.',
+      );
+    } else if (!browserAgentEnabled) {
+      capabilities.push('- Browser Agent is turned off in Tools.');
     }
   }
 

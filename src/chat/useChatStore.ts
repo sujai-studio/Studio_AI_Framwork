@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import {
+  browserCheckAvailable,
+  browserStop,
   cancelOllamaChat,
   chatClearThread,
   chatCreateThread,
@@ -24,6 +26,7 @@ import type { ProviderModel } from '../core';
 import { useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
+import { isBrowserTool } from './browserTools';
 import { buildSystemPrompt } from './systemPrompt';
 import {
   describeToolAction,
@@ -572,6 +575,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       };
     });
 
+    void browserStop();
     const orb = useOrbStore.getState();
     orb.setAudioBands({ low: 0, mid: 0, high: 0 });
     orb.setEnergy(0.45);
@@ -697,7 +701,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       const folderToolsEnabled = isManifestEnabled(manifests, 'tool.workspace-files', true);
       const webSearchManifestEnabled = isManifestEnabled(manifests, 'tool.web-search', true);
       const chromeManifestEnabled = isManifestEnabled(manifests, 'tool.chrome-browser', true);
+      const browserAgentEnabled = isManifestEnabled(manifests, 'tool.browser-agent', true);
       const memoryEnabled = isManifestEnabled(manifests, 'memory.sqlite', true);
+      const maxSteps = useAppStore.getState().browserMaxSteps || MAX_TOOL_STEPS;
       const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
         activeAgent.allowedTools.includes(t.function.name),
       );
@@ -730,12 +736,14 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         void chatUpsertMessage(toMessageRecord(threadId, userMessage));
       }
 
-      const [allowedFolder, hasSearchKey, chromeAvailable, relevantMemories] = await Promise.all([
-        folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
-        webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
-        chromeManifestEnabled ? checkChromeAvailable().catch(() => false) : Promise.resolve(false),
-        memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
-      ]);
+      const [allowedFolder, hasSearchKey, chromeAvailable, browserAvailable, relevantMemories] =
+        await Promise.all([
+          folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
+          webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
+          chromeManifestEnabled ? checkChromeAvailable().catch(() => false) : Promise.resolve(false),
+          browserAgentEnabled ? browserCheckAvailable().catch(() => false) : Promise.resolve(false),
+          memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
+        ]);
 
       if (get().activeRunId !== runId) {
         return;
@@ -749,6 +757,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           return false;
         }
         if (t.function.name === 'open_in_chrome' && !chromeAvailable) {
+          return false;
+        }
+        if (isBrowserTool(t.function.name) && !browserAvailable) {
           return false;
         }
         return true;
@@ -767,6 +778,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         webSearchEnabled: webSearchManifestEnabled,
         chromeEnabled: chromeManifestEnabled,
         chromeAvailable,
+        browserAgentEnabled: browserAgentEnabled && browserAvailable,
         memoryEnabled,
         agentAllowedTools: activeAgent.allowedTools,
         memories: relevantMemories,
@@ -825,7 +837,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         }
       }, 100);
 
-      for (let turn = 0; turn < MAX_TOOL_STEPS; turn += 1) {
+      let lastBrowserUrl: string | undefined;
+      let lastBrowserSnapshotId: string | undefined;
+
+      for (let turn = 0; turn < maxSteps; turn += 1) {
         if (get().activeRunId !== runId) {
           return;
         }
@@ -1058,7 +1073,15 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           try {
-            const output = await executeStudioTool(toolName, args, { activeModel: model.name });
+            const output = await executeStudioTool(toolName, args, {
+              activeModel: model.name,
+              ...(lastBrowserUrl ? { expectedUrl: lastBrowserUrl } : {}),
+              ...(lastBrowserSnapshotId ? { expectedSnapshotId: lastBrowserSnapshotId } : {}),
+              onBrowserSnapshot: (page) => {
+                lastBrowserUrl = page.url;
+                lastBrowserSnapshotId = page.snapshotId;
+              },
+            });
             updateStep({
               id: stepId,
               name: toolName,
@@ -1074,6 +1097,87 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             });
           } catch (toolErr) {
             const errStr = toolErr instanceof Error ? toolErr.message : String(toolErr);
+            if (errStr.includes('STALE_TARGET:') && isBrowserTool(toolName)) {
+              const reapproveDesc = `${description} (Page changed — please re-approve)`;
+              updateStep({
+                id: stepId,
+                name: toolName,
+                description: reapproveDesc,
+                status: 'pending_approval',
+                output: errStr,
+              });
+              const reapproved = await new Promise<boolean>((resolve) => {
+                set({
+                  pendingApproval: {
+                    stepId,
+                    messageId: assistantId,
+                    toolName,
+                    description: reapproveDesc,
+                    args,
+                    resolve,
+                  },
+                });
+              });
+              if (get().activeRunId !== runId) {
+                return;
+              }
+              if (reapproved) {
+                try {
+                  const retryOutput = await executeStudioTool(toolName, args, {
+                    activeModel: model.name,
+                    onBrowserSnapshot: (page) => {
+                      lastBrowserUrl = page.url;
+                      lastBrowserSnapshotId = page.snapshotId;
+                    },
+                  });
+                  updateStep({
+                    id: stepId,
+                    name: toolName,
+                    description,
+                    status: 'done',
+                    output: retryOutput,
+                  });
+                  historyForApi.push({
+                    role: 'tool',
+                    tool_name: toolName,
+                    ...(call.id ? { tool_call_id: call.id } : {}),
+                    content: retryOutput,
+                  });
+                  continue;
+                } catch (retryErr) {
+                  const retryStr = retryErr instanceof Error ? retryErr.message : String(retryErr);
+                  updateStep({
+                    id: stepId,
+                    name: toolName,
+                    description,
+                    status: 'error',
+                    output: retryStr,
+                  });
+                  historyForApi.push({
+                    role: 'tool',
+                    tool_name: toolName,
+                    ...(call.id ? { tool_call_id: call.id } : {}),
+                    content: `Tool error: ${retryStr}`,
+                  });
+                  continue;
+                }
+              }
+              const deniedMsg = `User denied re-approval after page changed for "${description}".`;
+              updateStep({
+                id: stepId,
+                name: toolName,
+                description: reapproveDesc,
+                status: 'denied',
+                output: deniedMsg,
+              });
+              historyForApi.push({
+                role: 'tool',
+                tool_name: toolName,
+                ...(call.id ? { tool_call_id: call.id } : {}),
+                content: deniedMsg,
+              });
+              continue;
+            }
             updateStep({
               id: stepId,
               name: toolName,
@@ -1101,7 +1205,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                 ...msg,
                 content:
                   msg.content ||
-                  `Reached the maximum tool step limit (${String(MAX_TOOL_STEPS)} steps).`,
+                  `Reached the maximum tool step limit (${String(maxSteps)} steps).`,
                 status: 'complete' as const,
               }
             : msg,

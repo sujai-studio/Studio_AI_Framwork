@@ -8,9 +8,24 @@ import {
   saveMemory,
   searchMemories,
   webSearch,
+  type BrowserPageResult,
   type OllamaToolDefinition,
 } from '../adapters';
 import { useAgentStore, useRegistryStore, type Manifest } from '../registry';
+import {
+  BROWSER_TOOL_DEFINITIONS,
+  BROWSER_TOOL_NAMES,
+  describeBrowserAction,
+  executeBrowserTool,
+  isBrowserTool,
+} from './browserTools';
+
+export interface ToolExecutionContext {
+  activeModel: string;
+  expectedUrl?: string;
+  expectedSnapshotId?: string;
+  onBrowserSnapshot?: (page: BrowserPageResult) => void;
+}
 
 export function isManifestEnabled(
   manifests: readonly Manifest[],
@@ -37,14 +52,13 @@ export function isToolAllowedByManifests(
   if (toolName === 'open_in_chrome') {
     return isManifestEnabled(manifests, 'tool.chrome-browser', true);
   }
+  if (isBrowserTool(toolName)) {
+    return isManifestEnabled(manifests, 'tool.browser-agent', true);
+  }
   if (toolName === 'memory_search' || toolName === 'save_memory') {
     return isManifestEnabled(manifests, 'memory.sqlite', true);
   }
   return true;
-}
-
-export interface ToolExecutionContext {
-  activeModel: string;
 }
 
 export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
@@ -168,6 +182,7 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
       },
     },
   },
+  ...BROWSER_TOOL_DEFINITIONS,
 ] as const;
 
 const RISKY_TOOLS = new Set<string>([
@@ -175,6 +190,7 @@ const RISKY_TOOLS = new Set<string>([
   'read_file',
   'web_search',
   'open_in_chrome',
+  ...BROWSER_TOOL_NAMES,
   'save_memory',
 ]);
 
@@ -227,6 +243,9 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
     case 'get_studio_status':
       return 'Check Studio AI status';
     default:
+      if (isBrowserTool(name)) {
+        return describeBrowserAction(name, args);
+      }
       return `Run ${name}`;
   }
 }
@@ -305,6 +324,14 @@ export async function executeStudioTool(
       return JSON.stringify(saved);
     }
     default:
+      if (isBrowserTool(name)) {
+        const rawPayload = await executeBrowserTool(name, args, {
+          ...(context.expectedUrl ? { expectedUrl: context.expectedUrl } : {}),
+          ...(context.expectedSnapshotId ? { expectedSnapshotId: context.expectedSnapshotId } : {}),
+          ...(context.onBrowserSnapshot ? { onSnapshot: context.onBrowserSnapshot } : {}),
+        });
+        return wrapUntrustedToolData(name, rawPayload);
+      }
       throw new Error(`Unknown tool "${name}".`);
   }
 }

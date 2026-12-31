@@ -18,6 +18,31 @@ const USER_NAME_KEY = 'studio-ai.user-name.v2';
 const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
 const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
 const THEME_KEY = 'studio-ai.theme.v2';
+const BROWSER_MAX_STEPS_KEY = 'studio-ai.browser-max-steps.v1';
+
+function loadBrowserMaxSteps(): number {
+  if (typeof window === 'undefined') {
+    return 20;
+  }
+  try {
+    const raw = window.localStorage.getItem(BROWSER_MAX_STEPS_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : 20;
+    return Number.isFinite(parsed) ? Math.min(50, Math.max(1, parsed)) : 20;
+  } catch {
+    return 20;
+  }
+}
+
+function saveBrowserMaxSteps(steps: number): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(BROWSER_MAX_STEPS_KEY, String(steps));
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function loadTheme(): ThemeMode {
   if (typeof window === 'undefined') {
@@ -118,6 +143,7 @@ export interface AppState {
   hasCompletedOnboarding: boolean;
   userName: string;
   hasPromptedName: boolean;
+  browserMaxSteps: number;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -136,6 +162,7 @@ export interface AppState {
   toggleDeveloperMode: () => void;
   toggleEasyReadingFont: () => void;
   setUserName: (name: string) => void;
+  setBrowserMaxSteps: (steps: number) => void;
   dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
@@ -158,6 +185,7 @@ export const useAppStore = create<AppState>()((set) => ({
   hasCompletedOnboarding: loadOnboardingDone(),
   userName: loadUserName(),
   hasPromptedName: loadNamePrompted(),
+  browserMaxSteps: loadBrowserMaxSteps(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
@@ -228,6 +256,11 @@ export const useAppStore = create<AppState>()((set) => ({
       }
       return { easyReadingFont: next };
     });
+  },
+  setBrowserMaxSteps: (steps) => {
+    const clamped = Math.min(50, Math.max(1, Math.round(steps)));
+    saveBrowserMaxSteps(clamped);
+    set({ browserMaxSteps: clamped });
   },
   setUserName: (rawName) => {
     const userName = rawName.trim();
