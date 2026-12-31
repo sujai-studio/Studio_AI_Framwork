@@ -42,6 +42,8 @@ pub fn run() {
             tools::has_search_api_key,
             tools::delete_search_api_key,
             tools::web_search,
+            tools::check_chrome_available,
+            tools::open_in_chrome,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

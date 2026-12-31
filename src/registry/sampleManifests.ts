@@ -32,6 +32,16 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
     enabled: true,
     description: 'Search the web using an API key stored in the OS keychain.',
   },
+  {
+    id: 'tool.chrome-browser',
+    type: 'tools',
+    name: 'Google Chrome Browser',
+    icon: 'globe',
+    permissions: ['browser:open'],
+    settingsSchema: {},
+    enabled: true,
+    description: 'Open verified http/https URLs or Google searches in Google Chrome after approval.',
+  },
 
   // Agents
   {

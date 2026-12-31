@@ -3,6 +3,7 @@ export const AVAILABLE_TOOL_NAMES = [
   'list_files',
   'read_file',
   'web_search',
+  'open_in_chrome',
   'memory_search',
   'save_memory',
 ] as const;
@@ -14,6 +15,7 @@ export const TOOL_LABELS: Record<StudioToolName, string> = {
   list_files: 'List Folder Files',
   read_file: 'Read Folder File',
   web_search: 'Web Search',
+  open_in_chrome: 'Google Chrome Browser',
   memory_search: 'Search Memory',
   save_memory: 'Save Memory',
 };

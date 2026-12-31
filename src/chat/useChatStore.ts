@@ -10,6 +10,7 @@ import {
   chatRenameThread,
   chatUpsertMessage,
   chatWithProvider,
+  checkChromeAvailable,
   getAllowedFolder,
   hasSearchApiKey,
   isTauriRuntime,
@@ -694,6 +695,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       const toolsManifestEnabled = isManifestEnabled(manifests, 'tool.ollama-tools', true);
       const folderToolsEnabled = isManifestEnabled(manifests, 'tool.workspace-files', true);
       const webSearchManifestEnabled = isManifestEnabled(manifests, 'tool.web-search', true);
+      const chromeManifestEnabled = isManifestEnabled(manifests, 'tool.chrome-browser', true);
       const memoryEnabled = isManifestEnabled(manifests, 'memory.sqlite', true);
       const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
         activeAgent.allowedTools.includes(t.function.name),
@@ -727,9 +729,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         void chatUpsertMessage(toMessageRecord(threadId, userMessage));
       }
 
-      const [allowedFolder, hasSearchKey, relevantMemories] = await Promise.all([
+      const [allowedFolder, hasSearchKey, chromeAvailable, relevantMemories] = await Promise.all([
         folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
         webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
+        chromeManifestEnabled ? checkChromeAvailable().catch(() => false) : Promise.resolve(false),
         memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
       ]);
 
@@ -742,6 +745,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           return false;
         }
         if (t.function.name === 'web_search' && !hasSearchKey) {
+          return false;
+        }
+        if (t.function.name === 'open_in_chrome' && !chromeAvailable) {
           return false;
         }
         return true;
@@ -758,6 +764,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         toolsEnabled: effectiveToolsEnabled,
         folderToolsEnabled,
         webSearchEnabled: webSearchManifestEnabled,
+        chromeEnabled: chromeManifestEnabled,
+        chromeAvailable,
         memoryEnabled,
         agentAllowedTools: activeAgent.allowedTools,
         memories: relevantMemories,

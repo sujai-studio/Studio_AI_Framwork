@@ -19,11 +19,13 @@ export type {
   OllamaToolFunctionDef,
 } from './ollama';
 export {
+  checkChromeAvailable,
   clearAllowedFolder,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
   listFolderFiles,
+  openInChrome,
   pickAllowedFolder,
   readFolderFile,
   setSearchApiKey,

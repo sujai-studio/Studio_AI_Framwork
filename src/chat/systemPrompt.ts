@@ -9,6 +9,8 @@ export interface SystemPromptOptions {
   toolsEnabled: boolean;
   folderToolsEnabled?: boolean;
   webSearchEnabled?: boolean;
+  chromeEnabled?: boolean;
+  chromeAvailable?: boolean;
   memoryEnabled?: boolean;
   agentAllowedTools?: readonly string[];
   memories: readonly MemoryRecord[];
@@ -26,9 +28,13 @@ export function getShortFolderName(folderPath: string | null): string | null {
 export function buildSystemPrompt(options: SystemPromptOptions): string {
   const folderToolsEnabled = options.folderToolsEnabled ?? true;
   const webSearchEnabled = options.webSearchEnabled ?? true;
+  const chromeEnabled = options.chromeEnabled ?? true;
+  const chromeAvailable = options.chromeAvailable ?? false;
   const memoryEnabled = options.memoryEnabled ?? true;
   const webSearchAllowedByAgent =
     !options.agentAllowedTools || options.agentAllowedTools.includes('web_search');
+  const chromeAllowedByAgent =
+    !options.agentAllowedTools || options.agentAllowedTools.includes('open_in_chrome');
   const shortFolder = folderToolsEnabled ? getShortFolderName(options.allowedFolder) : null;
 
   const capabilities: string[] = ['- Local chat with streaming replies.'];
@@ -59,6 +65,19 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
     } else {
       capabilities.push(
         '- Web search (`web_search`) is currently unavailable because no Brave Search API key is saved in Tools yet. If asked why web search cannot be used, tell the user to add a Brave Search API key in Tools.',
+      );
+    }
+    if (!chromeAllowedByAgent) {
+      capabilities.push('- Google Chrome browser (`open_in_chrome`) is disabled for the active agent.');
+    } else if (!chromeEnabled) {
+      capabilities.push('- Google Chrome browser (`open_in_chrome`) is turned off in Tools.');
+    } else if (chromeAvailable) {
+      capabilities.push(
+        '- Google Chrome browser (`open_in_chrome`, needs user Approve click): open an `http://` or `https://` URL or Google search in Google Chrome on this device.',
+      );
+    } else {
+      capabilities.push(
+        '- Google Chrome browser (`open_in_chrome`) is unavailable because Google Chrome was not detected on this device.',
       );
     }
   }

@@ -791,7 +791,7 @@ export function ChatPanel(): ReactElement {
                         const isError = step.status === 'error' || step.status === 'denied';
                         if (pendingApproval?.stepId === step.id) {
                           const ApprovalIcon =
-                            step.name === 'web_search'
+                            step.name === 'web_search' || step.name === 'open_in_chrome'
                               ? Globe
                               : step.name === 'list_files'
                                 ? Folder
@@ -803,13 +803,15 @@ export function ChatPanel(): ReactElement {
                           const approvalTitle =
                             step.name === 'web_search'
                               ? 'Allow Studio AI to search the web?'
-                              : step.name === 'list_files'
-                                ? 'Allow Studio AI to list files?'
-                                : step.name === 'read_file'
-                                  ? 'Allow Studio AI to read this file?'
-                                  : step.name === 'save_memory'
-                                    ? 'Allow Studio AI to save to memory?'
-                                    : 'Allow Studio AI to run this tool?';
+                              : step.name === 'open_in_chrome'
+                                ? 'Allow Studio AI to open Google Chrome?'
+                                : step.name === 'list_files'
+                                  ? 'Allow Studio AI to list files?'
+                                  : step.name === 'read_file'
+                                    ? 'Allow Studio AI to read this file?'
+                                    : step.name === 'save_memory'
+                                      ? 'Allow Studio AI to save to memory?'
+                                      : 'Allow Studio AI to run this tool?';
                           return (
                             <div key={step.id} className="chat-approval-card">
                               <div className="chat-approval-card__header">

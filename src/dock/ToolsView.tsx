@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  checkChromeAvailable,
   clearAllowedFolder,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
+  openInChrome,
   pickAllowedFolder,
   setSearchApiKey,
 } from '../adapters';
@@ -19,14 +21,16 @@ export function ToolsView(): ReactElement {
 
   const [allowedFolder, setAllowedFolder] = useState<string | null>(null);
   const [hasSearchKey, setHasSearchKey] = useState(false);
+  const [hasChrome, setHasChrome] = useState<boolean | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [toolsNote, setToolsNote] = useState<string | null>(null);
 
   useEffect(() => {
-    void Promise.all([getAllowedFolder(), hasSearchApiKey()])
-      .then(([folder, hasKey]) => {
+    void Promise.all([getAllowedFolder(), hasSearchApiKey(), checkChromeAvailable()])
+      .then(([folder, hasKey, chromeOk]) => {
         setAllowedFolder(folder);
         setHasSearchKey(hasKey);
+        setHasChrome(chromeOk);
       })
       .catch(() => undefined);
   }, []);
@@ -86,7 +90,9 @@ export function ToolsView(): ReactElement {
                       ? 'Needs setup'
                       : tool.id === 'tool.web-search' && !hasSearchKey
                         ? 'Needs setup'
-                        : 'Ready'}
+                        : tool.id === 'tool.chrome-browser' && hasChrome === false
+                          ? 'Needs setup'
+                          : 'Ready'}
               </span>
             </div>
           ))}
@@ -106,7 +112,9 @@ export function ToolsView(): ReactElement {
                     ? 'Needs setup'
                     : selectedTool.id === 'tool.web-search' && !hasSearchKey
                       ? 'Needs setup'
-                      : 'Ready'}
+                      : selectedTool.id === 'tool.chrome-browser' && hasChrome === false
+                        ? 'Needs setup'
+                        : 'Ready'}
               </span>
             </div>
 
@@ -219,6 +227,41 @@ export function ToolsView(): ReactElement {
                       Remove
                     </button>
                   )}
+                </div>
+              </div>
+            )}
+
+            {selectedTool.id === 'tool.chrome-browser' && (
+              <div className="v2-field">
+                <span className="v2-field__label">Browser status</span>
+                <div className="v2-sublist__row v2-sublist">
+                  <span className="v2-input--mono">
+                    {hasChrome === true
+                      ? 'Google Chrome detected on this device.'
+                      : hasChrome === false
+                        ? 'Google Chrome not detected on this device.'
+                        : 'Checking Google Chrome installation...'}
+                  </span>
+                  <div className="v2-page__header-actions">
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--primary"
+                      disabled={hasChrome === false}
+                      onClick={() => {
+                        void openInChrome('https://www.google.com')
+                          .then((msg) => {
+                            setToolsNote(msg);
+                          })
+                          .catch((err: unknown) => {
+                            setToolsNote(
+                              err instanceof Error ? err.message : 'Failed to open Google Chrome.',
+                            );
+                          });
+                      }}
+                    >
+                      Test in Chrome
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

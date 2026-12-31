@@ -1,6 +1,6 @@
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { getAllowedFolder, hasSearchApiKey } from '../adapters';
+import { checkChromeAvailable, getAllowedFolder, hasSearchApiKey } from '../adapters';
 import {
   AVAILABLE_TOOL_NAMES,
   DEFAULT_AGENT,
@@ -28,6 +28,7 @@ export function AgentsView(): ReactElement {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hasSearchKey, setHasSearchKey] = useState<boolean | null>(null);
   const [hasAllowedFolder, setHasAllowedFolder] = useState<boolean | null>(null);
+  const [hasChrome, setHasChrome] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<string>(activeAgentId || DEFAULT_AGENT.id);
   const [nameDraft, setNameDraft] = useState('');
   const [modelDraft, setModelDraft] = useState<string>('');
@@ -38,9 +39,11 @@ export function AgentsView(): ReactElement {
     void Promise.all([
       hasSearchApiKey().catch(() => false),
       getAllowedFolder().catch(() => null),
-    ]).then(([hasKey, folder]) => {
+      checkChromeAvailable().catch(() => false),
+    ]).then(([hasKey, folder, chromeOk]) => {
       setHasSearchKey(hasKey);
       setHasAllowedFolder(Boolean(folder));
+      setHasChrome(chromeOk);
     });
   }, []);
 
@@ -281,10 +284,12 @@ export function AgentsView(): ReactElement {
                   ? 'Turned off in Tools'
                   : toolName === 'web_search' && hasSearchKey === false
                     ? 'Needs Brave API key in Tools'
-                    : (toolName === 'list_files' || toolName === 'read_file') &&
-                        hasAllowedFolder === false
-                      ? 'Needs folder in Tools'
-                      : null;
+                    : toolName === 'open_in_chrome' && hasChrome === false
+                      ? 'Needs Google Chrome installed'
+                      : (toolName === 'list_files' || toolName === 'read_file') &&
+                          hasAllowedFolder === false
+                        ? 'Needs folder in Tools'
+                        : null;
                 return (
                   <button
                     key={toolName}

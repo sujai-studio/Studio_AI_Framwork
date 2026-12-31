@@ -364,6 +364,93 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
     Ok(results)
 }
 
+fn validate_chrome_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("URL cannot be empty.".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("URL contains invalid whitespace or control characters.".to_string());
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|err| format!("Invalid URL for Google Chrome: {err}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(format!(
+                "Only http:// and https:// URLs can be opened in Google Chrome (got \"{other}://\")."
+            ));
+        }
+    }
+    if parsed.host_str().is_none() {
+        return Err("URL must include a valid host name.".to_string());
+    }
+    Ok(parsed.to_string())
+}
+
+fn detect_chrome_path() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+            if let Ok(base) = std::env::var(var) {
+                let candidate = PathBuf::from(base)
+                    .join("Google")
+                    .join("Chrome")
+                    .join("Application")
+                    .join("chrome.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let candidate = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        for candidate in [
+            "/usr/bin/google-chrome",
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/chromium",
+        ] {
+            let path = PathBuf::from(candidate);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+
+    None
+}
+
+#[tauri::command]
+pub fn check_chrome_available() -> bool {
+    detect_chrome_path().is_some()
+}
+
+#[tauri::command]
+pub fn open_in_chrome(url: String) -> Result<String, String> {
+    let validated = validate_chrome_url(&url)?;
+    let chrome_path = detect_chrome_path().ok_or_else(|| {
+        "Google Chrome was not found on this device. Install Google Chrome to use this tool."
+            .to_string()
+    })?;
+
+    std::process::Command::new(&chrome_path)
+        .arg(&validated)
+        .spawn()
+        .map_err(|err| format!("Failed to launch Google Chrome: {err}"))?;
+
+    Ok(format!("Opened {validated} in Google Chrome."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,5 +470,19 @@ mod tests {
         assert!(escape.is_err());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn validate_chrome_url_allows_only_http_and_https() {
+        assert_eq!(
+            validate_chrome_url("https://www.google.com/search?q=weather").expect("https valid"),
+            "https://www.google.com/search?q=weather"
+        );
+        assert!(validate_chrome_url("http://localhost:1420").is_ok());
+        assert!(validate_chrome_url("file:///C:/Windows/System32").is_err());
+        assert!(validate_chrome_url("javascript:alert(1)").is_err());
+        assert!(validate_chrome_url("chrome://settings").is_err());
+        assert!(validate_chrome_url("https://example.com --flag").is_err());
+        assert!(validate_chrome_url("   ").is_err());
     }
 }

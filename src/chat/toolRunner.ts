@@ -1,5 +1,6 @@
 import {
   listFolderFiles,
+  openInChrome,
   readFolderFile,
   saveMemory,
   searchMemories,
@@ -29,6 +30,9 @@ export function isToolAllowedByManifests(
   }
   if (toolName === 'web_search') {
     return isManifestEnabled(manifests, 'tool.web-search', true);
+  }
+  if (toolName === 'open_in_chrome') {
+    return isManifestEnabled(manifests, 'tool.chrome-browser', true);
   }
   if (toolName === 'memory_search' || toolName === 'save_memory') {
     return isManifestEnabled(manifests, 'memory.sqlite', true);
@@ -105,6 +109,27 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'open_in_chrome',
+      description:
+        'Open a verified http/https URL or a Google search in Google Chrome on this device (requires user approval).',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: {
+            type: 'string',
+            description: 'Full http:// or https:// URL to open in Google Chrome.',
+          },
+          query: {
+            type: 'string',
+            description: 'Optional Google search query to open in Chrome if no direct URL is given.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'memory_search',
       description: 'Search saved facts in local SQLite memory.',
       parameters: {
@@ -142,10 +167,28 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
   },
 ] as const;
 
-const RISKY_TOOLS = new Set<string>(['list_files', 'read_file', 'web_search', 'save_memory']);
+const RISKY_TOOLS = new Set<string>([
+  'list_files',
+  'read_file',
+  'web_search',
+  'open_in_chrome',
+  'save_memory',
+]);
 
 export function toolRequiresApproval(name: string): boolean {
   return RISKY_TOOLS.has(name);
+}
+
+function resolveChromeTarget(args: Record<string, unknown>): string {
+  const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+  if (rawUrl) {
+    return rawUrl;
+  }
+  const rawQuery = typeof args.query === 'string' ? args.query.trim() : '';
+  if (rawQuery) {
+    return `https://www.google.com/search?q=${encodeURIComponent(rawQuery)}`;
+  }
+  return '';
 }
 
 export function describeToolAction(name: string, args: Record<string, unknown>): string {
@@ -161,6 +204,14 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
     case 'web_search': {
       const q = typeof args.query === 'string' ? args.query : '';
       return `Search web for "${q}"`;
+    }
+    case 'open_in_chrome': {
+      const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+      const rawQuery = typeof args.query === 'string' ? args.query.trim() : '';
+      if (rawUrl) {
+        return `Open in Chrome: "${rawUrl}"`;
+      }
+      return `Search Google in Chrome for "${rawQuery}"`;
     }
     case 'save_memory': {
       const k = typeof args.key === 'string' ? args.key : 'fact';
@@ -220,6 +271,13 @@ export async function executeStudioTool(
       const query = typeof args.query === 'string' ? args.query : '';
       const results = await webSearch(query);
       return wrapUntrustedToolData(name, JSON.stringify(results));
+    }
+    case 'open_in_chrome': {
+      const targetUrl = resolveChromeTarget(args);
+      if (!targetUrl) {
+        throw new Error('open_in_chrome requires a "url" or "query" argument.');
+      }
+      return openInChrome(targetUrl);
     }
     case 'memory_search': {
       const query = typeof args.query === 'string' ? args.query : '';

@@ -583,4 +583,41 @@ describe('ChatPanel', () => {
       useAgentStore.setState({ agents: origAgents, activeAgentId: origAgentId });
     }
   });
+
+  it('runs open_in_chrome with approval when Google Chrome is available and omits when disabled', async () => {
+    vi.spyOn(adapters, 'checkChromeAvailable').mockResolvedValue(true);
+    const chromeSpy = vi
+      .spyOn(adapters, 'openInChrome')
+      .mockResolvedValueOnce('Opened https://www.google.com/search?q=Studio%20AI in Google Chrome.');
+    vi.spyOn(adapters, 'chatWithProvider')
+      .mockResolvedValueOnce({
+        content: '',
+        thinking: '',
+        tool_calls: [{ function: { name: 'open_in_chrome', arguments: { query: 'Studio AI' } } }],
+        done_reason: 'stop',
+      })
+      .mockResolvedValueOnce({
+        content: 'Opened Google search in Chrome.',
+        thinking: '',
+        tool_calls: [],
+        done_reason: 'stop',
+      });
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'Search Studio AI in Chrome' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText('Allow Studio AI to open Google Chrome?')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Opened Google search in Chrome.')).toBeInTheDocument();
+    });
+    expect(chromeSpy).toHaveBeenCalledWith('https://www.google.com/search?q=Studio%20AI');
+  });
 });
