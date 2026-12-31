@@ -51,8 +51,9 @@ export function StageModeOverlay(): ReactElement | null {
     return null;
   }
 
-  const statusText =
-    orbState === 'listening'
+  const statusText = !activeModel && !isStreaming
+    ? 'No model connected'
+    : orbState === 'listening'
       ? 'Listening for your next instruction'
       : orbState === 'thinking'
         ? 'Thinking through your request'
@@ -103,6 +104,7 @@ export function StageModeOverlay(): ReactElement | null {
         <button
           type="button"
           className="v2-stage-mode__btn v2-stage-mode__btn--primary"
+          disabled={!isStreaming}
           onClick={() => {
             if (isStreaming) {
               stopStreaming();

@@ -49,15 +49,16 @@ export function SearchChatsModal(): ReactElement | null {
   }
 
   const handleOpenThread = async (threadId: string): Promise<void> => {
+    previousFocusRef.current = null;
     await selectThread(threadId);
-    const hasMessages = useChatStore.getState().messages.length > 0;
-    setActiveView(hasMessages ? 'chat' : 'home');
+    setActiveView('chat');
     setOpen(false);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
       return;
     }
@@ -72,6 +73,7 @@ export function SearchChatsModal(): ReactElement | null {
       setSelectedIndex((prev) => (prev - 1 + filteredThreads.length) % filteredThreads.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      event.stopPropagation();
       const target = filteredThreads[selectedIndex];
       if (target) {
         void handleOpenThread(target.id);

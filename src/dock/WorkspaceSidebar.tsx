@@ -72,6 +72,7 @@ function groupThreadsByDate(threads: readonly ChatThreadRecord[]): {
 
 export function WorkspaceSidebar(): ReactElement | null {
   const isSidebarOpen = useAppStore((s) => s.isSidebarOpen);
+  const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
   const activeScreen = useAppStore((s) => s.activeScreen);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
   const memoryVersion = useAppStore((s) => s.memoryVersion);
@@ -114,14 +115,31 @@ export function WorkspaceSidebar(): ReactElement | null {
 
   const groupedThreads = useMemo(() => groupThreadsByDate(threads), [threads]);
 
+  useEffect(() => {
+    if (!isSidebarOpen || typeof window === 'undefined') {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && window.innerWidth <= 820) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isSidebarOpen, setSidebarOpen]);
+
   if (!isSidebarOpen) {
     return null;
   }
 
   const handleOpenThread = (threadId: string): void => {
     void selectThread(threadId).then(() => {
-      const hasMessages = useChatStore.getState().messages.length > 0;
-      setActiveScreen(hasMessages ? 'conversation' : 'start');
+      setActiveScreen('conversation');
+      if (typeof window !== 'undefined' && window.innerWidth <= 820) {
+        setSidebarOpen(false);
+      }
     });
   };
 
@@ -181,7 +199,15 @@ export function WorkspaceSidebar(): ReactElement | null {
   };
 
   return (
-    <aside id="app-sidebar" className="v2-sidebar" aria-label="Workspace sidebar">
+    <>
+      <div
+        className="v2-sidebar-backdrop"
+        aria-hidden="true"
+        onClick={() => {
+          setSidebarOpen(false);
+        }}
+      />
+      <aside id="app-sidebar" className="v2-sidebar" aria-label="Workspace sidebar">
       <div className="v2-sidebar__top">
         <button
           type="button"
@@ -279,6 +305,7 @@ export function WorkspaceSidebar(): ReactElement | null {
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

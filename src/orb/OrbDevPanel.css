@@ -1,11 +1,11 @@
 .orb-dev {
   position: fixed;
-  left: calc(var(--rail-width) + var(--space-lg));
+  right: var(--space-lg);
   bottom: var(--space-lg);
   z-index: 40;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: var(--space-xs);
 }
 

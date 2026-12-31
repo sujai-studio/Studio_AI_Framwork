@@ -69,6 +69,29 @@ export function FirstRunModal(): ReactElement | null {
     };
   }, [hasCompletedOnboarding, step]);
 
+  useEffect(() => {
+    if (!isVisible) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (isUpgradeNameOnly || step === 'name') {
+          dismissNamePrompt();
+          if (!isUpgradeNameOnly) {
+            setStep('providers');
+          }
+        } else {
+          completeOnboarding();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [completeOnboarding, dismissNamePrompt, isUpgradeNameOnly, isVisible, step]);
+
   if (!isVisible) {
     return null;
   }
@@ -98,6 +121,11 @@ export function FirstRunModal(): ReactElement | null {
         role="dialog"
         aria-modal="true"
         aria-label="Personalize greeting"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            handleSkipName();
+          }
+        }}
       >
         <div className="first-run-card">
           <h2 className="first-run-card__title">What should we call you?</h2>
@@ -134,6 +162,7 @@ export function FirstRunModal(): ReactElement | null {
             <button
               type="button"
               className="dock-panel__use-btn dock-panel__use-btn--active"
+              disabled={!nameDraft.trim()}
               onClick={handleSaveNameAndAdvance}
             >
               {isUpgradeNameOnly ? 'Save' : 'Continue'}
@@ -189,6 +218,11 @@ export function FirstRunModal(): ReactElement | null {
       role="dialog"
       aria-modal="true"
       aria-label="First-run setup"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          completeOnboarding();
+        }
+      }}
     >
       <div className="first-run-card">
         <h2 className="first-run-card__title">Welcome to Studio AI</h2>
@@ -200,6 +234,11 @@ export function FirstRunModal(): ReactElement | null {
           <span className="first-run-card__label">
             {scanning ? 'Scanning local servers...' : 'Local Servers'}
           </span>
+          {!scanning && detected.length === 0 && (
+            <div className="first-run-card__row">
+              <span>No local servers detected (Ollama, LM Studio, or llama.cpp).</span>
+            </div>
+          )}
           {detected.map((item) => (
             <div key={item.preset} className="first-run-card__row">
               <span>

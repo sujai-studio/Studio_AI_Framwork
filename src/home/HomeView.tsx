@@ -279,6 +279,9 @@ export function HomeView(): ReactElement {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSend();
@@ -412,9 +415,12 @@ export function HomeView(): ReactElement {
             aria-label="Ask anything"
             value={draft}
             onChange={(event) => {
-              setDraft(event.target.value);
+              const target = event.target;
+              setDraft(target.value);
+              target.style.height = 'auto';
+              target.style.height = `${String(Math.min(target.scrollHeight, 160))}px`;
               if (!isMicListening) {
-                setOrbEnergy(event.target.value.trim() ? 0.58 : 0.42);
+                setOrbEnergy(target.value.trim() ? 0.58 : 0.42);
               }
             }}
             onKeyDown={handleKeyDown}

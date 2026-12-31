@@ -641,7 +641,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           id: createId(),
           role: 'assistant',
           content:
-            'No model is connected or enabled. Open the Models dock below to connect a local server (Ollama, LM Studio, llama.cpp) or add a cloud API key.',
+            'No model is connected or enabled. Open Models in the sidebar to connect a local server (Ollama, LM Studio, llama.cpp) or add a cloud API key.',
           createdAt: Date.now(),
           status: 'error',
         };

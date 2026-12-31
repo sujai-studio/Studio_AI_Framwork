@@ -78,7 +78,15 @@ export function ToolsView(): ReactElement {
                 </button>
               </div>
               <span className="v2-list-card__desc">
-                {tool.comingSoon ? 'Coming soon' : tool.enabled ? 'Ready' : 'Disabled'}
+                {tool.comingSoon
+                  ? 'Coming soon'
+                  : !tool.enabled
+                    ? 'Disabled'
+                    : tool.id === 'tool.workspace-files' && !allowedFolder
+                      ? 'Needs setup'
+                      : tool.id === 'tool.web-search' && !hasSearchKey
+                        ? 'Needs setup'
+                        : 'Ready'}
               </span>
             </div>
           ))}
@@ -91,7 +99,15 @@ export function ToolsView(): ReactElement {
                 <h2 className="v2-detail-card__title">{selectedTool.name}</h2>
                 <p className="v2-detail-card__desc">{selectedTool.description}</p>
               </div>
-              <span className="v2-badge">{selectedTool.enabled ? 'Ready' : 'Disabled'}</span>
+              <span className="v2-badge">
+                {!selectedTool.enabled
+                  ? 'Disabled'
+                  : selectedTool.id === 'tool.workspace-files' && !allowedFolder
+                    ? 'Needs setup'
+                    : selectedTool.id === 'tool.web-search' && !hasSearchKey
+                      ? 'Needs setup'
+                      : 'Ready'}
+              </span>
             </div>
 
             {selectedTool.id === 'tool.workspace-files' && (

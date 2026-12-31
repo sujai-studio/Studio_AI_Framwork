@@ -309,6 +309,9 @@ export function ChatPanel(): ReactElement {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSubmit();
@@ -450,7 +453,9 @@ export function ChatPanel(): ReactElement {
         : orbState === 'acting'
           ? 'Running tool'
           : 'Thinking'
-      : 'Ready';
+      : !activeModel
+        ? 'Offline'
+        : 'Ready';
 
   const agentOptions = useMemo(
     () => agents.map((a) => ({ value: a.id, label: a.name })),
@@ -917,6 +922,9 @@ export function ChatPanel(): ReactElement {
                             setEditDraft(event.target.value);
                           }}
                           onKeyDown={(event) => {
+                            if (event.nativeEvent.isComposing) {
+                              return;
+                            }
                             if (event.key === 'Enter' && !event.shiftKey) {
                               event.preventDefault();
                               handleSaveEdit(msg.id);
@@ -1019,7 +1027,7 @@ export function ChatPanel(): ReactElement {
                           <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
                         </button>
                       )}
-                      {display.content.length > 0 && (
+                      {display.content.length > 0 && msg.status !== 'error' && (
                         <button
                           type="button"
                           className="chat-msg__action-btn"
@@ -1044,7 +1052,9 @@ export function ChatPanel(): ReactElement {
                         <RotateCcw size={12} strokeWidth={1.75} aria-hidden="true" />
                         <span>Retry</span>
                       </button>
-                      {display.content.length > 0 && voiceCaps.hasSpeechSynthesis && (
+                      {display.content.length > 0 &&
+                        msg.status !== 'error' &&
+                        voiceCaps.hasSpeechSynthesis && (
                         <button
                           type="button"
                           className="chat-msg__action-btn"

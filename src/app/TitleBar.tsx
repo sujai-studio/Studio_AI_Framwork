@@ -72,13 +72,14 @@ export function TitleBar(): ReactElement {
         <button
           type="button"
           className="v2-titlebar__search-btn"
-          aria-label="Search chats and commands"
+          aria-label="Search chats"
+          title="Search chats (Ctrl+K)"
           onClick={() => {
             setSearchChatsOpen(true);
           }}
         >
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>Search chats and commands, Ctrl K</span>
+          <span>Search chats, Ctrl K</span>
         </button>
 
         <button
@@ -101,6 +102,7 @@ export function TitleBar(): ReactElement {
           type="button"
           className="v2-titlebar__icon-btn"
           aria-label="Minimize window"
+          title="Minimize window"
           onClick={handleMinimize}
         >
           <Minus size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -109,6 +111,7 @@ export function TitleBar(): ReactElement {
           type="button"
           className="v2-titlebar__icon-btn"
           aria-label="Maximize window"
+          title="Maximize window"
           onClick={handleMaximize}
         >
           <Square size={12} strokeWidth={1.75} aria-hidden="true" />
@@ -117,6 +120,7 @@ export function TitleBar(): ReactElement {
           type="button"
           className="v2-titlebar__icon-btn"
           aria-label="Close window"
+          title="Close window"
           onClick={handleClose}
         >
           <X size={14} strokeWidth={1.75} aria-hidden="true" />

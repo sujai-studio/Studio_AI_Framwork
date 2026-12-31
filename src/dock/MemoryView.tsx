@@ -236,7 +236,9 @@ export function MemoryView(): ReactElement {
           <div className="v2-detail-card__head">
             <div>
               <h2 className="v2-detail-card__title">
-                {selectedId === 'new' ? 'New memory' : keyDraft || 'Memory'}
+                {selectedId === 'new' || selectedId === null
+                  ? 'New memory'
+                  : (memories.find((m) => m.id === selectedId)?.key ?? 'Memory')}
               </h2>
               <p className="v2-detail-card__desc">Stored locally in SQLite</p>
             </div>

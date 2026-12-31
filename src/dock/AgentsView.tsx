@@ -129,33 +129,39 @@ export function AgentsView(): ReactElement {
             }}
           />
 
-          {filteredAgents.map((agent) => {
-            const isSelected = selectedId !== 'new' && selectedAgent?.id === agent.id;
-            const isActive = activeAgentId === agent.id;
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                className={`v2-list-card${isSelected ? ' v2-list-card--active' : ''}`}
-                onClick={() => {
-                  setSelectedId(agent.id);
-                }}
-              >
-                <div className="v2-list-card__top">
-                  <span className="v2-list-card__title">{agent.name}</span>
-                  {isActive && (
-                    <span className="v2-list-card__meta">
-                      <Check size={12} strokeWidth={2} aria-hidden="true" />
-                      Active
-                    </span>
-                  )}
-                </div>
-                <span className="v2-list-card__desc">
-                  {agent.model ? agent.model : 'Use current model'}
-                </span>
-              </button>
-            );
-          })}
+          {filteredAgents.length === 0 ? (
+            <div className="v2-detail-card">
+              <span className="v2-list-card__desc">No matching agents.</span>
+            </div>
+          ) : (
+            filteredAgents.map((agent) => {
+              const isSelected = selectedId !== 'new' && selectedAgent?.id === agent.id;
+              const isActive = activeAgentId === agent.id;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={`v2-list-card${isSelected ? ' v2-list-card--active' : ''}`}
+                  onClick={() => {
+                    setSelectedId(agent.id);
+                  }}
+                >
+                  <div className="v2-list-card__top">
+                    <span className="v2-list-card__title">{agent.name}</span>
+                    {isActive && (
+                      <span className="v2-list-card__meta">
+                        <Check size={12} strokeWidth={2} aria-hidden="true" />
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <span className="v2-list-card__desc">
+                    {agent.model ? agent.model : 'Use current model'}
+                  </span>
+                </button>
+              );
+            })
+          )}
         </div>
 
         <div className="v2-detail-card">

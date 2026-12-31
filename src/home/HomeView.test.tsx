@@ -113,6 +113,19 @@ describe('HomeView & SearchChatsModal', () => {
     fireEvent.keyDown(searchInput, { key: 'Enter' });
     await waitFor(() => {
       expect(selectSpy).toHaveBeenCalledWith('t2');
+      expect(useAppStore.getState().activeView).toBe('chat');
     });
+  });
+
+  it('does not send on Enter while IME composition is active', () => {
+    const sendSpy = vi.fn().mockResolvedValue(undefined);
+    useChatStore.setState({ sendMessage: sendSpy });
+
+    render(<HomeView />);
+    const input = screen.getByRole('textbox', { name: 'Ask anything' });
+    fireEvent.change(input, { target: { value: 'வணக்கம்' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+
+    expect(sendSpy).not.toHaveBeenCalled();
   });
 });

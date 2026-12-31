@@ -37,6 +37,7 @@ export function ModelsView(): ReactElement {
   const [modelSearch, setModelSearch] = useState('');
   const [testResults, setTestResults] = useState<Record<string, ConnectionTestResult>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const activeModel = useMemo(
     () => resolveActiveProviderModel(preferredModel),
@@ -72,12 +73,24 @@ export function ModelsView(): ReactElement {
 
   const handleSave = async (): Promise<void> => {
     setFormError(null);
+    const trimmedUrl = urlDraft.trim();
+    try {
+      const parsed = new URL(trimmedUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        setFormError('Address must start with http:// or https://.');
+        return;
+      }
+    } catch {
+      setFormError('Enter a valid URL (for example http://localhost:11434 or https://api.openai.com/v1).');
+      return;
+    }
+
     try {
       if (selectedId === 'new' || !selectedProvider) {
         const created = await addProvider({
           name: nameDraft,
           preset,
-          baseUrl: urlDraft,
+          baseUrl: trimmedUrl,
           ...(keyDraft.trim() ? { apiKey: keyDraft } : {}),
         });
         setSelectedId(created.id);
@@ -86,7 +99,7 @@ export function ModelsView(): ReactElement {
           id: selectedProvider.id,
           name: nameDraft,
           preset,
-          baseUrl: urlDraft,
+          baseUrl: trimmedUrl,
           enabled: selectedProvider.enabled,
           ...(keyDraft.trim() ? { apiKey: keyDraft } : {}),
         });
@@ -180,7 +193,7 @@ export function ModelsView(): ReactElement {
                     role="switch"
                     aria-checked={selectedProvider.enabled}
                     aria-label={`Toggle ${selectedProvider.name}`}
-                    className={`v2-btn${selectedProvider.enabled ? ' v2-btn--primary' : ''}`}
+                    className="v2-btn"
                     onClick={() => {
                       void updateProvider({
                         id: selectedProvider.id,
@@ -231,7 +244,17 @@ export function ModelsView(): ReactElement {
             </div>
           </div>
 
-          {formError && <p className="v2-list-card__desc">{formError}</p>}
+          {formError && (
+            <p className="v2-list-card__desc" role="alert">
+              {formError}
+            </p>
+          )}
+
+          {selectedProvider && testResults[selectedProvider.id] && (
+            <p className="v2-list-card__desc" role="status">
+              {testResults[selectedProvider.id]?.message}
+            </p>
+          )}
 
           <div className="v2-form-grid">
             <div className="v2-field">
@@ -287,7 +310,7 @@ export function ModelsView(): ReactElement {
                 id="provider-apikey"
                 type="password"
                 className="v2-input v2-input--mono"
-                placeholder="Optional for local"
+                placeholder={getPresetMeta(preset).isLocal ? 'Optional for local' : 'Paste API key...'}
                 value={keyDraft}
                 onChange={(event) => {
                   setKeyDraft(event.target.value);
@@ -354,19 +377,43 @@ export function ModelsView(): ReactElement {
               </div>
 
               <div className="v2-detail-footer">
-                <button
-                  type="button"
-                  className="v2-btn"
-                  onClick={() => {
-                    void removeProvider(selectedProvider.id).then(() => {
-                      const next = providers.find((p) => p.id !== selectedProvider.id);
-                      setSelectedId(next ? next.id : 'new');
-                    });
-                  }}
-                >
-                  <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Remove</span>
-                </button>
+                {confirmRemove ? (
+                  <div className="v2-page__header-actions">
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--danger"
+                      onClick={() => {
+                        void removeProvider(selectedProvider.id).then(() => {
+                          const next = providers.find((p) => p.id !== selectedProvider.id);
+                          setSelectedId(next ? next.id : 'new');
+                          setConfirmRemove(false);
+                        });
+                      }}
+                    >
+                      Confirm remove
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-btn"
+                      onClick={() => {
+                        setConfirmRemove(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="v2-btn"
+                    onClick={() => {
+                      setConfirmRemove(true);
+                    }}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Remove</span>
+                  </button>
+                )}
               </div>
             </>
           )}

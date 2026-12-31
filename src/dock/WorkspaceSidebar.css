@@ -260,12 +260,30 @@
   color: var(--color-text-primary);
 }
 
+.v2-sidebar-backdrop {
+  display: none;
+}
+
 @media (max-width: 820px) {
+  .v2-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    top: var(--titlebar-height);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 39;
+    background: var(--color-bg-canvas);
+    opacity: 0.72;
+  }
+
   .v2-sidebar {
     position: fixed;
     top: var(--titlebar-height);
     left: 0;
     bottom: 0;
+    height: calc(100vh - var(--titlebar-height));
+    max-height: calc(100vh - var(--titlebar-height));
     z-index: 40;
   }
 }
