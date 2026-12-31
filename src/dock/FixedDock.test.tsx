@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../adapters';
-import { DEFAULT_PROVIDERS, SAMPLE_MANIFESTS, useRegistryStore } from '../registry';
+import { DEFAULT_PROVIDERS, SAMPLE_MANIFESTS, useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { FixedDock } from './FixedDock';
 
@@ -184,5 +184,21 @@ describe('FixedDock', () => {
     expect(updated?.preset).toBe('ollama');
     expect(updated?.kind).toBe('ollama');
     expect(updated?.isLocal).toBe(true);
+  });
+
+  it('persists theme and newly created/deleted activeAgentId to localStorage', () => {
+    useAppStore.getState().setTheme('light');
+    expect(window.localStorage.getItem('studio-ai.theme.v2')).toBe('light');
+
+    const created = useAgentStore.getState().createAgent({
+      name: 'Persisted Agent',
+      instructions: 'Stay active.',
+      model: null,
+      allowedTools: ['get_studio_status'],
+    });
+    expect(window.localStorage.getItem('studio-ai.active-agent.v1')).toBe(created.id);
+
+    useAgentStore.getState().deleteAgent(created.id);
+    expect(window.localStorage.getItem('studio-ai.active-agent.v1')).not.toBe(created.id);
   });
 });

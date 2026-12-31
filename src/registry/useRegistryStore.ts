@@ -319,8 +319,8 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
     const allModels: ProviderModel[] = [];
     const errors: string[] = [];
 
-    for (const provider of enabledProviders) {
-      try {
+    const settled = await Promise.allSettled(
+      enabledProviders.map(async (provider) => {
         const keyPresent = await hasProviderKey(provider.id).catch(() => provider.hasKey);
         if (keyPresent !== provider.hasKey) {
           set((state) => {
@@ -333,8 +333,8 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
         }
 
         const rawModels = await listProviderModels(provider.kind, provider.baseUrl, provider.id);
-        for (const item of rawModels) {
-          allModels.push({
+        return rawModels.map(
+          (item): ProviderModel => ({
             id: item.id,
             name: item.name,
             providerId: provider.id,
@@ -343,13 +343,20 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
             baseUrl: provider.baseUrl,
             isLocal: provider.isLocal,
             capabilities: item.capabilities,
-          });
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to load models.';
-        errors.push(`${provider.name}: ${msg}`);
+          }),
+        );
+      }),
+    );
+
+    settled.forEach((res, idx) => {
+      const provider = enabledProviders[idx];
+      if (res.status === 'fulfilled') {
+        allModels.push(...res.value);
+      } else {
+        const msg = res.reason instanceof Error ? res.reason.message : 'Failed to load models.';
+        errors.push(`${provider?.name ?? 'Provider'}: ${msg}`);
       }
-    }
+    });
 
     if (allModels.length === 0) {
       set({

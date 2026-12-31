@@ -17,6 +17,30 @@ const CLOUD_CONSENT_KEY = 'studio-ai.cloud-consent.v1';
 const USER_NAME_KEY = 'studio-ai.user-name.v2';
 const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
 const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
+const THEME_KEY = 'studio-ai.theme.v2';
+
+function loadTheme(): ThemeMode {
+  if (typeof window === 'undefined') {
+    return 'dark';
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_KEY);
+    return raw === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function saveTheme(theme: ThemeMode): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function loadEasyReadingFont(): boolean {
   if (typeof window === 'undefined') {
@@ -119,7 +143,7 @@ export interface AppState {
 }
 
 export const useAppStore = create<AppState>()((set) => ({
-  theme: 'dark',
+  theme: loadTheme(),
   activeView: 'home',
   activeScreen: 'start',
   isSidebarOpen: true,
@@ -137,10 +161,15 @@ export const useAppStore = create<AppState>()((set) => ({
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
+    saveTheme(theme);
     set({ theme });
   },
   toggleTheme: () => {
-    set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+    set((state) => {
+      const next: ThemeMode = state.theme === 'dark' ? 'light' : 'dark';
+      saveTheme(next);
+      return { theme: next };
+    });
   },
   setActiveView: (activeView) => {
     set({

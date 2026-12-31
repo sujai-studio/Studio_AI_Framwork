@@ -161,10 +161,13 @@ export function ChatPanel(): ReactElement {
   const setOrbEnergy = useOrbStore((state) => state.setEnergy);
   const setAudioBands = useOrbStore((state) => state.setAudioBands);
 
+  const activeAgentForModel = useAgentStore(
+    (s) => s.agents.find((a) => a.id === s.activeAgentId) ?? s.agents[0],
+  );
   const activeModel = useMemo(
-    () => resolveActiveProviderModel(preferredModel),
+    () => resolveActiveProviderModel(activeAgentForModel?.model ?? preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [providerModels, preferredModel],
+    [providerModels, activeAgentForModel?.model, preferredModel],
   );
 
   const modelOptions = useMemo(
@@ -362,7 +365,7 @@ export function ChatPanel(): ReactElement {
           setVoiceNote('Voice reaction only (no speech-to-text in this WebView).');
         };
         recognition.onend = () => {
-          recognitionRef.current = null;
+          stopMic();
         };
         recognitionRef.current = recognition;
         recognition.start();
@@ -1294,8 +1297,9 @@ export function ChatPanel(): ReactElement {
 
         <div className="v2-inspector__section">
           <div className="v2-inspector__label">Files in this chat</div>
-          {latestAssistantSteps.some((s) => s.name.includes('file')) ? (
-            latestAssistantSteps
+          {messages.some((m) => (m.steps ?? []).some((s) => s.name.includes('file'))) ? (
+            messages
+              .flatMap((m) => m.steps ?? [])
               .filter((s) => s.name.includes('file'))
               .map((s) => (
                 <div key={s.id} className="v2-inspector__card">
@@ -1310,15 +1314,31 @@ export function ChatPanel(): ReactElement {
 
         <div className="v2-inspector__section">
           <div className="v2-inspector__label">Memory used</div>
-          <div className="v2-inspector__card">
-            <span>Local SQLite workspace memory</span>
-          </div>
+          {messages.some((m) => (m.steps ?? []).some((s) => s.name.includes('memory'))) ? (
+            messages
+              .flatMap((m) => m.steps ?? [])
+              .filter((s) => s.name.includes('memory'))
+              .map((s) => (
+                <div key={s.id} className="v2-inspector__card">
+                  <Database size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{s.description}</span>
+                </div>
+              ))
+          ) : (
+            <div className="v2-inspector__empty">No memory used in this chat</div>
+          )}
         </div>
       </div>
 
       <footer className="v2-inspector__footer">
         <ShieldCheck size={14} strokeWidth={1.75} aria-hidden="true" />
-        <span>{activeModel?.isLocal !== false ? 'Runs on this device' : 'Cloud provider'}</span>
+        <span>
+          {!activeModel
+            ? 'Offline · No model connected'
+            : activeModel.isLocal
+              ? 'Runs on this device'
+              : 'Cloud provider'}
+        </span>
       </footer>
     </aside>
   </div>

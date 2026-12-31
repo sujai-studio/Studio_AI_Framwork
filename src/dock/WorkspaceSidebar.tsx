@@ -98,10 +98,13 @@ export function WorkspaceSidebar(): ReactElement | null {
       .catch(() => undefined);
   }, [activeScreen, memoryVersion]);
 
+  const activeAgentForModel = useAgentStore(
+    (s) => s.agents.find((a) => a.id === s.activeAgentId) ?? s.agents[0],
+  );
   const activeModel = useMemo(
-    () => resolveActiveProviderModel(preferredModel),
+    () => resolveActiveProviderModel(activeAgentForModel?.model ?? preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [providerModels, preferredModel],
+    [providerModels, activeAgentForModel?.model, preferredModel],
   );
 
   const enabledToolsCount = useMemo(

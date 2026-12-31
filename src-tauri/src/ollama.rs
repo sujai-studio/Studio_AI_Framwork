@@ -313,7 +313,7 @@ pub async fn ollama_chat(
     let mut full_thinking = String::new();
     let mut all_tool_calls: Vec<OllamaToolCall> = Vec::new();
     let mut final_done_reason: Option<String> = None;
-    let mut buffer = String::new();
+    let mut buffer: Vec<u8> = Vec::new();
     let mut byte_stream = response.bytes_stream();
 
     loop {
@@ -329,11 +329,11 @@ pub async fn ollama_chat(
         };
 
         let bytes = item.map_err(|err| format!("Stream read error from Ollama: {err}"))?;
-        buffer.push_str(&String::from_utf8_lossy(&bytes));
+        buffer.extend_from_slice(&bytes);
 
-        while let Some(newline_idx) = buffer.find('\n') {
-            let line = buffer[..newline_idx].trim().to_string();
-            buffer.drain(..=newline_idx);
+        while let Some(newline_idx) = buffer.iter().position(|&b| b == b'\n') {
+            let line_bytes: Vec<u8> = buffer.drain(..=newline_idx).collect();
+            let line = String::from_utf8_lossy(&line_bytes).trim().to_string();
 
             if line.is_empty() {
                 continue;

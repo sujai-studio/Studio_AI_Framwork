@@ -33,7 +33,7 @@ describe('SelectDropdown', () => {
 
     fireEvent.click(trigger);
     expect(screen.getByRole('listbox')).toBeInTheDocument();
-    fireEvent.keyDown(trigger, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 });

@@ -527,4 +527,59 @@ describe('ChatPanel', () => {
     expect(screen.getByText('Tool "list_files" is disabled in Tools.')).toBeInTheDocument();
     expect(screen.getByText('Tool "web_search" is disabled in Tools.')).toBeInTheDocument();
   });
+
+  it('shows accurate offline and memory status in Activity inspector and respects per-agent model override', () => {
+    useRegistryStore.setState({
+      providerModels: [
+        {
+          id: 'qwen3:4b',
+          name: 'qwen3:4b',
+          providerId: 'ollama-local',
+          providerName: 'Ollama (Local)',
+          kind: 'ollama',
+          baseUrl: 'http://localhost:11434',
+          isLocal: true,
+          capabilities: { tools: true, reasoning: true, vision: false },
+        },
+        {
+          id: 'gpt-4o',
+          name: 'gpt-4o',
+          providerId: 'openai-1',
+          providerName: 'OpenAI',
+          kind: 'openai-compat',
+          baseUrl: 'https://api.openai.com/v1',
+          isLocal: false,
+          capabilities: { tools: true, reasoning: false, vision: true },
+        },
+      ],
+    });
+    const origAgents = useAgentStore.getState().agents;
+    const origAgentId = useAgentStore.getState().activeAgentId;
+    useAgentStore.setState({
+      agents: [
+        {
+          id: 'agent.cloud',
+          name: 'Cloud Agent',
+          instructions: 'Use gpt-4o.',
+          model: 'openai-1::gpt-4o',
+          allowedTools: ['get_studio_status'],
+        },
+      ],
+      activeAgentId: 'agent.cloud',
+    });
+
+    try {
+      const { unmount } = render(<ChatPanel />);
+      expect(screen.getByRole('combobox', { name: 'Active model' })).toHaveTextContent('gpt-4o');
+      expect(screen.getByText('No memory used in this chat')).toBeInTheDocument();
+      expect(screen.getByText('Cloud provider')).toBeInTheDocument();
+      unmount();
+
+      useRegistryStore.setState({ providerModels: [] });
+      render(<ChatPanel />);
+      expect(screen.getByText('Offline · No model connected')).toBeInTheDocument();
+    } finally {
+      useAgentStore.setState({ agents: origAgents, activeAgentId: origAgentId });
+    }
+  });
 });

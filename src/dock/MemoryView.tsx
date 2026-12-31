@@ -1,6 +1,7 @@
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  clearMemories,
   deleteMemory,
   listMemories,
   saveMemory,
@@ -19,6 +20,7 @@ export function MemoryView(): ReactElement {
   const [contentDraft, setContentDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const loadAll = (): void => {
     void listMemories()
@@ -131,6 +133,50 @@ export function MemoryView(): ReactElement {
           <p className="v2-page__subtitle">Manage facts Studio AI stores locally on this device.</p>
         </div>
         <div className="v2-page__header-actions">
+          {memories.length > 0 &&
+            (confirmClearAll ? (
+              <>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--danger"
+                  onClick={() => {
+                    void clearMemories()
+                      .then(() => {
+                        setMemories([]);
+                        setSelectedId('new');
+                        setKeyDraft('');
+                        setContentDraft('');
+                        setConfirmClearAll(false);
+                        bumpMemoryVersion();
+                      })
+                      .catch((err: unknown) => {
+                        setError(err instanceof Error ? err.message : 'Failed to clear memories.');
+                      });
+                  }}
+                >
+                  Confirm clear all
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn"
+                  onClick={() => {
+                    setConfirmClearAll(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="v2-btn"
+                onClick={() => {
+                  setConfirmClearAll(true);
+                }}
+              >
+                Clear all
+              </button>
+            ))}
           <button type="button" className="v2-btn v2-btn--primary" onClick={handleNewMemory}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />
             <span>Add memory</span>

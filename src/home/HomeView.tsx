@@ -133,10 +133,13 @@ export function HomeView(): ReactElement {
   const setOrbEnergy = useOrbStore((s) => s.setEnergy);
   const setAudioBands = useOrbStore((s) => s.setAudioBands);
 
+  const activeAgentForModel = useAgentStore(
+    (s) => s.agents.find((a) => a.id === s.activeAgentId) ?? s.agents[0],
+  );
   const activeModel = useMemo(
-    () => resolveActiveProviderModel(preferredModel),
+    () => resolveActiveProviderModel(activeAgentForModel?.model ?? preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [providerModels, preferredModel],
+    [providerModels, activeAgentForModel?.model, preferredModel],
   );
 
   const modelOptions = useMemo(
@@ -165,10 +168,15 @@ export function HomeView(): ReactElement {
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
-      micMonitorRef.current?.stop();
+      if (recognitionRef.current || micMonitorRef.current) {
+        recognitionRef.current?.stop();
+        micMonitorRef.current?.stop();
+        setAudioBands({ low: 0, mid: 0, high: 0 });
+        setOrbState('idle');
+        setOrbEnergy(0.42);
+      }
     };
-  }, []);
+  }, [setAudioBands, setOrbEnergy, setOrbState]);
 
   const stopMic = (): void => {
     recognitionRef.current?.stop();
@@ -491,6 +499,7 @@ export function HomeView(): ReactElement {
                 type="button"
                 aria-label={isMicListening ? 'Stop voice input' : 'Start voice input'}
                 title={isMicListening ? 'Stop voice input' : 'Voice input'}
+                disabled={isStreaming}
                 className={`v2-composer__icon-btn${isMicListening ? ' v2-composer__icon-btn--active' : ''}`}
                 onClick={() => {
                   void handleToggleMic();

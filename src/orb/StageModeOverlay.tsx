@@ -1,7 +1,7 @@
 import { Square, X } from 'lucide-react';
 import { useEffect, useMemo, type ReactElement } from 'react';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
-import { useRegistryStore } from '../registry';
+import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { DotSphere } from './DotSphere';
 import { useOrbStore } from './useOrbStore';
@@ -22,10 +22,13 @@ export function StageModeOverlay(): ReactElement | null {
   const customOrbColor = useOrbStore((s) => s.customOrbColor);
   const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
 
+  const activeAgentForModel = useAgentStore(
+    (s) => s.agents.find((a) => a.id === s.activeAgentId) ?? s.agents[0],
+  );
   const activeModel = useMemo(
-    () => resolveActiveProviderModel(preferredModel),
+    () => resolveActiveProviderModel(activeAgentForModel?.model ?? preferredModel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [providerModels, preferredModel],
+    [providerModels, activeAgentForModel?.model, preferredModel],
   );
 
   useEffect(() => {
@@ -57,7 +60,9 @@ export function StageModeOverlay(): ReactElement | null {
           ? 'Running workspace tool'
           : orbState === 'speaking'
             ? 'Speaking response'
-            : 'Listening for your next instruction';
+            : orbState === 'error'
+              ? 'Something went wrong'
+              : 'Ready';
 
   return (
     <div

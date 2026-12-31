@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import type { AudioBands, OrbState } from './orbStateMachine';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 
@@ -38,6 +38,50 @@ function buildFibonacciUnitPoints(): readonly SpherePoint[] {
 
 const UNIT_POINTS = buildFibonacciUnitPoints();
 
+function applySphereGeometry(
+  circles: readonly (SVGCircleElement | null)[],
+  size: number,
+  angle: number,
+  pulse: number,
+  energy: number,
+  audioBands: AudioBands,
+  state: OrbState,
+  reducedMotion: boolean,
+): void {
+  const cx = size / 2;
+  const cy = size / 2;
+  const audioBoost =
+    (audioBands.low * 0.5 + audioBands.mid * 0.35 + audioBands.high * 0.15) * 0.08;
+  const breathe =
+    reducedMotion || state === 'idle'
+      ? 0
+      : pulse * (0.025 + energy * 0.03) + audioBoost;
+  const r = size * (0.43 + breathe);
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+
+  for (let i = 0; i < UNIT_POINTS.length; i++) {
+    const el = circles[i];
+    const p = UNIT_POINTS[i];
+    if (!el || !p) {
+      continue;
+    }
+    const rx = p.x * cosA - p.z * sinA;
+    const rz = p.x * sinA + p.z * cosA;
+    if (rz < -0.15) {
+      el.setAttribute('fill-opacity', '0');
+      continue;
+    }
+    const depth = (rz + 1) / 2;
+    const dotR = (size / 128) * (0.75 + depth * 1.15);
+    const opacity = (0.2 + depth * 0.8).toFixed(2);
+    el.setAttribute('cx', (cx + rx * r).toFixed(1));
+    el.setAttribute('cy', (cy + p.y * r).toFixed(1));
+    el.setAttribute('r', dotR.toFixed(2));
+    el.setAttribute('fill-opacity', opacity);
+  }
+}
+
 export function DotSphere({
   size = 128,
   state = 'idle',
@@ -50,15 +94,45 @@ export function DotSphere({
   const osReducedMotion = usePrefersReducedMotion();
   const effectiveReducedMotion = reducedMotion ?? osReducedMotion;
 
-  const [angle, setAngle] = useState(0);
-  const [pulse, setPulse] = useState(0);
+  const circleRefs = useRef<(SVGCircleElement | null)[]>([]);
+  const angleRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
+  const propsRef = useRef({ size, energy, audioBands, state, effectiveReducedMotion });
+  propsRef.current = { size, energy, audioBands, state, effectiveReducedMotion };
+
+  const initialDots = useMemo(() => {
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = size * 0.43;
+    return UNIT_POINTS.map((p, idx) => {
+      if (p.z < -0.15) {
+        return { key: idx, cx, cy, r: 0, opacity: 0 };
+      }
+      const depth = (p.z + 1) / 2;
+      return {
+        key: idx,
+        cx: Number((cx + p.x * r).toFixed(1)),
+        cy: Number((cy + p.y * r).toFixed(1)),
+        r: Number(((size / 128) * (0.75 + depth * 1.15)).toFixed(2)),
+        opacity: Number((0.2 + depth * 0.8).toFixed(2)),
+      };
+    });
+  }, [size]);
 
   useEffect(() => {
     if (effectiveReducedMotion) {
-      setAngle(0);
-      setPulse(0);
+      angleRef.current = 0;
+      applySphereGeometry(
+        circleRefs.current,
+        size,
+        0,
+        0,
+        energy,
+        audioBands,
+        state,
+        true,
+      );
       return undefined;
     }
 
@@ -82,8 +156,19 @@ export function DotSphere({
 
       const dt = lastTimeRef.current ? Math.min(0.05, (now - lastTimeRef.current) / 1000) : 0;
       lastTimeRef.current = now;
-      setAngle((prev) => (prev + dt * speed) % (Math.PI * 2));
-      setPulse(Math.sin(now * 0.0025));
+      angleRef.current = (angleRef.current + dt * speed) % (Math.PI * 2);
+      const pulse = Math.sin(now * 0.0025);
+      const p = propsRef.current;
+      applySphereGeometry(
+        circleRefs.current,
+        p.size,
+        angleRef.current,
+        pulse,
+        p.energy,
+        p.audioBands,
+        p.state,
+        p.effectiveReducedMotion,
+      );
       rafRef.current = requestAnimationFrame(tick);
     };
 
@@ -93,44 +178,7 @@ export function DotSphere({
         cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [effectiveReducedMotion, state]);
-
-  const dots = useMemo(() => {
-    const cx = size / 2;
-    const cy = size / 2;
-    const audioBoost = (audioBands.low * 0.5 + audioBands.mid * 0.35 + audioBands.high * 0.15) * 0.08;
-    const breathe =
-      effectiveReducedMotion || state === 'idle'
-        ? 0
-        : pulse * (0.025 + energy * 0.03) + audioBoost;
-    const r = size * (0.43 + breathe);
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-
-    const rendered: Array<{ key: number; cx: number; cy: number; r: number; opacity: number }> = [];
-    for (let i = 0; i < UNIT_POINTS.length; i++) {
-      const p = UNIT_POINTS[i];
-      if (!p) {
-        continue;
-      }
-      const rx = p.x * cosA - p.z * sinA;
-      const rz = p.x * sinA + p.z * cosA;
-      if (rz < -0.15) {
-        continue;
-      }
-      const depth = (rz + 1) / 2;
-      const dotR = (size / 128) * (0.75 + depth * 1.15);
-      const opacity = Number((0.2 + depth * 0.8).toFixed(2));
-      rendered.push({
-        key: i,
-        cx: Number((cx + rx * r).toFixed(1)),
-        cy: Number((cy + p.y * r).toFixed(1)),
-        r: Number(dotR.toFixed(2)),
-        opacity,
-      });
-    }
-    return rendered;
-  }, [angle, audioBands.high, audioBands.low, audioBands.mid, effectiveReducedMotion, energy, pulse, size, state]);
+  }, [audioBands, effectiveReducedMotion, energy, size, state]);
 
   return (
     <svg
@@ -141,8 +189,30 @@ export function DotSphere({
       aria-hidden="true"
       style={color ? { color } : undefined}
     >
-      {dots.map((d) => (
-        <circle key={d.key} cx={d.cx} cy={d.cy} r={d.r} fill="currentColor" fillOpacity={d.opacity} />
+      {state === 'error' && (
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={Number((size * 0.47).toFixed(1))}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={0.55}
+          strokeWidth={1.5}
+          strokeDasharray="4 4"
+        />
+      )}
+      {initialDots.map((d, idx) => (
+        <circle
+          key={d.key}
+          ref={(el) => {
+            circleRefs.current[idx] = el;
+          }}
+          cx={d.cx}
+          cy={d.cy}
+          r={d.r}
+          fill="currentColor"
+          fillOpacity={d.opacity}
+        />
       ))}
     </svg>
   );

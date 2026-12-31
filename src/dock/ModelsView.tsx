@@ -22,6 +22,7 @@ export function ModelsView(): ReactElement {
   const addProvider = useRegistryStore((s) => s.addProvider);
   const updateProvider = useRegistryStore((s) => s.updateProvider);
   const removeProvider = useRegistryStore((s) => s.removeProvider);
+  const clearProviderKey = useRegistryStore((s) => s.clearProviderKey);
   const testProvider = useRegistryStore((s) => s.testProvider);
   const refreshAllModels = useRegistryStore((s) => s.refreshAllModels);
 
@@ -173,18 +174,49 @@ export function ModelsView(): ReactElement {
 
             <div className="v2-page__header-actions">
               {selectedProvider && (
-                <button
-                  type="button"
-                  className="v2-btn"
-                  onClick={() => {
-                    void testProvider(selectedProvider.id).then((res) => {
-                      setTestResults((prev) => ({ ...prev, [selectedProvider.id]: res }));
-                    });
-                  }}
-                >
-                  <Activity size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Test connection</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={selectedProvider.enabled}
+                    aria-label={`Toggle ${selectedProvider.name}`}
+                    className={`v2-btn${selectedProvider.enabled ? ' v2-btn--primary' : ''}`}
+                    onClick={() => {
+                      void updateProvider({
+                        id: selectedProvider.id,
+                        name: selectedProvider.name,
+                        preset: selectedProvider.preset,
+                        baseUrl: selectedProvider.baseUrl,
+                        enabled: !selectedProvider.enabled,
+                      }).then(() => refreshAllModels());
+                    }}
+                  >
+                    {selectedProvider.enabled ? 'Enabled' : 'Disabled'}
+                  </button>
+                  {selectedProvider.hasKey && (
+                    <button
+                      type="button"
+                      className="v2-btn"
+                      onClick={() => {
+                        void clearProviderKey(selectedProvider.id).then(() => refreshAllModels());
+                      }}
+                    >
+                      Clear API key
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="v2-btn"
+                    onClick={() => {
+                      void testProvider(selectedProvider.id).then((res) => {
+                        setTestResults((prev) => ({ ...prev, [selectedProvider.id]: res }));
+                      });
+                    }}
+                  >
+                    <Activity size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Test connection</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"

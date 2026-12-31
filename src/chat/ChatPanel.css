@@ -563,7 +563,6 @@
 
 .chat-panel__composer:focus-within {
   border-color: var(--color-text-primary);
-  box-shadow: var(--focus-ring-soft);
 }
 
 .chat-panel__input {
