@@ -84,6 +84,7 @@ export function ModelsView(): ReactElement {
         await updateProvider({
           id: selectedProvider.id,
           name: nameDraft,
+          preset,
           baseUrl: urlDraft,
           enabled: selectedProvider.enabled,
           ...(keyDraft.trim() ? { apiKey: keyDraft } : {}),

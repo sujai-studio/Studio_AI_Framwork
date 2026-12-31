@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  clearAllowedFolder,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
@@ -121,6 +122,26 @@ export function ToolsView(): ReactElement {
                     >
                       Choose folder
                     </button>
+                    {allowedFolder && (
+                      <button
+                        type="button"
+                        className="v2-btn"
+                        onClick={() => {
+                          void clearAllowedFolder()
+                            .then(() => {
+                              setAllowedFolder(null);
+                              setToolsNote('Cleared connected folder.');
+                            })
+                            .catch((err: unknown) => {
+                              setToolsNote(
+                                err instanceof Error ? err.message : 'Failed to clear folder.',
+                              );
+                            });
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

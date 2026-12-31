@@ -7,6 +7,8 @@ export interface SystemPromptOptions {
   allowedFolder: string | null;
   hasSearchKey: boolean;
   toolsEnabled: boolean;
+  folderToolsEnabled?: boolean;
+  memoryEnabled?: boolean;
   memories: readonly MemoryRecord[];
 }
 
@@ -20,23 +22,28 @@ export function getShortFolderName(folderPath: string | null): string | null {
 }
 
 export function buildSystemPrompt(options: SystemPromptOptions): string {
-  const shortFolder = getShortFolderName(options.allowedFolder);
+  const folderToolsEnabled = options.folderToolsEnabled ?? true;
+  const memoryEnabled = options.memoryEnabled ?? true;
+  const shortFolder = folderToolsEnabled ? getShortFolderName(options.allowedFolder) : null;
 
-  const capabilities: string[] = [
-    '- Local chat with streaming replies.',
-    '- Local SQLite memory (`memory_search`, `save_memory`).',
-  ];
+  const capabilities: string[] = ['- Local chat with streaming replies.'];
+
+  if (memoryEnabled) {
+    capabilities.push('- Local SQLite memory (`memory_search`, `save_memory`).');
+  }
 
   if (options.toolsEnabled) {
     capabilities.push('- Studio status (`get_studio_status`).');
-    if (shortFolder) {
-      capabilities.push(
-        `- Connected folder "${shortFolder}": you know its name ("${shortFolder}") and may request \`list_files\` or \`read_file\` inside it. Each request still needs the user's Approve click. When asked what you can do with it, answer in 2-3 sentences without calling a tool.`,
-      );
-    } else {
-      capabilities.push(
-        '- No folder is connected yet. The user can choose one in the Tools dock for read-only `list_files` and `read_file` access.',
-      );
+    if (folderToolsEnabled) {
+      if (shortFolder) {
+        capabilities.push(
+          `- Connected folder "${shortFolder}": you know its name ("${shortFolder}") and may request \`list_files\` or \`read_file\` inside it. Each request still needs the user's Approve click. When asked what you can do with it, answer in 2-3 sentences without calling a tool.`,
+        );
+      } else {
+        capabilities.push(
+          '- No folder is connected yet. The user can choose one in the Tools dock for read-only `list_files` and `read_file` access.',
+        );
+      }
     }
     if (options.hasSearchKey) {
       capabilities.push('- Web search (`web_search`, needs user Approve click).');

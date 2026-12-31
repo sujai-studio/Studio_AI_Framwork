@@ -482,4 +482,49 @@ describe('ChatPanel', () => {
     const sentTools = chatSpy.mock.calls[0]?.[0]?.tools ?? [];
     expect(sentTools.some((t) => t.function.name === 'web_search')).toBe(false);
   });
+
+  it('never offers or runs folder or web tools when switched off in ToolsView', async () => {
+    useRegistryStore.getState().setManifestEnabled('tool.workspace-files', false);
+    useRegistryStore.getState().setManifestEnabled('tool.web-search', false);
+
+    vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValue(true);
+    const listSpy = vi.spyOn(adapters, 'listFolderFiles');
+    const webSpy = vi.spyOn(adapters, 'webSearch');
+    const chatSpy = vi
+      .spyOn(adapters, 'chatWithProvider')
+      .mockResolvedValueOnce({
+        content: '',
+        thinking: '',
+        tool_calls: [
+          { function: { name: 'list_files', arguments: {} } },
+          { function: { name: 'web_search', arguments: { query: 'weather' } } },
+        ],
+        done_reason: 'stop',
+      })
+      .mockResolvedValueOnce({
+        content: 'Those tools are turned off.',
+        thinking: '',
+        tool_calls: [],
+        done_reason: 'stop',
+      });
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'List files and search web' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText('Those tools are turned off.')).toBeInTheDocument();
+    });
+
+    const sentTools = chatSpy.mock.calls[0]?.[0]?.tools ?? [];
+    expect(sentTools.some((t) => t.function.name === 'list_files')).toBe(false);
+    expect(sentTools.some((t) => t.function.name === 'read_file')).toBe(false);
+    expect(sentTools.some((t) => t.function.name === 'web_search')).toBe(false);
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(webSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('Tool "list_files" is disabled in Tools.')).toBeInTheDocument();
+    expect(screen.getByText('Tool "web_search" is disabled in Tools.')).toBeInTheDocument();
+  });
 });

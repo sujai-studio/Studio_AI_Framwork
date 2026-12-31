@@ -27,6 +27,8 @@ import { buildSystemPrompt } from './systemPrompt';
 import {
   describeToolAction,
   executeStudioTool,
+  isManifestEnabled,
+  isToolAllowedByManifests,
   STUDIO_TOOLS,
   toolRequiresApproval,
 } from './toolRunner';
@@ -688,9 +690,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       };
 
       runId = get().activeRunId + 1;
-      const toolsManifestEnabled = useRegistryStore
-        .getState()
-        .manifests.some((m) => m.id === 'tool.ollama-tools' && m.enabled);
+      const manifests = useRegistryStore.getState().manifests;
+      const toolsManifestEnabled = isManifestEnabled(manifests, 'tool.ollama-tools', true);
+      const folderToolsEnabled = isManifestEnabled(manifests, 'tool.workspace-files', true);
+      const webSearchManifestEnabled = isManifestEnabled(manifests, 'tool.web-search', true);
+      const memoryEnabled = isManifestEnabled(manifests, 'memory.sqlite', true);
       const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
         activeAgent.allowedTools.includes(t.function.name),
       );
@@ -724,9 +728,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       }
 
       const [allowedFolder, hasSearchKey, relevantMemories] = await Promise.all([
-        getAllowedFolder().catch(() => null),
-        hasSearchApiKey().catch(() => false),
-        searchMemories(text, 5).catch(() => []),
+        folderToolsEnabled ? getAllowedFolder().catch(() => null) : Promise.resolve(null),
+        webSearchManifestEnabled ? hasSearchApiKey().catch(() => false) : Promise.resolve(false),
+        memoryEnabled ? searchMemories(text, 5).catch(() => []) : Promise.resolve([]),
       ]);
 
       if (get().activeRunId !== runId) {
@@ -734,6 +738,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       }
 
       const effectiveAllowedTools = agentAllowedTools.filter((t) => {
+        if (!isToolAllowedByManifests(t.function.name, manifests)) {
+          return false;
+        }
         if (t.function.name === 'web_search' && !hasSearchKey) {
           return false;
         }
@@ -747,8 +754,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         agentName: activeAgent.name,
         agentInstructions: activeAgent.instructions,
         allowedFolder,
-        hasSearchKey,
+        hasSearchKey: webSearchManifestEnabled && hasSearchKey,
         toolsEnabled: effectiveToolsEnabled,
+        folderToolsEnabled,
+        memoryEnabled,
         memories: relevantMemories,
       });
 
@@ -950,6 +959,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           let approved = true;
+          const currentManifests = useRegistryStore.getState().manifests;
           if (!activeAgent.allowedTools.includes(toolName)) {
             const blockedMsg = `Tool "${toolName}" is not allowed for agent "${activeAgent.name}".`;
             updateStep({
@@ -962,6 +972,24 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
+              content: blockedMsg,
+            });
+            continue;
+          }
+          if (!isToolAllowedByManifests(toolName, currentManifests)) {
+            const blockedMsg = `Tool "${toolName}" is disabled in Tools.`;
+            updateStep({
+              id: stepId,
+              name: toolName,
+              description,
+              status: 'denied',
+              output: blockedMsg,
+            });
+            historyForApi.push({
+              role: 'tool',
+              tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: blockedMsg,
             });
             continue;
@@ -1004,6 +1032,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: deniedMsg,
             });
             continue;
@@ -1028,6 +1057,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: output,
             });
           } catch (toolErr) {
@@ -1042,6 +1072,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             historyForApi.push({
               role: 'tool',
               tool_name: toolName,
+              ...(call.id ? { tool_call_id: call.id } : {}),
               content: `Tool error: ${errStr}`,
             });
           }

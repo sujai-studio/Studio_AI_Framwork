@@ -86,6 +86,8 @@ pub struct OllamaToolFunctionCall {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OllamaToolCall {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub function: OllamaToolFunctionCall,
 }
 
@@ -99,6 +101,8 @@ pub struct OllamaChatMessage {
     pub tool_calls: Option<Vec<OllamaToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,6 +286,7 @@ pub async fn ollama_chat(
             thinking: None,
             tool_calls: None,
             tool_name: None,
+            tool_call_id: None,
         });
         let thinking = msg.thinking.unwrap_or_default();
         let tool_calls = msg.tool_calls.unwrap_or_default();

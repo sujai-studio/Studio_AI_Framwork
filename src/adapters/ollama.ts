@@ -26,6 +26,7 @@ export interface OllamaToolFunctionCall {
 }
 
 export interface OllamaToolCall {
+  id?: string;
   function: OllamaToolFunctionCall;
 }
 
@@ -35,6 +36,7 @@ export interface OllamaChatMessage {
   thinking?: string;
   tool_calls?: OllamaToolCall[];
   tool_name?: string;
+  tool_call_id?: string;
 }
 
 export interface OllamaToolFunctionDef {

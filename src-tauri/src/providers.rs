@@ -1,6 +1,7 @@
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
@@ -439,12 +440,215 @@ fn map_http_status_error(status: reqwest::StatusCode, body: &str) -> String {
     }
 }
 
+#[derive(Debug, Default)]
+struct PendingStreamToolCall {
+    id: Option<String>,
+    name: String,
+    arguments_json: String,
+}
+
+fn finalize_pending_tool_call(pending: PendingStreamToolCall) -> Option<OllamaToolCall> {
+    let name = pending.name.trim().to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let arguments = if pending.arguments_json.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str::<Value>(pending.arguments_json.trim()).unwrap_or_else(|_| json!({}))
+    };
+    Some(OllamaToolCall {
+        id: pending.id,
+        function: OllamaToolFunctionCall { name, arguments },
+    })
+}
+
+fn flush_pending_tool_calls(map: &mut BTreeMap<usize, PendingStreamToolCall>) -> Vec<OllamaToolCall> {
+    let taken = std::mem::take(map);
+    taken
+        .into_values()
+        .filter_map(finalize_pending_tool_call)
+        .collect()
+}
+
+fn build_openai_messages(messages: &[OllamaChatMessage]) -> Vec<Value> {
+    messages
+        .iter()
+        .map(|m| {
+            if m.role == "tool" {
+                let mut msg = json!({
+                    "role": "tool",
+                    "content": m.content,
+                });
+                if let Some(call_id) = m.tool_call_id.as_deref().or(m.tool_name.as_deref()) {
+                    msg["tool_call_id"] = json!(call_id);
+                }
+                if let Some(name) = m.tool_name.as_deref() {
+                    msg["name"] = json!(name);
+                }
+                msg
+            } else if m.role == "assistant" {
+                if let Some(tcs) = &m.tool_calls {
+                    if !tcs.is_empty() {
+                        let mapped_tcs: Vec<Value> = tcs
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, tc)| {
+                                let call_id = tc
+                                    .id
+                                    .clone()
+                                    .unwrap_or_else(|| format!("call_{idx}"));
+                                json!({
+                                    "id": call_id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": tc.function.name,
+                                        "arguments": tc.function.arguments.to_string(),
+                                    }
+                                })
+                            })
+                            .collect();
+                        return json!({
+                            "role": "assistant",
+                            "content": if m.content.is_empty() { Value::Null } else { json!(m.content) },
+                            "tool_calls": mapped_tcs,
+                        });
+                    }
+                }
+                json!({ "role": m.role, "content": m.content })
+            } else {
+                json!({ "role": m.role, "content": m.content })
+            }
+        })
+        .collect()
+}
+
+fn build_anthropic_messages(messages: &[OllamaChatMessage]) -> Vec<Value> {
+    messages
+        .iter()
+        .filter(|m| m.role != "system")
+        .map(|m| {
+            if m.role == "tool" {
+                let tool_use_id = m
+                    .tool_call_id
+                    .as_deref()
+                    .or(m.tool_name.as_deref())
+                    .unwrap_or("tool_call");
+                json!({
+                    "role": "user",
+                    "content": [{
+                        "type": "tool_result",
+                        "tool_use_id": tool_use_id,
+                        "content": m.content,
+                    }]
+                })
+            } else if m.role == "assistant" {
+                if let Some(tcs) = &m.tool_calls {
+                    if !tcs.is_empty() {
+                        let mut blocks: Vec<Value> = Vec::new();
+                        if !m.content.is_empty() {
+                            blocks.push(json!({ "type": "text", "text": m.content }));
+                        }
+                        for (idx, tc) in tcs.iter().enumerate() {
+                            let call_id = tc
+                                .id
+                                .clone()
+                                .unwrap_or_else(|| format!("toolu_{idx}"));
+                            blocks.push(json!({
+                                "type": "tool_use",
+                                "id": call_id,
+                                "name": tc.function.name,
+                                "input": tc.function.arguments,
+                            }));
+                        }
+                        return json!({ "role": "assistant", "content": blocks });
+                    }
+                }
+                json!({ "role": "assistant", "content": m.content })
+            } else {
+                json!({ "role": "user", "content": m.content })
+            }
+        })
+        .collect()
+}
+
+fn build_anthropic_tools(tools: &[OllamaToolDefinition]) -> Vec<Value> {
+    tools
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t.function.name,
+                "description": t.function.description,
+                "input_schema": t.function.parameters,
+            })
+        })
+        .collect()
+}
+
+fn build_gemini_contents(messages: &[OllamaChatMessage]) -> Vec<Value> {
+    messages
+        .iter()
+        .filter(|m| m.role != "system")
+        .map(|m| {
+            if m.role == "tool" {
+                let name = m.tool_name.as_deref().unwrap_or("tool");
+                json!({
+                    "role": "user",
+                    "parts": [{
+                        "functionResponse": {
+                            "name": name,
+                            "response": { "result": m.content },
+                        }
+                    }]
+                })
+            } else if m.role == "assistant" {
+                if let Some(tcs) = &m.tool_calls {
+                    if !tcs.is_empty() {
+                        let mut parts: Vec<Value> = Vec::new();
+                        if !m.content.is_empty() {
+                            parts.push(json!({ "text": m.content }));
+                        }
+                        for tc in tcs {
+                            parts.push(json!({
+                                "functionCall": {
+                                    "name": tc.function.name,
+                                    "args": tc.function.arguments,
+                                }
+                            }));
+                        }
+                        return json!({ "role": "model", "parts": parts });
+                    }
+                }
+                json!({ "role": "model", "parts": [{ "text": m.content }] })
+            } else {
+                json!({ "role": "user", "parts": [{ "text": m.content }] })
+            }
+        })
+        .collect()
+}
+
+fn build_gemini_tools(tools: &[OllamaToolDefinition]) -> Value {
+    let declarations: Vec<Value> = tools
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t.function.name,
+                "description": t.function.description,
+                "parameters": t.function.parameters,
+            })
+        })
+        .collect();
+    json!([{ "functionDeclarations": declarations }])
+}
+
 #[tauri::command]
 pub async fn provider_chat(
     app: AppHandle,
     active_chats: State<'_, ActiveChats>,
     request: ProviderChatRequest,
 ) -> Result<OllamaChatResult, String> {
+    let base_url = validate_and_normalize_url(&request.base_url)?;
+
     if request.kind == ProviderKind::Ollama {
         let ollama_req = crate::ollama::OllamaChatRequest {
             request_id: request.request_id,
@@ -456,11 +660,9 @@ pub async fn provider_chat(
             keep_alive: request.keep_alive,
             options: None,
         };
-        return crate::ollama::ollama_chat(app, active_chats, ollama_req, Some(request.base_url))
-            .await;
+        return crate::ollama::ollama_chat(app, active_chats, ollama_req, Some(base_url)).await;
     }
 
-    let base_url = validate_and_normalize_url(&request.base_url)?;
     let api_key = read_provider_key(&request.provider_id)?;
     let notify = active_chats.register(&request.request_id);
     let _guard = ActiveRequestGuard {
@@ -472,21 +674,7 @@ pub async fn provider_chat(
     let req_builder = match request.kind {
         ProviderKind::OpenaiCompat => {
             let url = format!("{base_url}/chat/completions");
-            let mapped_msgs: Vec<Value> = request
-                .messages
-                .iter()
-                .map(|m| {
-                    if m.role == "tool" {
-                        json!({
-                            "role": "tool",
-                            "content": m.content,
-                            "name": m.tool_name,
-                        })
-                    } else {
-                        json!({ "role": m.role, "content": m.content })
-                    }
-                })
-                .collect();
+            let mapped_msgs = build_openai_messages(&request.messages);
             let mut body = json!({
                 "model": request.model,
                 "messages": mapped_msgs,
@@ -512,19 +700,7 @@ pub async fn provider_chat(
                 .map(|m| m.content.as_str())
                 .collect::<Vec<_>>()
                 .join("\n\n");
-            let mapped_msgs: Vec<Value> = request
-                .messages
-                .iter()
-                .filter(|m| m.role != "system")
-                .map(|m| {
-                    let role = if m.role == "assistant" {
-                        "assistant"
-                    } else {
-                        "user"
-                    };
-                    json!({ "role": role, "content": m.content })
-                })
-                .collect();
+            let mapped_msgs = build_anthropic_messages(&request.messages);
             let mut body = json!({
                 "model": request.model,
                 "max_tokens": 4096,
@@ -533,6 +709,11 @@ pub async fn provider_chat(
             });
             if !system_prompt.is_empty() {
                 body["system"] = json!(system_prompt);
+            }
+            if let Some(tools) = &request.tools {
+                if !tools.is_empty() {
+                    body["tools"] = json!(build_anthropic_tools(tools));
+                }
             }
             let mut rb = client
                 .post(&url)
@@ -555,22 +736,15 @@ pub async fn provider_chat(
                 .map(|m| m.content.as_str())
                 .collect::<Vec<_>>()
                 .join("\n\n");
-            let contents: Vec<Value> = request
-                .messages
-                .iter()
-                .filter(|m| m.role != "system")
-                .map(|m| {
-                    let role = if m.role == "assistant" {
-                        "model"
-                    } else {
-                        "user"
-                    };
-                    json!({ "role": role, "parts": [{ "text": m.content }] })
-                })
-                .collect();
+            let contents = build_gemini_contents(&request.messages);
             let mut body = json!({ "contents": contents });
             if !system_prompt.is_empty() {
                 body["systemInstruction"] = json!({ "parts": [{ "text": system_prompt }] });
+            }
+            if let Some(tools) = &request.tools {
+                if !tools.is_empty() {
+                    body["tools"] = build_gemini_tools(tools);
+                }
             }
             let mut rb = client.post(&url).json(&body);
             if let Some(k) = api_key.as_deref() {
@@ -603,6 +777,7 @@ pub async fn provider_chat(
     let mut full_content = String::new();
     let mut full_thinking = String::new();
     let mut all_tool_calls: Vec<OllamaToolCall> = Vec::new();
+    let mut pending_tool_calls: BTreeMap<usize, PendingStreamToolCall> = BTreeMap::new();
     let mut buffer = String::new();
     let mut byte_stream = response.bytes_stream();
 
@@ -631,6 +806,19 @@ pub async fn provider_chat(
             };
             let payload_str = data.trim();
             if payload_str == "[DONE]" {
+                let flushed = flush_pending_tool_calls(&mut pending_tool_calls);
+                if !flushed.is_empty() {
+                    all_tool_calls.extend(flushed.iter().cloned());
+                    let event = OllamaChatChunkEvent {
+                        request_id: request.request_id.clone(),
+                        delta: String::new(),
+                        thinking_delta: String::new(),
+                        tool_calls: flushed,
+                        done: false,
+                        done_reason: None,
+                    };
+                    let _ = app.emit("ollama://chat-chunk", &event);
+                }
                 continue;
             }
 
@@ -657,32 +845,75 @@ pub async fn provider_chat(
                                 thinking_delta.push_str(r);
                             }
                             if let Some(tcs) = d.get("tool_calls").and_then(|v| v.as_array()) {
-                                for tc in tcs {
+                                for (fallback_idx, tc) in tcs.iter().enumerate() {
+                                    let idx = tc
+                                        .get("index")
+                                        .and_then(|v| v.as_u64())
+                                        .map(|v| v as usize)
+                                        .unwrap_or(fallback_idx);
+                                    let entry = pending_tool_calls.entry(idx).or_default();
+                                    if let Some(id) = tc.get("id").and_then(|v| v.as_str()) {
+                                        if !id.is_empty() {
+                                            entry.id = Some(id.to_string());
+                                        }
+                                    }
                                     if let Some(fn_obj) = tc.get("function") {
                                         if let Some(name) =
                                             fn_obj.get("name").and_then(|v| v.as_str())
                                         {
-                                            let args_val = fn_obj
-                                                .get("arguments")
-                                                .and_then(|v| v.as_str())
-                                                .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                                                .unwrap_or_else(|| json!({}));
-                                            chunk_tools.push(OllamaToolCall {
-                                                function: OllamaToolFunctionCall {
-                                                    name: name.to_string(),
-                                                    arguments: args_val,
-                                                },
-                                            });
+                                            entry.name.push_str(name);
+                                        }
+                                        if let Some(args) =
+                                            fn_obj.get("arguments").and_then(|v| v.as_str())
+                                        {
+                                            entry.arguments_json.push_str(args);
                                         }
                                     }
                                 }
                             }
                         }
+                        if choice
+                            .get("finish_reason")
+                            .and_then(|v| v.as_str())
+                            .is_some()
+                        {
+                            chunk_tools.extend(flush_pending_tool_calls(&mut pending_tool_calls));
+                        }
                     }
                 }
                 ProviderKind::Anthropic => {
                     let event_type = chunk.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                    if event_type == "content_block_delta" {
+                    if event_type == "content_block_start" {
+                        if let (Some(idx), Some(block)) = (
+                            chunk.get("index").and_then(|v| v.as_u64()).map(|v| v as usize),
+                            chunk.get("content_block"),
+                        ) {
+                            if block.get("type").and_then(|v| v.as_str()) == Some("tool_use") {
+                                let id = block
+                                    .get("id")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+                                let name = block
+                                    .get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                pending_tool_calls.insert(
+                                    idx,
+                                    PendingStreamToolCall {
+                                        id,
+                                        name,
+                                        arguments_json: String::new(),
+                                    },
+                                );
+                            }
+                        }
+                    } else if event_type == "content_block_delta" {
+                        let idx = chunk
+                            .get("index")
+                            .and_then(|v| v.as_u64())
+                            .map(|v| v as usize)
+                            .unwrap_or(0);
                         if let Some(d) = chunk.get("delta") {
                             let dtype = d.get("type").and_then(|v| v.as_str()).unwrap_or("");
                             if dtype == "text_delta" {
@@ -692,6 +923,24 @@ pub async fn provider_chat(
                             } else if dtype == "thinking_delta" {
                                 if let Some(txt) = d.get("thinking").and_then(|v| v.as_str()) {
                                     thinking_delta.push_str(txt);
+                                }
+                            } else if dtype == "input_json_delta" {
+                                if let Some(partial) =
+                                    d.get("partial_json").and_then(|v| v.as_str())
+                                {
+                                    if let Some(entry) = pending_tool_calls.get_mut(&idx) {
+                                        entry.arguments_json.push_str(partial);
+                                    }
+                                }
+                            }
+                        }
+                    } else if event_type == "content_block_stop" {
+                        if let Some(idx) =
+                            chunk.get("index").and_then(|v| v.as_u64()).map(|v| v as usize)
+                        {
+                            if let Some(pending) = pending_tool_calls.remove(&idx) {
+                                if let Some(tc) = finalize_pending_tool_call(pending) {
+                                    chunk_tools.push(tc);
                                 }
                             }
                         }
@@ -708,6 +957,18 @@ pub async fn provider_chat(
                                     thinking_delta.push_str(txt);
                                 } else {
                                     delta.push_str(txt);
+                                }
+                            }
+                            if let Some(fc) = part.get("functionCall") {
+                                if let Some(name) = fc.get("name").and_then(|v| v.as_str()) {
+                                    let args = fc.get("args").cloned().unwrap_or_else(|| json!({}));
+                                    chunk_tools.push(OllamaToolCall {
+                                        id: None,
+                                        function: OllamaToolFunctionCall {
+                                            name: name.to_string(),
+                                            arguments: args,
+                                        },
+                                    });
                                 }
                             }
                         }
@@ -740,10 +1001,112 @@ pub async fn provider_chat(
         }
     }
 
+    let trailing_tools = flush_pending_tool_calls(&mut pending_tool_calls);
+    if !trailing_tools.is_empty() {
+        all_tool_calls.extend(trailing_tools);
+    }
+
     Ok(OllamaChatResult {
         content: full_content,
         thinking: full_thinking,
         tool_calls: all_tool_calls,
         done_reason: Some("stop".to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ollama::OllamaToolFunctionDef;
+
+    #[test]
+    fn openai_streaming_tool_calls_accumulate_across_chunks() {
+        let mut pending: BTreeMap<usize, PendingStreamToolCall> = BTreeMap::new();
+        let entry0 = pending.entry(0).or_default();
+        entry0.id = Some("call_abc".to_string());
+        entry0.name.push_str("web_search");
+        entry0.arguments_json.push_str("{\"query\":");
+
+        let entry0_next = pending.entry(0).or_default();
+        entry0_next.arguments_json.push_str("\"today weather\"}");
+
+        let flushed = flush_pending_tool_calls(&mut pending);
+        assert_eq!(flushed.len(), 1);
+        assert_eq!(flushed[0].id.as_deref(), Some("call_abc"));
+        assert_eq!(flushed[0].function.name, "web_search");
+        assert_eq!(flushed[0].function.arguments["query"], "today weather");
+    }
+
+    #[test]
+    fn openai_messages_preserve_tool_call_id_and_assistant_tool_calls() {
+        let msgs = vec![
+            OllamaChatMessage {
+                role: "assistant".to_string(),
+                content: String::new(),
+                thinking: None,
+                tool_calls: Some(vec![OllamaToolCall {
+                    id: Some("call_123".to_string()),
+                    function: OllamaToolFunctionCall {
+                        name: "list_files".to_string(),
+                        arguments: json!({ "subpath": "docs" }),
+                    },
+                }]),
+                tool_name: None,
+                tool_call_id: None,
+            },
+            OllamaChatMessage {
+                role: "tool".to_string(),
+                content: "[\"PLAN.md\"]".to_string(),
+                thinking: None,
+                tool_calls: None,
+                tool_name: Some("list_files".to_string()),
+                tool_call_id: Some("call_123".to_string()),
+            },
+        ];
+
+        let mapped = build_openai_messages(&msgs);
+        assert_eq!(mapped[0]["tool_calls"][0]["id"], "call_123");
+        assert_eq!(mapped[1]["tool_call_id"], "call_123");
+    }
+
+    #[test]
+    fn anthropic_and_gemini_tool_mappings_include_schemas_and_results() {
+        let tool = OllamaToolDefinition {
+            tool_type: "function".to_string(),
+            function: OllamaToolFunctionDef {
+                name: "web_search".to_string(),
+                description: "Search the web".to_string(),
+                parameters: json!({ "type": "object", "properties": { "query": { "type": "string" } } }),
+            },
+        };
+        let msgs = vec![OllamaChatMessage {
+            role: "tool".to_string(),
+            content: "Sunny".to_string(),
+            thinking: None,
+            tool_calls: None,
+            tool_name: Some("web_search".to_string()),
+            tool_call_id: Some("toolu_1".to_string()),
+        }];
+
+        let anthropic_tools = build_anthropic_tools(std::slice::from_ref(&tool));
+        assert_eq!(anthropic_tools[0]["name"], "web_search");
+        assert!(anthropic_tools[0]["input_schema"].is_object());
+
+        let anthropic_msgs = build_anthropic_messages(&msgs);
+        assert_eq!(anthropic_msgs[0]["content"][0]["type"], "tool_result");
+        assert_eq!(anthropic_msgs[0]["content"][0]["tool_use_id"], "toolu_1");
+
+        let gemini_tools = build_gemini_tools(std::slice::from_ref(&tool));
+        assert_eq!(gemini_tools[0]["functionDeclarations"][0]["name"], "web_search");
+
+        let gemini_contents = build_gemini_contents(&msgs);
+        assert_eq!(gemini_contents[0]["parts"][0]["functionResponse"]["name"], "web_search");
+    }
+
+    #[test]
+    fn validate_url_rejects_remote_plaintext_http() {
+        assert!(validate_and_normalize_url("http://192.168.1.50:11434").is_err());
+        assert!(validate_and_normalize_url("http://localhost:11434/").is_ok());
+        assert!(validate_and_normalize_url("https://api.example.com/v1").is_ok());
+    }
 }

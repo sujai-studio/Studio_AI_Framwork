@@ -19,6 +19,7 @@ export type {
   OllamaToolFunctionDef,
 } from './ollama';
 export {
+  clearAllowedFolder,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,

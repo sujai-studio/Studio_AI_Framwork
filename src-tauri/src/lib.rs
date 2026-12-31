@@ -19,6 +19,7 @@ pub fn run() {
             let db = memory::MemoryDb::open(&db_path)
                 .map_err(Box::<dyn std::error::Error>::from)?;
             app.manage(db);
+            app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -33,6 +34,7 @@ pub fn run() {
             providers::detect_local_providers,
             providers::provider_chat,
             tools::pick_allowed_folder,
+            tools::clear_allowed_folder,
             tools::get_allowed_folder,
             tools::list_folder_files,
             tools::read_folder_file,

@@ -17,6 +17,57 @@ import { filterManifests, type Manifest, type ManifestType } from './manifest';
 import { SAMPLE_MANIFESTS } from './sampleManifests';
 
 const PROVIDERS_STORAGE_KEY = 'studio-ai.providers.v1';
+const MANIFESTS_ENABLED_STORAGE_KEY = 'studio-ai.manifests-enabled.v1';
+
+function loadSavedManifestFlags(): Record<string, boolean> {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(MANIFESTS_ENABLED_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const flags: Record<string, boolean> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof val === 'boolean') {
+        flags[key] = val;
+      }
+    }
+    return flags;
+  } catch {
+    return {};
+  }
+}
+
+export function loadInitialManifests(): Manifest[] {
+  const saved = loadSavedManifestFlags();
+  return SAMPLE_MANIFESTS.map((m) => {
+    const flag = saved[m.id];
+    return !m.comingSoon && flag !== undefined ? { ...m, enabled: flag } : m;
+  });
+}
+
+function saveManifestFlags(manifests: readonly Manifest[]): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const flags: Record<string, boolean> = {};
+    for (const m of manifests) {
+      if (!m.comingSoon) {
+        flags[m.id] = m.enabled;
+      }
+    }
+    window.localStorage.setItem(MANIFESTS_ENABLED_STORAGE_KEY, JSON.stringify(flags));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export type ModelSyncStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -84,6 +135,7 @@ export interface AddProviderInput {
 export interface UpdateProviderInput {
   id: string;
   name: string;
+  preset?: ProviderPreset;
   baseUrl: string;
   enabled: boolean;
   apiKey?: string;
@@ -109,7 +161,7 @@ export interface RegistryStoreState {
 }
 
 export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
-  manifests: SAMPLE_MANIFESTS,
+  manifests: loadInitialManifests(),
   providers: loadSavedProviders(),
   providerModels: [],
   modelsStatus: 'idle',
@@ -118,27 +170,32 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
   registerManifest: (manifest) => {
     set((state) => {
       const exists = state.manifests.some((item) => item.id === manifest.id);
-      if (exists) {
-        return {
-          manifests: state.manifests.map((item) => (item.id === manifest.id ? manifest : item)),
-        };
-      }
-      return { manifests: [...state.manifests, manifest] };
+      const next = exists
+        ? state.manifests.map((item) => (item.id === manifest.id ? manifest : item))
+        : [...state.manifests, manifest];
+      saveManifestFlags(next);
+      return { manifests: next };
     });
   },
 
   toggleManifest: (id) => {
-    set((state) => ({
-      manifests: state.manifests.map((item) =>
-        item.id === id ? { ...item, enabled: !item.enabled } : item,
-      ),
-    }));
+    set((state) => {
+      const next = state.manifests.map((item) =>
+        item.id === id && !item.comingSoon ? { ...item, enabled: !item.enabled } : item,
+      );
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
   },
 
   setManifestEnabled: (id, enabled) => {
-    set((state) => ({
-      manifests: state.manifests.map((item) => (item.id === id ? { ...item, enabled } : item)),
-    }));
+    set((state) => {
+      const next = state.manifests.map((item) =>
+        item.id === id && !item.comingSoon ? { ...item, enabled } : item,
+      );
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
   },
 
   getByType: (type) => get().manifests.filter((item) => item.type === type),
@@ -186,17 +243,26 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
     }
 
     set((state) => {
-      const next = state.providers.map((p) =>
-        p.id === input.id
-          ? {
-              ...p,
-              name: input.name.trim() || p.name,
-              baseUrl: input.baseUrl.trim() || p.baseUrl,
-              enabled: input.enabled,
-              hasKey: keySaved,
-            }
-          : p,
-      );
+      const next = state.providers.map((p) => {
+        if (p.id !== input.id) {
+          return p;
+        }
+        const meta = input.preset ? getPresetMeta(input.preset) : null;
+        return {
+          ...p,
+          name: input.name.trim() || p.name,
+          ...(meta
+            ? {
+                preset: meta.preset,
+                kind: meta.kind,
+                isLocal: meta.isLocal,
+              }
+            : {}),
+          baseUrl: input.baseUrl.trim() || p.baseUrl,
+          enabled: input.enabled,
+          hasKey: keySaved,
+        };
+      });
       saveProviders(next);
       return { providers: next };
     });

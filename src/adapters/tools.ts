@@ -25,6 +25,11 @@ export async function pickAllowedFolder(): Promise<string | null> {
   return invoke<string | null>('pick_allowed_folder');
 }
 
+export async function clearAllowedFolder(): Promise<void> {
+  assertTauri();
+  await invoke('clear_allowed_folder');
+}
+
 export async function getAllowedFolder(): Promise<string | null> {
   if (!isTauriRuntime()) {
     return null;

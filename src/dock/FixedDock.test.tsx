@@ -164,4 +164,25 @@ describe('FixedDock', () => {
     expect(screen.queryByRole('dialog', { name: 'Tools registry' })).not.toBeInTheDocument();
     expect(toolsBtn).toHaveFocus();
   });
+
+  it('updates provider preset, kind, and isLocal when editing provider type', async () => {
+    const created = await useRegistryStore.getState().addProvider({
+      name: 'Custom OpenAI',
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+
+    await useRegistryStore.getState().updateProvider({
+      id: created.id,
+      name: 'Local Ollama',
+      preset: 'ollama',
+      baseUrl: 'http://localhost:11434',
+      enabled: true,
+    });
+
+    const updated = useRegistryStore.getState().providers.find((p) => p.id === created.id);
+    expect(updated?.preset).toBe('ollama');
+    expect(updated?.kind).toBe('ollama');
+    expect(updated?.isLocal).toBe(true);
+  });
 });

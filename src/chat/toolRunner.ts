@@ -6,7 +6,35 @@ import {
   webSearch,
   type OllamaToolDefinition,
 } from '../adapters';
-import { useRegistryStore } from '../registry';
+import { useRegistryStore, type Manifest } from '../registry';
+
+export function isManifestEnabled(
+  manifests: readonly Manifest[],
+  id: string,
+  defaultValue = true,
+): boolean {
+  const found = manifests.find((m) => m.id === id);
+  return found ? found.enabled : defaultValue;
+}
+
+export function isToolAllowedByManifests(
+  toolName: string,
+  manifests: readonly Manifest[],
+): boolean {
+  if (!isManifestEnabled(manifests, 'tool.ollama-tools', true)) {
+    return false;
+  }
+  if (toolName === 'list_files' || toolName === 'read_file') {
+    return isManifestEnabled(manifests, 'tool.workspace-files', true);
+  }
+  if (toolName === 'web_search') {
+    return isManifestEnabled(manifests, 'tool.web-search', true);
+  }
+  if (toolName === 'memory_search' || toolName === 'save_memory') {
+    return isManifestEnabled(manifests, 'memory.sqlite', true);
+  }
+  return true;
+}
 
 export interface ToolExecutionContext {
   activeModel: string;

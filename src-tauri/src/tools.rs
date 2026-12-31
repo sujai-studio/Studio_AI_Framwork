@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
@@ -10,12 +11,35 @@ const MAX_READ_BYTES: usize = 65_536;
 
 pub struct ToolsState {
     pub allowed_folder: Mutex<Option<PathBuf>>,
+    pub config_path: Mutex<Option<PathBuf>>,
 }
 
 impl Default for ToolsState {
     fn default() -> Self {
         Self {
             allowed_folder: Mutex::new(None),
+            config_path: Mutex::new(None),
+        }
+    }
+}
+
+impl ToolsState {
+    pub fn init_from_data_dir(&self, data_dir: &Path) {
+        let cfg = data_dir.join("allowed_folder.txt");
+        if let Ok(raw) = fs::read_to_string(&cfg) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                if let Ok(canonical) = fs::canonicalize(trimmed) {
+                    if canonical.is_dir() {
+                        if let Ok(mut guard) = self.allowed_folder.lock() {
+                            *guard = Some(canonical);
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(mut cfg_guard) = self.config_path.lock() {
+            *cfg_guard = Some(cfg);
         }
     }
 }
@@ -91,13 +115,41 @@ pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<
         .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
 
     let display = strip_verbatim_prefix(&canonical);
-    let mut guard = state
-        .allowed_folder
-        .lock()
-        .map_err(|_| "Tools state lock poisoned".to_string())?;
-    *guard = Some(canonical);
+    {
+        let mut guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        *guard = Some(canonical);
+    }
+
+    if let Ok(cfg_guard) = state.config_path.lock() {
+        if let Some(cfg) = cfg_guard.as_ref() {
+            if let Some(parent) = cfg.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::write(cfg, &display);
+        }
+    }
 
     Ok(Some(display))
+}
+
+#[tauri::command]
+pub fn clear_allowed_folder(state: State<ToolsState>) -> Result<(), String> {
+    {
+        let mut guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        *guard = None;
+    }
+    if let Ok(cfg_guard) = state.config_path.lock() {
+        if let Some(cfg) = cfg_guard.as_ref() {
+            let _ = fs::remove_file(cfg);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -120,7 +172,7 @@ pub fn list_folder_files(
             .lock()
             .map_err(|_| "Tools state lock poisoned".to_string())?;
         guard.clone().ok_or_else(|| {
-            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+            "No folder selected. Choose a folder in Tools first.".to_string()
         })?
     };
 
@@ -165,7 +217,7 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
             .lock()
             .map_err(|_| "Tools state lock poisoned".to_string())?;
         guard.clone().ok_or_else(|| {
-            "No folder selected. Choose a folder in the Tools dock first.".to_string()
+            "No folder selected. Choose a folder in Tools first.".to_string()
         })?
     };
 
@@ -174,7 +226,11 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
         return Err("Target path is not a file.".to_string());
     }
 
-    let bytes = fs::read(&target).map_err(|err| format!("Failed to read file: {err}"))?;
+    let file = fs::File::open(&target).map_err(|err| format!("Failed to read file: {err}"))?;
+    let mut bytes = Vec::with_capacity(MAX_READ_BYTES.min(8192));
+    file.take((MAX_READ_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|err| format!("Failed to read file: {err}"))?;
     let truncated = bytes.len() > MAX_READ_BYTES;
     let slice = if truncated {
         &bytes[..MAX_READ_BYTES]
