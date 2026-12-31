@@ -11,7 +11,15 @@ import {
   type BrowserPageResult,
   type OllamaToolDefinition,
 } from '../adapters';
-import { useAgentStore, useRegistryStore, type Manifest } from '../registry';
+import {
+  buildCustomToolBody,
+  buildCustomToolUrl,
+  useAgentStore,
+  useCustomToolsStore,
+  useRegistryStore,
+  type CustomTool,
+  type Manifest,
+} from '../registry';
 import {
   BROWSER_TOOL_DEFINITIONS,
   BROWSER_TOOL_NAMES,
@@ -57,6 +65,10 @@ export function isToolAllowedByManifests(
   }
   if (toolName === 'memory_search' || toolName === 'save_memory') {
     return isManifestEnabled(manifests, 'memory.sqlite', true);
+  }
+  const customTool = useCustomToolsStore.getState().findByToolName(toolName);
+  if (customTool) {
+    return isManifestEnabled(manifests, customTool.id, customTool.enabled);
   }
   return true;
 }
@@ -195,7 +207,52 @@ const RISKY_TOOLS = new Set<string>([
 ]);
 
 export function toolRequiresApproval(name: string): boolean {
-  return RISKY_TOOLS.has(name);
+  if (RISKY_TOOLS.has(name)) {
+    return true;
+  }
+  return Boolean(useCustomToolsStore.getState().findByToolName(name));
+}
+
+export async function runCustomToolAction(
+  tool: CustomTool,
+  args: Record<string, unknown>,
+): Promise<string> {
+  const url = buildCustomToolUrl(tool, args);
+  if (tool.action === 'open_url') {
+    return openInChrome(url);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, 15000);
+  try {
+    const init: RequestInit = {
+      method: tool.action === 'http_post' ? 'POST' : 'GET',
+      signal: controller.signal,
+    };
+    if (tool.action === 'http_post') {
+      init.headers = { 'Content-Type': 'application/json' };
+      const body = buildCustomToolBody(tool, args);
+      if (body) {
+        init.body = body;
+      }
+    }
+    const res = await fetch(url, init);
+    const rawText = await res.text();
+    const snippet = rawText.length > 12000 ? `${rawText.slice(0, 12000)}\n...(truncated)` : rawText;
+    if (!res.ok) {
+      throw new Error(`HTTP ${String(res.status)} ${res.statusText}: ${snippet.slice(0, 300)}`);
+    }
+    return snippet || `HTTP ${String(res.status)} (empty response)`;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out after 15 seconds.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function resolveChromeTarget(args: Record<string, unknown>): string {
@@ -242,11 +299,21 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
     }
     case 'get_studio_status':
       return 'Check Studio AI status';
-    default:
+    default: {
       if (isBrowserTool(name)) {
         return describeBrowserAction(name, args);
       }
+      const customTool = useCustomToolsStore.getState().findByToolName(name);
+      if (customTool) {
+        try {
+          const resolvedUrl = buildCustomToolUrl(customTool, args);
+          return `${customTool.name}: ${resolvedUrl}`;
+        } catch {
+          return `Run ${customTool.name}`;
+        }
+      }
       return `Run ${name}`;
+    }
   }
 }
 
@@ -323,7 +390,7 @@ export async function executeStudioTool(
       const saved = await saveMemory(key, content);
       return JSON.stringify(saved);
     }
-    default:
+    default: {
       if (isBrowserTool(name)) {
         const rawPayload = await executeBrowserTool(name, args, {
           ...(context.expectedUrl ? { expectedUrl: context.expectedUrl } : {}),
@@ -332,6 +399,12 @@ export async function executeStudioTool(
         });
         return wrapUntrustedToolData(name, rawPayload);
       }
+      const customTool = useCustomToolsStore.getState().findByToolName(name);
+      if (customTool) {
+        const result = await runCustomToolAction(customTool, args);
+        return customTool.action === 'open_url' ? result : wrapUntrustedToolData(name, result);
+      }
       throw new Error(`Unknown tool "${name}".`);
+    }
   }
 }

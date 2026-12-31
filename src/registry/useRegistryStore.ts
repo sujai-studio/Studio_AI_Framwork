@@ -15,6 +15,7 @@ import {
 } from '../core';
 import { filterManifests, type Manifest, type ManifestType } from './manifest';
 import { SAMPLE_MANIFESTS } from './sampleManifests';
+import { toCustomToolManifest, useCustomToolsStore } from './useCustomToolsStore';
 
 const PROVIDERS_STORAGE_KEY = 'studio-ai.providers.v1';
 const MANIFESTS_ENABLED_STORAGE_KEY = 'studio-ai.manifests-enabled.v1';
@@ -46,10 +47,15 @@ function loadSavedManifestFlags(): Record<string, boolean> {
 
 export function loadInitialManifests(): Manifest[] {
   const saved = loadSavedManifestFlags();
-  return SAMPLE_MANIFESTS.map((m) => {
+  const base = SAMPLE_MANIFESTS.map((m) => {
     const flag = saved[m.id];
     return !m.comingSoon && flag !== undefined ? { ...m, enabled: flag } : m;
   });
+  const custom = useCustomToolsStore.getState().customTools.map((tool) => {
+    const flag = saved[tool.id];
+    return toCustomToolManifest(flag !== undefined ? { ...tool, enabled: flag } : tool);
+  });
+  return [...base, ...custom];
 }
 
 function saveManifestFlags(manifests: readonly Manifest[]): void {
@@ -148,6 +154,7 @@ export interface RegistryStoreState {
   modelsStatus: ModelSyncStatus;
   modelsError: string | null;
   registerManifest: (manifest: Manifest) => void;
+  unregisterManifest: (id: string) => void;
   toggleManifest: (id: string) => void;
   setManifestEnabled: (id: string, enabled: boolean) => void;
   getByType: (type: ManifestType) => Manifest[];
@@ -178,11 +185,23 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
     });
   },
 
+  unregisterManifest: (id) => {
+    set((state) => {
+      const next = state.manifests.filter((item) => item.id !== id);
+      saveManifestFlags(next);
+      return { manifests: next };
+    });
+  },
+
   toggleManifest: (id) => {
     set((state) => {
+      const target = state.manifests.find((item) => item.id === id);
       const next = state.manifests.map((item) =>
         item.id === id && !item.comingSoon ? { ...item, enabled: !item.enabled } : item,
       );
+      if (target && id.startsWith('tool.custom.')) {
+        useCustomToolsStore.getState().setCustomToolEnabled(id, !target.enabled);
+      }
       saveManifestFlags(next);
       return { manifests: next };
     });

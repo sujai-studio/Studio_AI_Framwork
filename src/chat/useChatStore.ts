@@ -24,7 +24,12 @@ import {
 } from '../adapters';
 import type { ProviderModel } from '../core';
 import { useOrbStore } from '../orb';
-import { useAgentStore, useRegistryStore } from '../registry';
+import {
+  toCustomToolDefinition,
+  useAgentStore,
+  useCustomToolsStore,
+  useRegistryStore,
+} from '../registry';
 import { useAppStore } from '../store';
 import { isBrowserTool } from './browserTools';
 import { buildSystemPrompt } from './systemPrompt';
@@ -733,9 +738,14 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       const browserAgentEnabled = isManifestEnabled(manifests, 'tool.browser-agent', true);
       const memoryEnabled = isManifestEnabled(manifests, 'memory.sqlite', true);
       const maxSteps = useAppStore.getState().browserMaxSteps || MAX_TOOL_STEPS;
-      const agentAllowedTools = STUDIO_TOOLS.filter((t) =>
-        activeAgent.allowedTools.includes(t.function.name),
-      );
+      const customTools = useCustomToolsStore.getState().customTools;
+      const customToolDefs = customTools
+        .filter((tool) => isManifestEnabled(manifests, tool.id, tool.enabled))
+        .map(toCustomToolDefinition);
+      const agentAllowedTools = [
+        ...STUDIO_TOOLS.filter((t) => activeAgent.allowedTools.includes(t.function.name)),
+        ...customToolDefs,
+      ];
       const toolsEnabled =
         model.capabilities.tools && toolsManifestEnabled && agentAllowedTools.length > 0;
 

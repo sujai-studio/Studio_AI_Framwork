@@ -1,8 +1,12 @@
 import {
   Folder,
   Globe,
+  Loader2,
   Monitor,
+  Play,
+  Plus,
   Search,
+  Trash2,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -19,8 +23,15 @@ import {
   pickAllowedFolder,
   setSearchApiKey,
 } from '../adapters';
+import { runCustomToolAction } from '../chat/toolRunner';
 import { pluralize } from '../core';
-import { filterManifests, useRegistryStore } from '../registry';
+import {
+  filterManifests,
+  toCustomToolManifest,
+  useCustomToolsStore,
+  useRegistryStore,
+  type CustomTool,
+} from '../registry';
 import { useAppStore } from '../store';
 import {
   EmptyState,
@@ -32,6 +43,7 @@ import {
   useSavedNotice,
   type StatusChipVariant,
 } from '../ui';
+import { CreateToolModal } from './CreateToolModal';
 import './WorkspaceViews.css';
 
 interface ToolStatus {
@@ -47,7 +59,22 @@ function getToolIcon(toolId: string): LucideIcon {
   return Wrench;
 }
 
-function getToolAccessSummary(toolId: string): string {
+function getCustomToolHost(urlTemplate: string): string {
+  try {
+    const sample = urlTemplate.replace(/\{[a-zA-Z_][a-zA-Z0-9_]*\}/g, 'test');
+    return new URL(sample).hostname || urlTemplate;
+  } catch {
+    return urlTemplate;
+  }
+}
+
+function getToolAccessSummary(toolId: string, customTool?: CustomTool): string {
+  if (customTool) {
+    if (customTool.action === 'open_url') {
+      return `Opens ${getCustomToolHost(customTool.urlTemplate)} in Google Chrome with your approval.`;
+    }
+    return `Calls ${customTool.action === 'http_post' ? 'POST' : 'GET'} ${getCustomToolHost(customTool.urlTemplate)} with your approval.`;
+  }
   if (toolId === 'tool.workspace-files') {
     return 'Read-only access to the single folder you pick. Never edits or deletes files.';
   }
@@ -63,7 +90,13 @@ function getToolAccessSummary(toolId: string): string {
   return 'Runs only after you approve the request.';
 }
 
-function getToolEgressSummary(toolId: string): string {
+function getToolEgressSummary(toolId: string, customTool?: CustomTool): string {
+  if (customTool) {
+    if (customTool.action === 'open_url') {
+      return 'Opens the URL locally in Chrome; no page content is read back.';
+    }
+    return `Approved request parameters are sent to ${getCustomToolHost(customTool.urlTemplate)}.`;
+  }
   if (toolId === 'tool.workspace-files') {
     return 'Only excerpts of files you approve are sent to the active model.';
   }
@@ -110,11 +143,22 @@ function getToolStatus(
 export function ToolsView(): ReactElement {
   const manifests = useRegistryStore((s) => s.manifests);
   const toggleManifest = useRegistryStore((s) => s.toggleManifest);
+  const registerManifest = useRegistryStore((s) => s.registerManifest);
+  const unregisterManifest = useRegistryStore((s) => s.unregisterManifest);
+  const customTools = useCustomToolsStore((s) => s.customTools);
+  const addCustomTool = useCustomToolsStore((s) => s.addCustomTool);
+  const removeCustomTool = useCustomToolsStore((s) => s.removeCustomTool);
   const browserMaxSteps = useAppStore((s) => s.browserMaxSteps);
   const setBrowserMaxSteps = useAppStore((s) => s.setBrowserMaxSteps);
 
   const toolManifests = useMemo(() => filterManifests(manifests, 'tools', ''), [manifests]);
   const [selectedId, setSelectedId] = useState<string>(toolManifests[0]?.id ?? 'tool.workspace-files');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [customTestInput, setCustomTestInput] = useState('');
+  const [customTestOutput, setCustomTestOutput] = useState<string | null>(null);
+  const [customTestError, setCustomTestError] = useState<string | null>(null);
+  const [isTestingCustom, setIsTestingCustom] = useState(false);
+  const [confirmDeleteCustom, setConfirmDeleteCustom] = useState(false);
 
   const [allowedFolder, setAllowedFolder] = useState<string | null>(null);
   const [hasSearchKey, setHasSearchKey] = useState(false);
@@ -156,6 +200,11 @@ export function ToolsView(): ReactElement {
   const selectedTool = useMemo(
     () => toolManifests.find((t) => t.id === selectedId) ?? toolManifests[0],
     [selectedId, toolManifests],
+  );
+
+  const selectedCustomTool = useMemo(
+    () => (selectedTool ? customTools.find((t) => t.id === selectedTool.id) : undefined),
+    [customTools, selectedTool],
   );
 
   const selectedStatus = selectedTool
@@ -219,6 +268,7 @@ export function ToolsView(): ReactElement {
       ) : (
         <div className="v2-tools-grid" aria-label="Tool permission cards">
           {toolManifests.map((tool) => {
+            const customTool = customTools.find((t) => t.id === tool.id);
             const status = getToolStatus(
               tool,
               allowedFolder,
@@ -236,6 +286,9 @@ export function ToolsView(): ReactElement {
                   setSelectedId(tool.id);
                   setPanelError(null);
                   setKeyError(null);
+                  setCustomTestOutput(null);
+                  setCustomTestError(null);
+                  setConfirmDeleteCustom(false);
                 }}
               >
                 <div className="v2-gallery-card__top">
@@ -245,7 +298,10 @@ export function ToolsView(): ReactElement {
                     </span>
                     <div className="v2-tools-card__heading">
                       <h2 className="v2-gallery-card__title">{tool.name}</h2>
-                      <StatusChip variant={status.variant} label={status.label} />
+                      <div className="v2-chip-row">
+                        <StatusChip variant={status.variant} label={status.label} />
+                        {customTool && <span className="v2-chip">Custom</span>}
+                      </div>
                     </div>
                   </div>
                   <button
@@ -270,19 +326,35 @@ export function ToolsView(): ReactElement {
                   <div className="v2-gallery-card__meta-item">
                     <span className="v2-tools-card__meta-label">What it can access</span>
                     <span className="v2-tools-card__meta-value">
-                      {getToolAccessSummary(tool.id)}
+                      {getToolAccessSummary(tool.id, customTool)}
                     </span>
                   </div>
                   <div className="v2-gallery-card__meta-item">
                     <span className="v2-tools-card__meta-label">What leaves my device</span>
                     <span className="v2-tools-card__meta-value">
-                      {getToolEgressSummary(tool.id)}
+                      {getToolEgressSummary(tool.id, customTool)}
                     </span>
                   </div>
                 </div>
               </div>
             );
           })}
+
+          <button
+            type="button"
+            className="v2-tools-create-card"
+            onClick={() => {
+              setIsCreateModalOpen(true);
+            }}
+          >
+            <span className="v2-tools-create-card__icon" aria-hidden="true">
+              <Plus size={18} strokeWidth={2} />
+            </span>
+            <span className="v2-tools-create-card__title">Create custom tool</span>
+            <span className="v2-tools-create-card__desc">
+              Connect your own API endpoint, webhook, or browser shortcut. Always asks approval.
+            </span>
+          </button>
         </div>
       )}
 
@@ -527,8 +599,154 @@ export function ToolsView(): ReactElement {
               </div>
             </div>
           )}
+          {selectedCustomTool && (
+            <div className="v2-field" style={{ gap: 14 }}>
+              <div className="v2-form-grid">
+                <div className="v2-field">
+                  <span className="v2-field__label">Function name</span>
+                  <span className="v2-chip v2-chip--mono">{selectedCustomTool.toolName}</span>
+                </div>
+                <div className="v2-field">
+                  <span className="v2-field__label">Action</span>
+                  <span className="v2-chip">
+                    {selectedCustomTool.action === 'http_post'
+                      ? 'HTTP POST'
+                      : selectedCustomTool.action === 'open_url'
+                        ? 'Open URL in Chrome'
+                        : 'HTTP GET'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="v2-field">
+                <span className="v2-field__label">URL template</span>
+                <span className="v2-input--mono" style={{ wordBreak: 'break-all' }}>
+                  {selectedCustomTool.urlTemplate}
+                </span>
+              </div>
+
+              <div className="v2-field">
+                <label htmlFor="custom-tool-test-input" className="v2-field__label">
+                  {selectedCustomTool.paramName
+                    ? `Test with "${selectedCustomTool.paramName}"`
+                    : 'Run a live test'}
+                </label>
+                <div className="v2-page__header-actions">
+                  {selectedCustomTool.paramName && (
+                    <input
+                      id="custom-tool-test-input"
+                      type="text"
+                      className="v2-input"
+                      placeholder={selectedCustomTool.paramDescription || `Enter ${selectedCustomTool.paramName}...`}
+                      value={customTestInput}
+                      onChange={(event) => {
+                        setCustomTestInput(event.target.value);
+                      }}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="v2-btn v2-btn--primary"
+                    disabled={isTestingCustom}
+                    onClick={() => {
+                      setIsTestingCustom(true);
+                      setCustomTestError(null);
+                      setCustomTestOutput(null);
+                      const args: Record<string, unknown> = selectedCustomTool.paramName
+                        ? { [selectedCustomTool.paramName]: customTestInput.trim() || 'test' }
+                        : {};
+                      void runCustomToolAction(selectedCustomTool, args)
+                        .then((output) => {
+                          setCustomTestOutput(output);
+                        })
+                        .catch((err: unknown) => {
+                          setCustomTestError(
+                            err instanceof Error ? err.message : 'Test request failed.',
+                          );
+                        })
+                        .finally(() => {
+                          setIsTestingCustom(false);
+                        });
+                    }}
+                  >
+                    {isTestingCustom ? (
+                      <Loader2 size={14} strokeWidth={1.75} className="chat-spin" aria-hidden="true" />
+                    ) : (
+                      <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    <span>{isTestingCustom ? 'Testing...' : 'Run test'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {customTestError && <StatusBanner variant="error" message={customTestError} />}
+              {customTestOutput !== null && (
+                <pre className="v2-tools-test-output">{customTestOutput}</pre>
+              )}
+
+              <div className="v2-detail-footer">
+                {confirmDeleteCustom ? (
+                  <div className="v2-page__header-actions">
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--danger"
+                      onClick={() => {
+                        const deletedName = selectedCustomTool.name;
+                        removeCustomTool(selectedCustomTool.id);
+                        unregisterManifest(selectedCustomTool.id);
+                        setSelectedId('tool.ollama-tools');
+                        setConfirmDeleteCustom(false);
+                        setCustomTestOutput(null);
+                        setCustomTestError(null);
+                        pushToast({ variant: 'success', message: `Deleted "${deletedName}"` });
+                      }}
+                    >
+                      Confirm delete
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-btn"
+                      onClick={() => {
+                        setConfirmDeleteCustom(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="v2-btn"
+                    onClick={() => {
+                      setConfirmDeleteCustom(true);
+                    }}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Delete tool</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      <CreateToolModal
+        isOpen={isCreateModalOpen}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+        }}
+        onCreate={(input) => {
+          const created = addCustomTool(input);
+          registerManifest(toCustomToolManifest(created));
+          setSelectedId(created.id);
+          setCustomTestInput('');
+          setCustomTestOutput(null);
+          setCustomTestError(null);
+          setConfirmDeleteCustom(false);
+          pushToast({ variant: 'success', message: `Created tool "${created.name}"` });
+        }}
+      />
     </section>
   );
 }
