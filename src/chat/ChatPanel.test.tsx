@@ -611,13 +611,21 @@ describe('ChatPanel', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Allow Studio AI to open Google Chrome?')).toBeInTheDocument();
+      expect(screen.getByText('Interact')).toBeInTheDocument();
+      expect(screen.getByText('Waiting for you')).toBeInTheDocument();
+      expect(screen.getByText('Data being sent')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    const approveBtn = screen.getByRole('button', { name: 'Approve' });
+    fireEvent.keyDown(approveBtn, { key: 'Enter' });
+    expect(chromeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(approveBtn);
 
     await waitFor(() => {
       expect(screen.getByText('Opened Google search in Chrome.')).toBeInTheDocument();
     });
+    expect(screen.queryByText('Waiting for you')).not.toBeInTheDocument();
     expect(chromeSpy).toHaveBeenCalledWith('https://www.google.com/search?q=Studio%20AI');
   });
 });

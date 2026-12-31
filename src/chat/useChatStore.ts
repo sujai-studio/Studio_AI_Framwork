@@ -55,6 +55,7 @@ export interface PendingToolApproval {
   messageId: string;
   toolName: string;
   description: string;
+  args: Record<string, unknown>;
   resolve: (approved: boolean) => void;
 }
 
@@ -1020,6 +1021,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                   messageId: assistantId,
                   toolName,
                   description,
+                  args,
                   resolve,
                 },
               });

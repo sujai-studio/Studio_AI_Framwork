@@ -812,37 +812,95 @@ export function ChatPanel(): ReactElement {
                                     : step.name === 'save_memory'
                                       ? 'Allow Studio AI to save to memory?'
                                       : 'Allow Studio AI to run this tool?';
+                          const riskLabel: 'Read' | 'Interact' | 'Send' =
+                            step.name === 'open_in_chrome'
+                              ? 'Interact'
+                              : step.name === 'web_search' || step.name === 'save_memory'
+                                ? 'Send'
+                                : 'Read';
+                          const approvalArgs = pendingApproval.args;
+                          let targetSite = 'Local device';
+                          if (step.name === 'web_search') {
+                            targetSite = 'api.search.brave.com';
+                          } else if (step.name === 'open_in_chrome') {
+                            const rawUrl =
+                              typeof approvalArgs.url === 'string' ? approvalArgs.url.trim() : '';
+                            if (rawUrl) {
+                              try {
+                                targetSite = new URL(rawUrl).hostname || rawUrl;
+                              } catch {
+                                targetSite = rawUrl;
+                              }
+                            } else {
+                              targetSite = 'google.com';
+                            }
+                          } else if (step.name === 'save_memory' || step.name === 'memory_search') {
+                            targetSite = 'Local SQLite';
+                          }
+                          const hasArgs = Object.keys(approvalArgs).length > 0;
+                          const dataPreview = hasArgs
+                            ? JSON.stringify(approvalArgs, null, 2)
+                            : '(none)';
                           return (
-                            <div key={step.id} className="chat-approval-card">
+                            <div
+                              key={step.id}
+                              className="chat-approval-card"
+                              role="region"
+                              aria-label="Approval required"
+                            >
                               <div className="chat-approval-card__header">
                                 <span className="chat-approval-card__icon" aria-hidden="true">
                                   <ApprovalIcon size={16} strokeWidth={1.75} />
                                 </span>
                                 <div className="chat-approval-card__body">
-                                  <p className="chat-approval-card__title">{approvalTitle}</p>
-                                  <p className="chat-approval-card__detail">{step.description}</p>
+                                  <div className="chat-approval-card__title-row">
+                                    <p className="chat-approval-card__title">{approvalTitle}</p>
+                                    <span className="chat-approval-card__badges">
+                                      <span className="chat-approval-card__risk">{riskLabel}</span>
+                                      <span className="chat-approval-card__waiting">
+                                        Waiting for you
+                                      </span>
+                                    </span>
+                                  </div>
+                                  <p className="chat-approval-card__detail">
+                                    {targetSite} · {step.description}
+                                  </p>
                                 </div>
                               </div>
-                              <div className="chat-approval-card__actions">
-                                <button
-                                  type="button"
-                                  className="chat-approval-card__deny"
-                                  onClick={() => {
-                                    respondToApproval(false);
-                                  }}
-                                >
-                                  Deny
-                                </button>
-                                <button
-                                  type="button"
-                                  className="chat-approval-card__approve"
-                                  aria-label="Approve"
-                                  onClick={() => {
-                                    respondToApproval(true);
-                                  }}
-                                >
-                                  Approve once
-                                </button>
+                              <div className="chat-approval-card__footer">
+                                <details className="chat-approval-card__data">
+                                  <summary className="chat-approval-card__data-summary">
+                                    Data being sent
+                                  </summary>
+                                  <pre className="chat-approval-card__data-pre">{dataPreview}</pre>
+                                </details>
+                                <div className="chat-approval-card__actions">
+                                  <button
+                                    type="button"
+                                    className="chat-approval-card__deny"
+                                    onClick={() => {
+                                      respondToApproval(false);
+                                    }}
+                                  >
+                                    Deny
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="chat-approval-card__approve"
+                                    aria-label="Approve"
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                      }
+                                    }}
+                                    onClick={() => {
+                                      respondToApproval(true);
+                                    }}
+                                  >
+                                    Approve once
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           );
