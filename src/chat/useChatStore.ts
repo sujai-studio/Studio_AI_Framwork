@@ -733,13 +733,22 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         return;
       }
 
+      const effectiveAllowedTools = agentAllowedTools.filter((t) => {
+        if (t.function.name === 'web_search' && !hasSearchKey) {
+          return false;
+        }
+        return true;
+      });
+      const effectiveToolsEnabled =
+        model.capabilities.tools && toolsManifestEnabled && effectiveAllowedTools.length > 0;
+
       const systemPrompt = buildSystemPrompt({
         activeModel: model.name,
         agentName: activeAgent.name,
         agentInstructions: activeAgent.instructions,
         allowedFolder,
         hasSearchKey,
-        toolsEnabled,
+        toolsEnabled: effectiveToolsEnabled,
         memories: relevantMemories,
       });
 
@@ -814,7 +823,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             stream: true,
             think: thinkEnabled,
             keepAlive: '15m',
-            ...(toolsEnabled ? { tools: [...agentAllowedTools] } : {}),
+            ...(effectiveToolsEnabled ? { tools: [...effectiveAllowedTools] } : {}),
           },
           (chunk) => {
             if (get().activeRunId !== runId) {

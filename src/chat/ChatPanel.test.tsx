@@ -311,6 +311,8 @@ describe('ChatPanel', () => {
   });
 
   it('enforces active agent allowedTools in code', async () => {
+    const origAgents = useAgentStore.getState().agents;
+    const origAgentId = useAgentStore.getState().activeAgentId;
     useAgentStore.setState({
       agents: [
         {
@@ -324,31 +326,38 @@ describe('ChatPanel', () => {
       activeAgentId: 'agent.restricted',
     });
 
-    const webSpy = vi.spyOn(adapters, 'webSearch');
-    vi.spyOn(adapters, 'chatWithProvider')
-      .mockResolvedValueOnce({
-        content: '',
-        thinking: '',
-        tool_calls: [{ function: { name: 'web_search', arguments: { query: 'test' } } }],
-        done_reason: 'stop',
-      })
-      .mockResolvedValueOnce({
-        content: 'Web search was blocked by agent policy.',
-        thinking: '',
-        tool_calls: [],
-        done_reason: 'stop',
+    try {
+      const webSpy = vi.spyOn(adapters, 'webSearch');
+      vi.spyOn(adapters, 'chatWithProvider')
+        .mockResolvedValueOnce({
+          content: '',
+          thinking: '',
+          tool_calls: [{ function: { name: 'web_search', arguments: { query: 'test' } } }],
+          done_reason: 'stop',
+        })
+        .mockResolvedValueOnce({
+          content: 'Web search was blocked by agent policy.',
+          thinking: '',
+          tool_calls: [],
+          done_reason: 'stop',
+        });
+
+      render(<ChatPanel />);
+
+      const input = screen.getByRole('textbox', { name: 'Chat message input' });
+      fireEvent.change(input, { target: { value: 'Search the web' } });
+      fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+      await waitFor(() => {
+        expect(screen.getByText('Web search was blocked by agent policy.')).toBeInTheDocument();
       });
-
-    render(<ChatPanel />);
-
-    const input = screen.getByRole('textbox', { name: 'Chat message input' });
-    fireEvent.change(input, { target: { value: 'Search the web' } });
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
-
-    await waitFor(() => {
-      expect(screen.getByText('Web search was blocked by agent policy.')).toBeInTheDocument();
-    });
-    expect(webSpy).not.toHaveBeenCalled();
+      expect(webSpy).not.toHaveBeenCalled();
+    } finally {
+      useAgentStore.setState({
+        agents: origAgents,
+        activeAgentId: origAgentId,
+      });
+    }
   });
 
   it('supports Copy and inline Edit & Send on user messages, and Reply quote chip on AI responses', () => {
@@ -358,6 +367,8 @@ describe('ChatPanel', () => {
       configurable: true,
     });
 
+    const origEdit = useChatStore.getState().editAndResendMessage;
+    const origSend = useChatStore.getState().sendMessage;
     const editSpy = vi.fn().mockResolvedValue(undefined);
     const sendSpy = vi.fn().mockResolvedValue(undefined);
 
@@ -382,23 +393,93 @@ describe('ChatPanel', () => {
       sendMessage: sendSpy,
     });
 
+    try {
+      render(<ChatPanel />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+      expect(writeTextSpy).toHaveBeenCalledWith('Original prompt');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+      const editBox = screen.getByRole('textbox', { name: 'Edit message' });
+      fireEvent.change(editBox, { target: { value: 'Edited prompt' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save & Send' }));
+      expect(editSpy).toHaveBeenCalledWith('u-1', 'Edited prompt');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+      expect(screen.getByText(/Replying to: Original AI answer/)).toBeInTheDocument();
+
+      const composer = screen.getByRole('textbox', { name: 'Chat message input' });
+      fireEvent.change(composer, { target: { value: 'Explain part 1' } });
+      fireEvent.keyDown(composer, { key: 'Enter', shiftKey: false });
+      expect(sendSpy).toHaveBeenCalledWith('> Original AI answer\n\nExplain part 1');
+    } finally {
+      useChatStore.setState({
+        editAndResendMessage: origEdit,
+        sendMessage: origSend,
+      });
+    }
+  });
+
+  it('renders the exact tool error message and structured approval card when web_search fails', async () => {
+    vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValueOnce(true);
+    vi.spyOn(adapters, 'webSearch').mockRejectedValueOnce(
+      new Error('Brave Search API key was rejected (HTTP 401). Check your key in Tools.'),
+    );
+    vi.spyOn(adapters, 'chatWithProvider')
+      .mockResolvedValueOnce({
+        content: '',
+        thinking: '',
+        tool_calls: [{ function: { name: 'web_search', arguments: { query: "today's weather" } } }],
+        done_reason: 'stop',
+      })
+      .mockResolvedValueOnce({
+        content: 'I could not complete the web search because the API key was rejected.',
+        thinking: '',
+        tool_calls: [],
+        done_reason: 'stop',
+      });
+
     render(<ChatPanel />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
-    expect(writeTextSpy).toHaveBeenCalledWith('Original prompt');
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'check the whether of today' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
-    const editBox = screen.getByRole('textbox', { name: 'Edit message' });
-    fireEvent.change(editBox, { target: { value: 'Edited prompt' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save & Send' }));
-    expect(editSpy).toHaveBeenCalledWith('u-1', 'Edited prompt');
+    await waitFor(() => {
+      expect(screen.getByText('Allow Studio AI to search the web?')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
-    expect(screen.getByText(/Replying to: Original AI answer/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 
-    const composer = screen.getByRole('textbox', { name: 'Chat message input' });
-    fireEvent.change(composer, { target: { value: 'Explain part 1' } });
-    fireEvent.keyDown(composer, { key: 'Enter', shiftKey: false });
-    expect(sendSpy).toHaveBeenCalledWith('> Original AI answer\n\nExplain part 1');
+    await waitFor(() => {
+      expect(
+        screen.getByText('Brave Search API key was rejected (HTTP 401). Check your key in Tools.'),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('omits web_search from model tools when no search API key is configured', async () => {
+    vi.spyOn(adapters, 'hasSearchApiKey').mockResolvedValueOnce(false);
+    const chatSpy = vi.spyOn(adapters, 'chatWithProvider').mockResolvedValueOnce({
+      content: 'Web search is not configured yet.',
+      thinking: '',
+      tool_calls: [],
+      done_reason: 'stop',
+    });
+
+    render(<ChatPanel />);
+
+    const input = screen.getByRole('textbox', { name: 'Chat message input' });
+    fireEvent.change(input, { target: { value: 'check today weather' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText('Web search is not configured yet.')).toBeInTheDocument();
+    });
+
+    const sentTools = chatSpy.mock.calls[0]?.[0]?.tools ?? [];
+    expect(sentTools.some((t) => t.function.name === 'web_search')).toBe(false);
   });
 });

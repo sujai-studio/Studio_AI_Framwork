@@ -236,13 +236,16 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
     let api_key = entry.get_password().map_err(|err| match err {
         keyring::Error::NoEntry => {
-            "Web search requires a Brave Search API key. Add one in the Tools dock (stored in your OS keychain)."
+            "Web search requires a Brave Search API key. Add one in Tools (stored in your OS keychain)."
                 .to_string()
         }
         other => format!("Failed to read Brave Search API key from OS keychain: {other}"),
     })?;
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|err| format!("Failed to initialize HTTP client: {err}"))?;
     let response = client
         .get("https://api.search.brave.com/res/v1/web/search")
         .query(&[("q", trimmed), ("count", "5")])
@@ -250,12 +253,39 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         .header("X-Subscription-Token", api_key.trim())
         .send()
         .await
-        .map_err(|err| format!("Web search request failed: {err}"))?;
+        .map_err(|err| {
+            if err.is_timeout() {
+                "Web search timed out after 15 seconds. Check your internet connection and try again."
+                    .to_string()
+            } else if err.is_connect() {
+                "Could not connect to Brave Search. Check your internet connection and try again."
+                    .to_string()
+            } else {
+                format!("Web search request failed: {err}")
+            }
+        })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Brave Search returned HTTP {status}: {body}"));
+        let trimmed_body = body.trim();
+        let snippet: String = trimmed_body.chars().take(180).collect();
+        if status.as_u16() == 401 || status.as_u16() == 403 {
+            return Err(format!(
+                "Brave Search API key was rejected (HTTP {status}). Check your key in Tools."
+            ));
+        }
+        if status.as_u16() == 429 {
+            return Err(
+                "Brave Search rate limit reached (HTTP 429). Wait a moment and try again."
+                    .to_string(),
+            );
+        }
+        return Err(if snippet.is_empty() {
+            format!("Brave Search returned HTTP {status}.")
+        } else {
+            format!("Brave Search returned HTTP {status}: {snippet}")
+        });
     }
 
     let parsed: BraveSearchResponse = response

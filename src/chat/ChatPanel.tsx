@@ -6,7 +6,10 @@ import {
   Check,
   Copy,
   CornerUpLeft,
+  Database,
   FileText,
+  Folder,
+  Globe,
   Hand,
   Loader2,
   Lock,
@@ -19,6 +22,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Square,
+  Terminal,
   Volume2,
   X,
 } from 'lucide-react';
@@ -777,6 +781,62 @@ export function ChatPanel(): ReactElement {
                         const isPending =
                           pendingApproval?.stepId === step.id || step.status === 'pending_approval';
                         const isError = step.status === 'error' || step.status === 'denied';
+                        if (pendingApproval?.stepId === step.id) {
+                          const ApprovalIcon =
+                            step.name === 'web_search'
+                              ? Globe
+                              : step.name === 'list_files'
+                                ? Folder
+                                : step.name === 'read_file'
+                                  ? FileText
+                                  : step.name === 'save_memory' || step.name === 'memory_search'
+                                    ? Database
+                                    : Terminal;
+                          const approvalTitle =
+                            step.name === 'web_search'
+                              ? 'Allow Studio AI to search the web?'
+                              : step.name === 'list_files'
+                                ? 'Allow Studio AI to list files?'
+                                : step.name === 'read_file'
+                                  ? 'Allow Studio AI to read this file?'
+                                  : step.name === 'save_memory'
+                                    ? 'Allow Studio AI to save to memory?'
+                                    : 'Allow Studio AI to run this tool?';
+                          return (
+                            <div key={step.id} className="chat-approval-card">
+                              <div className="chat-approval-card__header">
+                                <span className="chat-approval-card__icon" aria-hidden="true">
+                                  <ApprovalIcon size={16} strokeWidth={1.75} />
+                                </span>
+                                <div className="chat-approval-card__body">
+                                  <p className="chat-approval-card__title">{approvalTitle}</p>
+                                  <p className="chat-approval-card__detail">{step.description}</p>
+                                </div>
+                              </div>
+                              <div className="chat-approval-card__actions">
+                                <button
+                                  type="button"
+                                  className="chat-approval-card__deny"
+                                  onClick={() => {
+                                    respondToApproval(false);
+                                  }}
+                                >
+                                  Deny
+                                </button>
+                                <button
+                                  type="button"
+                                  className="chat-approval-card__approve"
+                                  aria-label="Approve"
+                                  onClick={() => {
+                                    respondToApproval(true);
+                                  }}
+                                >
+                                  Approve once
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
                         const stepLabel =
                           step.status === 'done'
                             ? 'Done'
@@ -815,28 +875,10 @@ export function ChatPanel(): ReactElement {
                                 <span>{stepLabel}</span>
                               </span>
                             </div>
-                            {pendingApproval?.stepId === step.id && (
-                              <div className="chat-step__actions">
-                                <button
-                                  type="button"
-                                  className="chat-step__deny"
-                                  onClick={() => {
-                                    respondToApproval(false);
-                                  }}
-                                >
-                                  Deny
-                                </button>
-                                <button
-                                  type="button"
-                                  className="chat-step__approve"
-                                  aria-label="Approve"
-                                  onClick={() => {
-                                    respondToApproval(true);
-                                  }}
-                                >
-                                  Approve once
-                                </button>
-                              </div>
+                            {isError && step.output && (
+                              <p className="chat-step__error-detail" role="alert">
+                                {step.output}
+                              </p>
                             )}
                           </div>
                         );
