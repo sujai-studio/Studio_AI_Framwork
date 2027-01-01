@@ -390,7 +390,9 @@ export function ModelsView(): ReactElement {
                   <StatusChip variant={statusChip.variant} label={statusChip.label} />
                   <span className="v2-chip">{provider.isLocal ? 'Local' : 'Cloud'}</span>
                 </div>
-                <span className="v2-gallery-card__desc v2-input--mono">{provider.baseUrl}</span>
+                <span className="v2-gallery-card__desc v2-input--mono" title={provider.baseUrl}>
+                  {provider.baseUrl}
+                </span>
               </button>
             );
           })}
