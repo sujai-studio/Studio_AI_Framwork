@@ -27,6 +27,7 @@ export interface OllamaToolFunctionCall {
 
 export interface OllamaToolCall {
   id?: string;
+  thought_signature?: string;
   function: OllamaToolFunctionCall;
 }
 

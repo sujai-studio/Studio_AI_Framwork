@@ -88,6 +88,8 @@ pub struct OllamaToolFunctionCall {
 pub struct OllamaToolCall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_signature: Option<String>,
     pub function: OllamaToolFunctionCall,
 }
 

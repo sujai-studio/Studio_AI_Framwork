@@ -285,10 +285,12 @@
 }
 
 .chat-msg--error {
-  padding: 10px 14px;
+  padding: 14px 16px;
+  gap: 10px;
   border-radius: var(--radius-card);
-  border: 1px solid var(--status-error);
+  border: 1px solid var(--color-border-control);
   background: var(--color-bg-surface);
+  color: var(--color-text-primary);
 }
 
 .chat-msg__thinking {
@@ -328,10 +330,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-surface);
+  background: var(--color-bg-canvas);
   font-size: var(--type-caption-size);
 }
 
@@ -352,19 +354,20 @@
 }
 
 .chat-step--done {
-  border-color: var(--status-success);
+  border-color: var(--color-border-subtle);
 }
 
 .chat-step--done .chat-step__status {
-  color: var(--status-success);
+  color: var(--color-text-secondary);
 }
 
 .chat-step--error {
-  border-color: var(--status-error);
+  border-color: var(--color-border-control);
 }
 
 .chat-step--error .chat-step__status {
-  color: var(--status-error);
+  color: var(--color-text-primary);
+  font-weight: 600;
 }
 
 .chat-step__error-detail {
@@ -872,7 +875,7 @@
 }
 
 .chat-step--error {
-  border: 1px solid var(--status-error);
+  border: 1px solid var(--color-border-control);
 }
 
 .chat-step__status {

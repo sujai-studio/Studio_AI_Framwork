@@ -459,6 +459,7 @@ fn finalize_pending_tool_call(pending: PendingStreamToolCall) -> Option<OllamaTo
     };
     Some(OllamaToolCall {
         id: pending.id,
+        thought_signature: None,
         function: OllamaToolFunctionCall { name, arguments },
     })
 }
@@ -609,12 +610,16 @@ fn build_gemini_contents(messages: &[OllamaChatMessage]) -> Vec<Value> {
                             parts.push(json!({ "text": m.content }));
                         }
                         for tc in tcs {
-                            parts.push(json!({
+                            let mut call_part = json!({
                                 "functionCall": {
                                     "name": tc.function.name,
                                     "args": tc.function.arguments,
                                 }
-                            }));
+                            });
+                            if let Some(sig) = &tc.thought_signature {
+                                call_part["thoughtSignature"] = Value::String(sig.clone());
+                            }
+                            parts.push(call_part);
                         }
                         return json!({ "role": "model", "parts": parts });
                     }
@@ -962,8 +967,14 @@ pub async fn provider_chat(
                             if let Some(fc) = part.get("functionCall") {
                                 if let Some(name) = fc.get("name").and_then(|v| v.as_str()) {
                                     let args = fc.get("args").cloned().unwrap_or_else(|| json!({}));
+                                    let thought_signature = part
+                                        .get("thoughtSignature")
+                                        .or_else(|| part.get("thought_signature"))
+                                        .and_then(|v| v.as_str())
+                                        .map(|s| s.to_string());
                                     chunk_tools.push(OllamaToolCall {
                                         id: None,
+                                        thought_signature,
                                         function: OllamaToolFunctionCall {
                                             name: name.to_string(),
                                             arguments: args,
@@ -1046,6 +1057,7 @@ mod tests {
                 thinking: None,
                 tool_calls: Some(vec![OllamaToolCall {
                     id: Some("call_123".to_string()),
+                    thought_signature: None,
                     function: OllamaToolFunctionCall {
                         name: "list_files".to_string(),
                         arguments: json!({ "subpath": "docs" }),
@@ -1101,6 +1113,27 @@ mod tests {
 
         let gemini_contents = build_gemini_contents(&msgs);
         assert_eq!(gemini_contents[0]["parts"][0]["functionResponse"]["name"], "web_search");
+
+        let gemini_call_msgs = vec![OllamaChatMessage {
+            role: "assistant".to_string(),
+            content: String::new(),
+            thinking: None,
+            tool_calls: Some(vec![OllamaToolCall {
+                id: None,
+                thought_signature: Some("sig_abc123".to_string()),
+                function: OllamaToolFunctionCall {
+                    name: "get_studio_status".to_string(),
+                    arguments: json!({}),
+                },
+            }]),
+            tool_name: None,
+            tool_call_id: None,
+        }];
+        let mapped_calls = build_gemini_contents(&gemini_call_msgs);
+        assert_eq!(
+            mapped_calls[0]["parts"][0]["thoughtSignature"],
+            "sig_abc123"
+        );
     }
 
     #[test]

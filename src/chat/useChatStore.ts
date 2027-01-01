@@ -278,7 +278,38 @@ export function explainChatError(err: unknown, modelLabel: string | null): strin
     );
   }
 
-  return `Request to ${modelLabel ?? 'the provider'} failed: ${raw}. You can click Retry to try again.`;
+  // Extract human-readable error message from JSON error bodies (Gemini, OpenAI, Anthropic)
+  let cleanDetail = raw;
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart)) as {
+        error?: { message?: unknown; code?: unknown; status?: unknown } | string;
+        message?: unknown;
+      };
+      const prefix = raw.slice(0, jsonStart).trim().replace(/:$/, '');
+      let extracted: string | null = null;
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        extracted = parsed.error.trim();
+      } else if (
+        parsed.error &&
+        typeof parsed.error === 'object' &&
+        typeof parsed.error.message === 'string' &&
+        parsed.error.message.trim()
+      ) {
+        extracted = parsed.error.message.trim();
+      } else if (typeof parsed.message === 'string' && parsed.message.trim()) {
+        extracted = parsed.message.trim();
+      }
+      if (extracted) {
+        cleanDetail = prefix ? `${prefix}: ${extracted}` : extracted;
+      }
+    } catch {
+      // Keep raw error text if JSON parsing fails
+    }
+  }
+
+  return `Request to ${modelLabel ?? 'the provider'} failed: ${cleanDetail}. You can click Retry to try again.`;
 }
 
 function toMessageRecord(threadId: string, msg: ChatMessage): ChatMessageRecord {
