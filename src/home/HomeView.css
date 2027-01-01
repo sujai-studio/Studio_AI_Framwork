@@ -161,7 +161,8 @@
 }
 
 .v2-composer__circle-btn:disabled {
-  color: var(--color-text-disabled);
+  color: var(--color-text-secondary);
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
@@ -209,8 +210,8 @@
 }
 
 .v2-composer__send-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-pill);
   border: 0;
   background: var(--color-action-bg);
@@ -221,8 +222,9 @@
 }
 
 .v2-composer__send-btn:disabled {
-  background: var(--color-bg-selected);
-  color: var(--color-text-disabled);
+  background: var(--color-action-bg);
+  color: var(--color-action-fg);
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
