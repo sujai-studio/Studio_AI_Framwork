@@ -34,7 +34,7 @@ export interface ProviderChatRequest {
 
 function assertTauri(): void {
   if (!isTauriRuntime()) {
-    throw new Error('Provider backend requires the Tauri desktop runtime (`npm run tauri dev`).');
+    throw new Error('Provider backend requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 }
 

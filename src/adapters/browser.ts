@@ -33,7 +33,7 @@ export interface BrowserPageResult {
 
 function assertTauri(): void {
   if (!isTauriRuntime()) {
-    throw new Error('Browser agent requires the Tauri desktop runtime (run `npm run tauri dev`).');
+    throw new Error('Browser agent requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 }
 

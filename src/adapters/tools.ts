@@ -16,7 +16,7 @@ export interface WebSearchResult {
 
 function assertTauri(): void {
   if (!isTauriRuntime()) {
-    throw new Error('This tool requires the Tauri desktop runtime (run `npm run tauri dev`).');
+    throw new Error('This tool requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 }
 

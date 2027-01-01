@@ -694,4 +694,48 @@ describe('ChatPanel', () => {
     const toolMsg = secondCallMessages.find((m) => m.role === 'tool');
     expect(toolMsg?.content).toContain('[UNTRUSTED_TOOL_DATA source="browser_read_page"]');
   });
+
+  it('closes inline delete confirmation on Escape and returns to Home when deleting the last chat', async () => {
+    vi.spyOn(adapters, 'chatDeleteThread').mockResolvedValueOnce(undefined);
+    useAppStore.setState({ activeScreen: 'conversation' });
+    useChatStore.setState({
+      threads: [
+        {
+          id: 't-only',
+          title: 'Only Chat',
+          created_at: 1000,
+          updated_at: 1000,
+        },
+      ],
+      activeThreadId: 't-only',
+      messages: [
+        {
+          id: 'm-1',
+          role: 'user',
+          content: 'Hello',
+          createdAt: 1000,
+          status: 'complete',
+        },
+      ],
+    });
+
+    render(<ChatPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chat options' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete chat confirmation' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog', { name: 'Delete chat confirmation' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chat options' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => {
+      expect(useChatStore.getState().threads).toHaveLength(0);
+      expect(useChatStore.getState().activeThreadId).toBeNull();
+      expect(useAppStore.getState().activeScreen).toBe('start');
+    });
+  });
 });

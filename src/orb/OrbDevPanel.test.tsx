@@ -36,4 +36,15 @@ describe('OrbDevPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: QUALITY_TIERS.ultra.label }));
     expect(useOrbStore.getState().quality).toBe('ultra');
   });
+
+  it('formats audio bands to two decimals and closes on Escape', () => {
+    render(<OrbDevPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Orb: idle/i }));
+    expect(screen.getByRole('region', { name: 'Orb dev panel' })).toBeInTheDocument();
+    expect(screen.getByText('0.35 / 0.55 / 0.25')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Orb dev panel' })).not.toBeInTheDocument();
+  });
 });

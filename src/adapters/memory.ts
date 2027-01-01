@@ -11,7 +11,7 @@ export interface MemoryRecord {
 
 function assertTauri(): void {
   if (!isTauriRuntime()) {
-    throw new Error('SQLite memory requires the Tauri desktop runtime (run `npm run tauri dev`).');
+    throw new Error('SQLite memory requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 }
 

@@ -70,9 +70,7 @@ export function StageModeOverlay(): ReactElement | null {
     <div className="v2-stage-mode" role="dialog" aria-modal="true" aria-label="Stage mode">
       <header className="v2-stage-mode__top">
         <span className="v2-stage-mode__model">
-          {activeModel
-            ? `${activeModel.name}, ${activeModel.isLocal ? 'Local' : 'Cloud'}`
-            : 'No model connected'}
+          {activeModel ? `${activeModel.name}, ${activeModel.isLocal ? 'Local' : 'Cloud'}` : ''}
         </span>
         <button
           type="button"

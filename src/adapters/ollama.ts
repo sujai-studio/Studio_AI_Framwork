@@ -96,7 +96,7 @@ function normalizeError(err: unknown): Error {
 
 export async function listOllamaModels(baseUrl?: string): Promise<OllamaModel[]> {
   if (!isTauriRuntime()) {
-    throw new Error('Ollama backend requires the Tauri desktop runtime (run `npm run tauri dev`).');
+    throw new Error('Ollama backend requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 
   try {
@@ -126,7 +126,7 @@ export async function chatWithOllama(
   providedRequestId?: string,
 ): Promise<OllamaChatResult> {
   if (!isTauriRuntime()) {
-    throw new Error('Ollama backend requires the Tauri desktop runtime (run `npm run tauri dev`).');
+    throw new Error('Ollama backend requires the Tauri desktop runtime (run npm run tauri dev).');
   }
 
   const requestId =
