@@ -27,9 +27,10 @@ export interface SelectDropdownProps<T extends string = string> {
 }
 
 interface MenuCoords {
-  top: number;
+  top?: number;
+  bottom?: number;
   left: number;
-  width: number;
+  minWidth: number;
 }
 
 export function SelectDropdown<T extends string = string>({
@@ -44,7 +45,7 @@ export function SelectDropdown<T extends string = string>({
 }: SelectDropdownProps<T>): ReactElement {
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [menuCoords, setMenuCoords] = useState<MenuCoords>({ top: 0, left: 0, width: 200 });
+  const [menuCoords, setMenuCoords] = useState<MenuCoords>({ top: 0, left: 0, minWidth: 180 });
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -65,18 +66,29 @@ export function SelectDropdown<T extends string = string>({
       return;
     }
     const rect = trigger.getBoundingClientRect();
-    const estimatedHeight = Math.min(240, options.length * 34 + 16);
+    const estimatedHeight = Math.min(280, options.length * 36 + 16);
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
-    const top = openUpward
-      ? Math.max(8, rect.top - estimatedHeight - 6)
-      : Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 6);
+    const composerEl = trigger.closest('.chat-panel__composer, .v2-composer');
+    const anchorTop =
+      openUpward && composerEl ? Math.min(rect.top, composerEl.getBoundingClientRect().top) : rect.top;
 
-    setMenuCoords({
-      top,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-      width: Math.max(140, rect.width),
-    });
+    const minWidth = Math.max(180, rect.width);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - minWidth - 8));
+
+    if (openUpward) {
+      setMenuCoords({
+        bottom: Math.max(8, window.innerHeight - anchorTop + 8),
+        left,
+        minWidth,
+      });
+    } else {
+      setMenuCoords({
+        top: Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 8),
+        left,
+        minWidth,
+      });
+    }
   }, [options.length]);
 
   useEffect(() => {
@@ -239,9 +251,10 @@ export function SelectDropdown<T extends string = string>({
             aria-label={ariaLabel}
             className="ui-select__menu"
             style={{
-              top: `${String(menuCoords.top)}px`,
+              ...(menuCoords.top !== undefined ? { top: `${String(menuCoords.top)}px` } : {}),
+              ...(menuCoords.bottom !== undefined ? { bottom: `${String(menuCoords.bottom)}px` } : {}),
               left: `${String(menuCoords.left)}px`,
-              width: `${String(menuCoords.width)}px`,
+              minWidth: `${String(menuCoords.minWidth)}px`,
             }}
           >
             {options.map((opt, index) => {
