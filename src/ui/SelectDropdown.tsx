@@ -248,7 +248,9 @@ export function SelectDropdown<T extends string = string>({
             className="ui-select__menu"
             style={{
               ...(menuCoords.top !== undefined ? { top: `${String(menuCoords.top)}px` } : {}),
-              ...(menuCoords.bottom !== undefined ? { bottom: `${String(menuCoords.bottom)}px` } : {}),
+              ...(menuCoords.bottom !== undefined
+                ? { bottom: `${String(menuCoords.bottom)}px` }
+                : {}),
               left: `${String(menuCoords.left)}px`,
               minWidth: `${String(menuCoords.minWidth)}px`,
             }}

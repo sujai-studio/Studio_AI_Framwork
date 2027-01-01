@@ -44,6 +44,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUSTFLAGS: '--remap-path-prefix=${{ github.workspace }}=/studio-ai --remap-path-prefix=${{ env.USERPROFILE }}\.cargo=/cargo'
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Studio AI ${{ github.ref_name }}'

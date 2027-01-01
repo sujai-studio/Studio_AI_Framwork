@@ -454,11 +454,19 @@ export function ChatPanel(): ReactElement {
     return [...sliceCurrentBatch(completed, 6), ...activePending];
   }, [allChatSteps]);
   const visibleFileSteps = useMemo(
-    () => sliceCurrentBatch(allChatSteps.filter((s) => s.name.includes('file')), 7),
+    () =>
+      sliceCurrentBatch(
+        allChatSteps.filter((s) => s.name.includes('file')),
+        7,
+      ),
     [allChatSteps],
   );
   const visibleMemorySteps = useMemo(
-    () => sliceCurrentBatch(allChatSteps.filter((s) => s.name.includes('memory')), 4),
+    () =>
+      sliceCurrentBatch(
+        allChatSteps.filter((s) => s.name.includes('memory')),
+        4,
+      ),
     [allChatSteps],
   );
 
@@ -635,16 +643,18 @@ export function ChatPanel(): ReactElement {
                 )}
 
                 {confirmAction === 'delete' && activeThreadId ? (
-                  <div className="chat-panel__menu-confirm" role="alertdialog" aria-label="Delete chat confirmation">
+                  <div
+                    className="chat-panel__menu-confirm"
+                    role="alertdialog"
+                    aria-label="Delete chat confirmation"
+                  >
                     <div className="chat-panel__menu-confirm-head">
                       <span className="chat-panel__menu-confirm-icon" aria-hidden="true">
                         <Trash2 size={14} strokeWidth={1.75} />
                       </span>
                       <div className="chat-panel__menu-confirm-copy">
                         <span className="chat-panel__menu-confirm-title">Delete chat?</span>
-                        <span className="chat-panel__menu-confirm-sub">
-                          Removed permanently.
-                        </span>
+                        <span className="chat-panel__menu-confirm-sub">Removed permanently.</span>
                       </div>
                     </div>
                     <div className="chat-panel__menu-confirm-actions">
@@ -814,8 +824,8 @@ export function ChatPanel(): ReactElement {
                                     : step.name === 'delete_file'
                                       ? Trash2
                                       : step.name === 'save_memory' || step.name === 'memory_search'
-                                      ? Database
-                                      : Terminal;
+                                        ? Database
+                                        : Terminal;
                             const approvalTitle = isBrowserTool(step.name)
                               ? getBrowserApprovalTitle(step.name)
                               : step.name === 'web_search'
@@ -831,8 +841,8 @@ export function ChatPanel(): ReactElement {
                                         : step.name === 'delete_file'
                                           ? 'Allow Studio AI to delete this file?'
                                           : step.name === 'save_memory'
-                                        ? 'Allow Studio AI to save to memory?'
-                                        : 'Allow Studio AI to run this tool?';
+                                            ? 'Allow Studio AI to save to memory?'
+                                            : 'Allow Studio AI to run this tool?';
                             const riskLabel = getToolRiskLabel(step.name);
                             const approvalArgs = pendingApproval.args;
                             let targetSite = 'Local device';

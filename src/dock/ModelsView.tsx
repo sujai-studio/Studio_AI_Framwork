@@ -535,9 +535,7 @@ export function ModelsView(): ReactElement {
           </div>
         )}
 
-        {selectedId === 'new' && (
-          <span className="v2-field__label">Step 2 · Details</span>
-        )}
+        {selectedId === 'new' && <span className="v2-field__label">Step 2 · Details</span>}
 
         <div className="v2-form-grid">
           <div className="v2-field">
