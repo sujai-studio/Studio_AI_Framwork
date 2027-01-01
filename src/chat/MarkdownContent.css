@@ -102,10 +102,10 @@
 }
 
 .md-code {
-  margin: 8px 0;
-  border-radius: var(--radius-sm);
+  margin: 12px 0;
+  border-radius: var(--radius-card);
   border: 1px solid var(--color-border-subtle);
-  background: var(--code-surface);
+  background: var(--color-bg-surface);
   overflow: hidden;
 }
 
@@ -113,50 +113,165 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  gap: 12px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-surface);
+  background: var(--color-bg-rail);
   font-size: var(--type-caption-size);
+  color: var(--color-text-secondary);
+}
+
+.md-code__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.md-code__lang-icon {
   color: var(--color-text-tertiary);
+  flex-shrink: 0;
 }
 
 .md-code__lang {
   font-family: var(--font-mono);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-primary);
 }
 
-.md-code__copy {
-  padding: 3px 8px;
+.md-code__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  padding: 1px 7px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-control);
-  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+
+.md-code__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.md-code__action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--color-text-secondary);
+  font-family: var(--font-sans);
   font-size: var(--type-caption-size);
   font-weight: var(--type-caption-weight);
   cursor: pointer;
   transition:
     background-color var(--duration-spring-fast) var(--spring-fluid),
+    border-color var(--duration-spring-fast) var(--spring-fluid),
     color var(--duration-spring-fast) var(--spring-fluid);
 }
 
-.md-code__copy:hover {
-  background: var(--color-bg-hover-raised);
+.md-code__action-btn:hover {
+  background: var(--color-bg-hover);
   color: var(--color-text-primary);
+}
+
+.md-code__action-btn--active {
+  border-color: var(--color-border-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.md-code__copy {
+  border-color: var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.md-code__copy:hover {
+  border-color: var(--color-border-control);
+  background: var(--color-bg-hover);
 }
 
 .md-code__pre {
   margin: 0;
-  padding: 10px 12px;
-  overflow-x: auto;
+  padding: 14px 0;
+  max-height: 460px;
+  overflow: auto;
   font-family: var(--font-mono);
   font-size: var(--type-code-size);
-  line-height: var(--type-code-lh);
+  line-height: 1.65;
   color: var(--color-text-primary);
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  background: var(--color-bg-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control) transparent;
+}
+
+.md-code__pre--wrap {
+  overflow-x: hidden;
+}
+
+.md-code__pre--wrap .md-code__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.md-code__body {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.md-code__line {
+  display: table-row;
+}
+
+.md-code__line:hover {
+  background: var(--color-bg-hover);
+}
+
+.md-code__ln {
+  display: table-cell;
+  width: 1%;
+  min-width: 40px;
+  padding: 0 12px 0 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  user-select: none;
+  -webkit-user-select: none;
+  vertical-align: top;
+}
+
+.md-code__text {
+  display: table-cell;
+  padding: 0 18px 0 4px;
+  white-space: pre;
 }
 
 .md-code__pre::-webkit-scrollbar {
-  display: none;
+  width: 8px;
+  height: 8px;
+}
+
+.md-code__pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.md-code__pre::-webkit-scrollbar-thumb {
+  background: var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+}
+
+.md-code__pre::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-control);
 }
 
 .md-code__pre--fade-right {

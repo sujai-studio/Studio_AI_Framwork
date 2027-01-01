@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { Check, Code2, Copy, WrapText } from 'lucide-react';
 import { marked } from 'marked';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import './MarkdownContent.css';
@@ -42,22 +43,28 @@ function splitMarkdownSegments(markdown: string): MarkdownSegment[] {
 
 function CodeBlock({ code, language }: { code: string; language: string }): ReactElement {
   const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
   const [fadeLeft, setFadeLeft] = useState(false);
   const [fadeRight, setFadeRight] = useState(false);
   const preRef = useRef<HTMLPreElement>(null);
 
+  const lines = useMemo(() => code.split(/\r?\n/), [code]);
+  const lineCountLabel = lines.length === 1 ? '1 line' : `${String(lines.length)} lines`;
+
   const updateFade = useCallback((): void => {
     const el = preRef.current;
-    if (!el) {
+    if (!el || wrapLines) {
+      setFadeLeft(false);
+      setFadeRight(false);
       return;
     }
     setFadeLeft(el.scrollLeft > 4);
     setFadeRight(el.scrollWidth - el.scrollLeft - el.clientWidth > 4);
-  }, []);
+  }, [wrapLines]);
 
   useEffect(() => {
     updateFade();
-  }, [code, updateFade]);
+  }, [code, wrapLines, updateFade]);
 
   const handleCopy = (): void => {
     void navigator.clipboard.writeText(code).then(() => {
@@ -70,6 +77,7 @@ function CodeBlock({ code, language }: { code: string; language: string }): Reac
 
   const preClass = [
     'md-code__pre',
+    wrapLines ? 'md-code__pre--wrap' : '',
     fadeLeft ? 'md-code__pre--fade-left' : '',
     fadeRight ? 'md-code__pre--fade-right' : '',
   ]
@@ -79,19 +87,52 @@ function CodeBlock({ code, language }: { code: string; language: string }): Reac
   return (
     <div className="md-code">
       <div className="md-code__header">
-        <span className="md-code__lang">{language}</span>
-        <button
-          type="button"
-          className="md-code__copy"
-          title="Copy code"
-          aria-label={`Copy ${language} code`}
-          onClick={handleCopy}
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        <div className="md-code__meta">
+          <Code2 size={13} strokeWidth={1.75} aria-hidden="true" className="md-code__lang-icon" />
+          <span className="md-code__lang">{language}</span>
+          <span className="md-code__count">{lineCountLabel}</span>
+        </div>
+        <div className="md-code__actions">
+          <button
+            type="button"
+            className={`md-code__action-btn${wrapLines ? ' md-code__action-btn--active' : ''}`}
+            aria-pressed={wrapLines}
+            title={wrapLines ? 'Disable word wrap' : 'Enable word wrap'}
+            aria-label={wrapLines ? 'Disable word wrap' : 'Enable word wrap'}
+            onClick={() => {
+              setWrapLines((prev) => !prev);
+            }}
+          >
+            <WrapText size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Wrap</span>
+          </button>
+          <button
+            type="button"
+            className="md-code__action-btn md-code__copy"
+            title="Copy code"
+            aria-label={`Copy ${language} code`}
+            onClick={handleCopy}
+          >
+            {copied ? (
+              <Check size={13} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Copy size={13} strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
       </div>
       <pre ref={preRef} className={preClass} onScroll={updateFade}>
-        <code>{code}</code>
+        <code className="md-code__body">
+          {lines.map((line, idx) => (
+            <span key={idx} className="md-code__line">
+              <span className="md-code__ln" aria-hidden="true">
+                {String(idx + 1)}
+              </span>
+              <span className="md-code__text">{line.length > 0 ? line : ' '}</span>
+            </span>
+          ))}
+        </code>
       </pre>
     </div>
   );
