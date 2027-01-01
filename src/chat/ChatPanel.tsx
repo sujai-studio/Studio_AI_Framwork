@@ -91,6 +91,14 @@ function formatThinkingSeconds(ms?: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+function sliceCurrentBatch<T>(items: readonly T[], batchSize: number): T[] {
+  if (items.length === 0) {
+    return [];
+  }
+  const count = ((items.length - 1) % batchSize) + 1;
+  return items.slice(items.length - count);
+}
+
 export function ChatPanel(): ReactElement {
   const [draft, setDraft] = useState('');
   const [isMicListening, setIsMicListening] = useState(false);
@@ -433,15 +441,24 @@ export function ChatPanel(): ReactElement {
     .filter(Boolean)
     .join(' ');
 
-  const latestAssistantSteps = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m && m.role === 'assistant' && m.steps && m.steps.length > 0) {
-        return m.steps;
-      }
-    }
-    return [];
-  }, [messages]);
+  const allChatSteps = useMemo(() => messages.flatMap((m) => m.steps ?? []), [messages]);
+  const visibleInspectorSteps = useMemo(() => {
+    const activePending = allChatSteps.filter(
+      (s) => s.status === 'pending_approval' || s.status === 'running',
+    );
+    const completed = allChatSteps.filter(
+      (s) => s.status !== 'pending_approval' && s.status !== 'running',
+    );
+    return [...sliceCurrentBatch(completed, 6), ...activePending];
+  }, [allChatSteps]);
+  const visibleFileSteps = useMemo(
+    () => sliceCurrentBatch(allChatSteps.filter((s) => s.name.includes('file')), 7),
+    [allChatSteps],
+  );
+  const visibleMemorySteps = useMemo(
+    () => sliceCurrentBatch(allChatSteps.filter((s) => s.name.includes('memory')), 4),
+    [allChatSteps],
+  );
 
   const inspectorStatusLabel = pendingApproval
     ? 'Waiting for your approval'
@@ -1378,7 +1395,7 @@ export function ChatPanel(): ReactElement {
                   </span>
                 </div>
               )}
-              {latestAssistantSteps.map((step) => (
+              {visibleInspectorSteps.map((step) => (
                 <div key={step.id} className="v2-inspector__step">
                   {step.status === 'done' ? (
                     <Check size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -1408,16 +1425,13 @@ export function ChatPanel(): ReactElement {
 
           <div className="v2-inspector__section">
             <div className="v2-inspector__label">Files in this chat</div>
-            {messages.some((m) => (m.steps ?? []).some((s) => s.name.includes('file'))) ? (
-              messages
-                .flatMap((m) => m.steps ?? [])
-                .filter((s) => s.name.includes('file'))
-                .map((s) => (
-                  <div key={s.id} className="v2-inspector__card">
-                    <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{s.description}</span>
-                  </div>
-                ))
+            {visibleFileSteps.length > 0 ? (
+              visibleFileSteps.map((s) => (
+                <div key={s.id} className="v2-inspector__card">
+                  <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{s.description}</span>
+                </div>
+              ))
             ) : (
               <div className="v2-inspector__empty">No files referenced</div>
             )}
@@ -1425,16 +1439,13 @@ export function ChatPanel(): ReactElement {
 
           <div className="v2-inspector__section">
             <div className="v2-inspector__label">Memory used</div>
-            {messages.some((m) => (m.steps ?? []).some((s) => s.name.includes('memory'))) ? (
-              messages
-                .flatMap((m) => m.steps ?? [])
-                .filter((s) => s.name.includes('memory'))
-                .map((s) => (
-                  <div key={s.id} className="v2-inspector__card">
-                    <Database size={14} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{s.description}</span>
-                  </div>
-                ))
+            {visibleMemorySteps.length > 0 ? (
+              visibleMemorySteps.map((s) => (
+                <div key={s.id} className="v2-inspector__card">
+                  <Database size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{s.description}</span>
+                </div>
+              ))
             ) : (
               <div className="v2-inspector__empty">No memory used in this chat</div>
             )}
