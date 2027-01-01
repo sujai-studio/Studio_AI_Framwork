@@ -69,9 +69,7 @@ export function TitleBar(): ReactElement {
         </button>
       </div>
 
-      <div className="v2-titlebar__spacer" data-tauri-drag-region />
-
-      <div className="v2-titlebar__right">
+      <div className="v2-titlebar__center" data-tauri-drag-region>
         <button
           type="button"
           className="v2-titlebar__search-btn"
@@ -84,7 +82,9 @@ export function TitleBar(): ReactElement {
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
           <span>Search chats, Ctrl K</span>
         </button>
+      </div>
 
+      <div className="v2-titlebar__right">
         <button
           type="button"
           className="v2-titlebar__icon-btn"

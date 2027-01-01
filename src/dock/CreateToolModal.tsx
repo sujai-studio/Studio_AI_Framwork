@@ -1,8 +1,11 @@
 import {
   BookOpen,
+  ChevronRight,
   CloudSun,
   Download,
+  FileText,
   Globe,
+  Info,
   Link2,
   Play,
   Send,
@@ -221,46 +224,52 @@ export function CreateToolModal({
           </button>
         </div>
 
-        <div className="create-tool-modal__presets" role="group" aria-label="Starter presets">
-          {TOOL_PRESETS.map((preset) => {
-            const Icon = preset.icon;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                className="create-tool-preset"
-                onClick={() => {
-                  applyPreset(preset);
-                }}
-              >
-                <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>{preset.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <form onSubmit={handleSubmit} className="create-tool-modal__form">
-          <div className="create-tool-segmented" role="radiogroup" aria-label="Action type">
-            {ACTION_CHOICES.map((choice) => {
-              const Icon = choice.icon;
-              const isActive = action === choice.value;
+        <div className="create-tool-section">
+          <span className="create-tool-section-label">Presets</span>
+          <div className="create-tool-modal__presets" role="group" aria-label="Starter presets">
+            {TOOL_PRESETS.map((preset) => {
+              const Icon = preset.icon;
               return (
                 <button
-                  key={choice.value}
+                  key={preset.id}
                   type="button"
-                  role="radio"
-                  aria-checked={isActive}
-                  className={`create-tool-seg-btn${isActive ? ' create-tool-seg-btn--active' : ''}`}
+                  className="create-tool-preset"
                   onClick={() => {
-                    setAction(choice.value);
+                    applyPreset(preset);
                   }}
                 >
                   <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{choice.label}</span>
+                  <span>{preset.label}</span>
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="create-tool-modal__form">
+          <div className="create-tool-section">
+            <span className="create-tool-section-label">Method</span>
+            <div className="create-tool-segmented" role="radiogroup" aria-label="Action type">
+              {ACTION_CHOICES.map((choice) => {
+                const Icon = choice.icon;
+                const isActive = action === choice.value;
+                return (
+                  <button
+                    key={choice.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    className={`create-tool-seg-btn${isActive ? ' create-tool-seg-btn--active' : ''}`}
+                    onClick={() => {
+                      setAction(choice.value);
+                    }}
+                  >
+                    <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{choice.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="v2-field">
@@ -324,6 +333,7 @@ export function CreateToolModal({
 
           <div className="v2-field">
             <label htmlFor="custom-tool-desc" className="create-tool-label">
+              <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
               <span>Description</span>
             </label>
             <textarea
@@ -339,13 +349,20 @@ export function CreateToolModal({
 
           <details className="create-tool-advanced">
             <summary className="create-tool-advanced__summary">
+              <ChevronRight
+                size={14}
+                strokeWidth={1.75}
+                className="create-tool-advanced__chevron"
+                aria-hidden="true"
+              />
               <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
               <span>Advanced{detectedParam ? ` · {${detectedParam}}` : ''}</span>
             </summary>
             <div className="v2-form-grid create-tool-advanced__body">
               <div className="v2-field">
                 <label htmlFor="custom-tool-param" className="create-tool-label">
-                  Parameter
+                  <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Parameter</span>
                 </label>
                 <input
                   id="custom-tool-param"
@@ -361,7 +378,8 @@ export function CreateToolModal({
 
               <div className="v2-field">
                 <label htmlFor="custom-tool-param-desc" className="create-tool-label">
-                  Hint
+                  <Info size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Hint</span>
                 </label>
                 <input
                   id="custom-tool-param-desc"
@@ -386,7 +404,11 @@ export function CreateToolModal({
               <button type="button" className="v2-btn" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="v2-btn v2-btn--primary">
+              <button
+                type="submit"
+                className="v2-btn v2-btn--primary"
+                disabled={!name.trim() || !urlTemplate.trim()}
+              >
                 Create tool
               </button>
             </div>

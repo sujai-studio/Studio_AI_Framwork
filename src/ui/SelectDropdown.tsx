@@ -69,22 +69,18 @@ export function SelectDropdown<T extends string = string>({
     const estimatedHeight = Math.min(280, options.length * 36 + 16);
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
-    const composerEl = trigger.closest('.chat-panel__composer, .v2-composer');
-    const anchorTop =
-      openUpward && composerEl ? Math.min(rect.top, composerEl.getBoundingClientRect().top) : rect.top;
-
     const minWidth = Math.max(180, rect.width);
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - minWidth - 8));
 
     if (openUpward) {
       setMenuCoords({
-        bottom: Math.max(8, window.innerHeight - anchorTop + 8),
+        bottom: Math.max(8, window.innerHeight - rect.top + 8),
         left,
         minWidth,
       });
     } else {
       setMenuCoords({
-        top: Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 8),
+        top: Math.max(8, Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 8)),
         left,
         minWidth,
       });

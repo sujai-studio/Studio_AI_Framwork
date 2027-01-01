@@ -175,7 +175,6 @@
 .v2-settings-input {
   flex: 1;
   min-width: 220px;
-  max-width: 384px;
   height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-md);
