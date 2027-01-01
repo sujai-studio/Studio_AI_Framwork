@@ -1,3 +1,4 @@
+import { SlidersHorizontal, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ORB_STATES, QUALITY_TIERS, type OrbState, type QualityTier } from './orbStateMachine';
 import { useOrbStore } from './useOrbStore';
@@ -40,12 +41,34 @@ export function OrbDevPanel(): ReactElement {
     <div className="orb-dev" aria-label="Orb developer controls">
       {isOpen && (
         <div className="orb-dev__panel" role="region" aria-label="Orb dev panel">
+          <div className="orb-dev__header">
+            <div className="orb-dev__header-left">
+              <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span className="orb-dev__title">Orb Controls</span>
+            </div>
+            <div className="orb-dev__header-right">
+              <span className="orb-dev__fps-pill">{fps} FPS</span>
+              <button
+                type="button"
+                className="orb-dev__close"
+                aria-label="Close orb controls"
+                onClick={() => {
+                  setIsOpen(false);
+                }}
+              >
+                <X size={13} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
           <div className="orb-dev__section">
             <div className="orb-dev__label">
               <span>State</span>
-              <span>{QUALITY_TIERS[quality].count.toLocaleString()} pts</span>
+              <span className="orb-dev__value">
+                {QUALITY_TIERS[quality].count.toLocaleString()} pts
+              </span>
             </div>
-            <div className="orb-dev__states">
+            <div className="orb-dev__grid-3">
               {ORB_STATES.map((orbState) => (
                 <button
                   key={orbState}
@@ -64,27 +87,25 @@ export function OrbDevPanel(): ReactElement {
           <div className="orb-dev__section">
             <div className="orb-dev__label">
               <span>Task Progress</span>
-              <span>
+              <span className="orb-dev__value">
                 {progress.step}/{progress.total}
               </span>
             </div>
-            <div className="orb-dev__row">
-              <input
-                type="range"
-                className="orb-dev__slider"
-                min={0}
-                max={Math.max(1, progress.total)}
-                step={1}
-                value={progress.step}
-                aria-label="Task progress step"
-                onChange={(event) => {
-                  setProgress({
-                    ...progress,
-                    step: Number(event.target.value),
-                  });
-                }}
-              />
-            </div>
+            <input
+              type="range"
+              className="orb-dev__slider"
+              min={0}
+              max={Math.max(1, progress.total)}
+              step={1}
+              value={progress.step}
+              aria-label="Task progress step"
+              onChange={(event) => {
+                setProgress({
+                  ...progress,
+                  step: Number(event.target.value),
+                });
+              }}
+            />
             <input
               type="text"
               className="orb-dev__input"
@@ -102,7 +123,7 @@ export function OrbDevPanel(): ReactElement {
           <div className="orb-dev__section">
             <div className="orb-dev__label">
               <span>Energy</span>
-              <span>{energy.toFixed(2)}</span>
+              <span className="orb-dev__value">{energy.toFixed(2)}</span>
             </div>
             <input
               type="range"
@@ -120,49 +141,58 @@ export function OrbDevPanel(): ReactElement {
 
           <div className="orb-dev__section">
             <div className="orb-dev__label">
-              <span>Audio Bands (L / M / H)</span>
-              <span>
+              <span>Audio Bands</span>
+              <span className="orb-dev__value">
                 {audioBands.low.toFixed(1)} / {audioBands.mid.toFixed(1)} /{' '}
                 {audioBands.high.toFixed(1)}
               </span>
             </div>
-            <div className="orb-dev__row">
-              <input
-                type="range"
-                className="orb-dev__slider"
-                min={0}
-                max={1}
-                step={0.05}
-                value={audioBands.low}
-                aria-label="Low audio band"
-                onChange={(event) => {
-                  setAudioBands({ ...audioBands, low: Number(event.target.value) });
-                }}
-              />
-              <input
-                type="range"
-                className="orb-dev__slider"
-                min={0}
-                max={1}
-                step={0.05}
-                value={audioBands.mid}
-                aria-label="Mid audio band"
-                onChange={(event) => {
-                  setAudioBands({ ...audioBands, mid: Number(event.target.value) });
-                }}
-              />
-              <input
-                type="range"
-                className="orb-dev__slider"
-                min={0}
-                max={1}
-                step={0.05}
-                value={audioBands.high}
-                aria-label="High audio band"
-                onChange={(event) => {
-                  setAudioBands({ ...audioBands, high: Number(event.target.value) });
-                }}
-              />
+            <div className="orb-dev__bands">
+              <div className="orb-dev__band">
+                <span className="orb-dev__band-label">Low</span>
+                <input
+                  type="range"
+                  className="orb-dev__slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={audioBands.low}
+                  aria-label="Low audio band"
+                  onChange={(event) => {
+                    setAudioBands({ ...audioBands, low: Number(event.target.value) });
+                  }}
+                />
+              </div>
+              <div className="orb-dev__band">
+                <span className="orb-dev__band-label">Mid</span>
+                <input
+                  type="range"
+                  className="orb-dev__slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={audioBands.mid}
+                  aria-label="Mid audio band"
+                  onChange={(event) => {
+                    setAudioBands({ ...audioBands, mid: Number(event.target.value) });
+                  }}
+                />
+              </div>
+              <div className="orb-dev__band">
+                <span className="orb-dev__band-label">High</span>
+                <input
+                  type="range"
+                  className="orb-dev__slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={audioBands.high}
+                  aria-label="High audio band"
+                  onChange={(event) => {
+                    setAudioBands({ ...audioBands, high: Number(event.target.value) });
+                  }}
+                />
+              </div>
             </div>
           </div>
 
@@ -170,7 +200,7 @@ export function OrbDevPanel(): ReactElement {
             <div className="orb-dev__label">
               <span>Quality Tier</span>
             </div>
-            <div className="orb-dev__states">
+            <div className="orb-dev__grid-2">
               {QUALITY_KEYS.map((tier) => (
                 <button
                   key={tier}
@@ -189,9 +219,9 @@ export function OrbDevPanel(): ReactElement {
           <div className="orb-dev__section">
             <div className="orb-dev__label">
               <span>Motion</span>
-              <span>{effectiveReducedMotion ? 'Reduced' : 'Full'}</span>
+              <span className="orb-dev__value">{effectiveReducedMotion ? 'Reduced' : 'Full'}</span>
             </div>
-            <div className="orb-dev__row">
+            <div className="orb-dev__grid-3">
               <button
                 type="button"
                 className={`orb-dev__chip${reducedMotionOverride === null ? ' orb-dev__chip--active' : ''}`}
@@ -232,6 +262,7 @@ export function OrbDevPanel(): ReactElement {
           setIsOpen((prev) => !prev);
         }}
       >
+        <SlidersHorizontal size={12} strokeWidth={1.75} aria-hidden="true" />
         <span>Orb: {state}</span>
         <span className="orb-dev__fps">{fps} FPS</span>
       </button>
