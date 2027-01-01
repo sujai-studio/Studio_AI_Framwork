@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Square,
   Terminal,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -615,12 +616,31 @@ export function ChatPanel(): ReactElement {
                 )}
 
                 {confirmAction === 'delete' && activeThreadId ? (
-                  <div className="chat-panel__menu-confirm">
-                    <span>Delete this chat permanently?</span>
-                    <div className="chat-step__actions">
+                  <div className="chat-panel__menu-confirm" role="alertdialog" aria-label="Delete chat confirmation">
+                    <div className="chat-panel__menu-confirm-head">
+                      <span className="chat-panel__menu-confirm-icon" aria-hidden="true">
+                        <Trash2 size={14} strokeWidth={1.75} />
+                      </span>
+                      <div className="chat-panel__menu-confirm-copy">
+                        <span className="chat-panel__menu-confirm-title">Delete chat?</span>
+                        <span className="chat-panel__menu-confirm-sub">
+                          Removed permanently.
+                        </span>
+                      </div>
+                    </div>
+                    <div className="chat-panel__menu-confirm-actions">
                       <button
                         type="button"
-                        className="chat-step__approve"
+                        className="chat-panel__confirm-cancel"
+                        onClick={() => {
+                          setConfirmAction(null);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-panel__confirm-danger"
                         onClick={() => {
                           void deleteThread(activeThreadId);
                           setConfirmAction(null);
@@ -628,15 +648,6 @@ export function ChatPanel(): ReactElement {
                         }}
                       >
                         Confirm
-                      </button>
-                      <button
-                        type="button"
-                        className="chat-step__deny"
-                        onClick={() => {
-                          setConfirmAction(null);
-                        }}
-                      >
-                        Cancel
                       </button>
                     </div>
                   </div>

@@ -57,7 +57,7 @@
   top: calc(100% + 8px);
   right: 0;
   z-index: 40;
-  width: 210px;
+  width: 244px;
   padding: 8px;
   border-radius: var(--radius-card);
   background: var(--color-bg-raised);
@@ -100,14 +100,95 @@
 }
 
 .chat-panel__menu-confirm {
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
+  margin-top: 2px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-canvas);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
+}
+
+.chat-panel__menu-confirm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.chat-panel__menu-confirm-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--status-error);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-panel__menu-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-panel__menu-confirm-title {
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+
+.chat-panel__menu-confirm-sub {
   font-size: var(--type-caption-size);
-  color: var(--color-text-secondary);
+  line-height: 1.35;
+  color: var(--color-text-tertiary);
+}
+
+.chat-panel__menu-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.chat-panel__confirm-cancel,
+.chat-panel__confirm-danger {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-spring-fast) var(--spring-fluid),
+    border-color var(--duration-spring-fast) var(--spring-fluid),
+    opacity var(--duration-spring-fast) var(--spring-fluid);
+}
+
+.chat-panel__confirm-cancel {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.chat-panel__confirm-cancel:hover {
+  border-color: var(--color-border-control);
+  background: var(--color-bg-hover);
+}
+
+.chat-panel__confirm-danger {
+  border: 1px solid var(--status-error);
+  background: var(--status-error);
+  color: var(--status-error-fg);
+}
+
+.chat-panel__confirm-danger:hover {
+  opacity: 0.9;
 }
 
 .chat-panel__messages-wrap {
