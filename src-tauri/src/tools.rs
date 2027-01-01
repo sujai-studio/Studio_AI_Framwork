@@ -1,13 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
 
 const KEYRING_SERVICE: &str = "com.studioai.app";
 const KEYRING_SEARCH_KEY: &str = "brave_search_api_key";
 const MAX_READ_BYTES: usize = 65_536;
+const MAX_WRITE_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct ToolsState {
     pub allowed_folder: Mutex<Option<PathBuf>>,
@@ -95,6 +96,47 @@ fn resolve_safe_path(root: &Path, relative_or_subpath: Option<&str>) -> Result<P
     Ok(canonical_target)
 }
 
+fn resolve_safe_write_path(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
+    let trimmed = relative_path.trim();
+    if trimmed.is_empty() {
+        return Err("File path cannot be empty.".to_string());
+    }
+    let rel = Path::new(trimmed);
+    if rel.is_absolute() {
+        return Err("Access denied: path must be relative to the allowed folder.".to_string());
+    }
+    for comp in rel.components() {
+        match comp {
+            Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
+                return Err("Access denied: path escapes the allowed folder.".to_string());
+            }
+            Component::CurDir | Component::Normal(_) => {}
+        }
+    }
+
+    let canonical_root = fs::canonicalize(root)
+        .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
+    let target = canonical_root.join(rel);
+
+    // Ensure the deepest existing ancestor stays inside canonical_root (blocks symlink escapes)
+    let mut ancestor = target.as_path();
+    while !ancestor.exists() {
+        match ancestor.parent() {
+            Some(p) => ancestor = p,
+            None => break,
+        }
+    }
+    if ancestor.exists() {
+        let canonical_ancestor = fs::canonicalize(ancestor)
+            .map_err(|err| format!("Path is not accessible: {err}"))?;
+        if !canonical_ancestor.starts_with(&canonical_root) {
+            return Err("Access denied: path escapes the allowed folder.".to_string());
+        }
+    }
+
+    Ok(target)
+}
+
 fn strip_verbatim_prefix(path: &Path) -> String {
     let raw = path.to_string_lossy();
     raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
@@ -103,7 +145,7 @@ fn strip_verbatim_prefix(path: &Path) -> String {
 #[tauri::command]
 pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Choose read-only folder for Studio AI")
+        .set_title("Choose connected folder for Studio AI")
         .pick_folder()
         .await;
 
@@ -243,6 +285,79 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
         text.push_str("\n\n[Truncated at 64 KB]");
     }
     Ok(text)
+}
+
+#[tauri::command]
+pub fn write_folder_file(
+    state: State<ToolsState>,
+    path: String,
+    content: String,
+) -> Result<String, String> {
+    if content.len() > MAX_WRITE_BYTES {
+        return Err("File content exceeds the 2 MB write limit.".to_string());
+    }
+
+    let root = {
+        let guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        guard.clone().ok_or_else(|| {
+            "No folder selected. Choose a folder in Tools first.".to_string()
+        })?
+    };
+
+    let target = resolve_safe_write_path(&root, &path)?;
+    if target.is_dir() {
+        return Err("Target path is a directory, not a file.".to_string());
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create parent folder: {err}"))?;
+    }
+
+    fs::write(&target, content.as_bytes())
+        .map_err(|err| format!("Failed to write file: {err}"))?;
+
+    let canonical_root = fs::canonicalize(&root)
+        .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
+    let rel = target
+        .strip_prefix(&canonical_root)
+        .unwrap_or(&target)
+        .to_string_lossy()
+        .to_string();
+    Ok(format!("Saved \"{rel}\" ({} bytes).", content.len()))
+}
+
+#[tauri::command]
+pub fn delete_folder_file(state: State<ToolsState>, path: String) -> Result<String, String> {
+    let root = {
+        let guard = state
+            .allowed_folder
+            .lock()
+            .map_err(|_| "Tools state lock poisoned".to_string())?;
+        guard.clone().ok_or_else(|| {
+            "No folder selected. Choose a folder in Tools first.".to_string()
+        })?
+    };
+
+    let canonical_root = fs::canonicalize(&root)
+        .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
+    let target = resolve_safe_path(&root, Some(&path))?;
+    if target == canonical_root {
+        return Err("Access denied: cannot delete the root allowed folder.".to_string());
+    }
+    if !target.is_file() {
+        return Err("Only individual files can be deleted (not folders).".to_string());
+    }
+
+    fs::remove_file(&target).map_err(|err| format!("Failed to delete file: {err}"))?;
+    let rel = target
+        .strip_prefix(&canonical_root)
+        .unwrap_or(&target)
+        .to_string_lossy()
+        .to_string();
+    Ok(format!("Deleted \"{rel}\"."))
 }
 
 #[tauri::command]
@@ -468,6 +583,23 @@ mod tests {
 
         let escape = resolve_safe_path(&root, Some("../Windows/System32"));
         assert!(escape.is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_safe_write_path_blocks_traversal_and_absolute_paths() {
+        let root = temp_dir().join("studio_ai_write_test");
+        let _ = fs::create_dir_all(&root);
+
+        let ok = resolve_safe_write_path(&root, "nested/index.html").expect("allow nested write");
+        assert!(ok.ends_with(Path::new("nested").join("index.html")));
+
+        assert!(resolve_safe_write_path(&root, "../escape.txt").is_err());
+        assert!(resolve_safe_write_path(&root, "a/../../escape.txt").is_err());
+        assert!(resolve_safe_write_path(&root, "").is_err());
+        #[cfg(target_os = "windows")]
+        assert!(resolve_safe_write_path(&root, r"C:\Windows\temp.txt").is_err());
 
         let _ = fs::remove_dir_all(&root);
     }

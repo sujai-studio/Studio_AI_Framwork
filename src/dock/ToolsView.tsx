@@ -76,7 +76,7 @@ function getToolAccessSummary(toolId: string, customTool?: CustomTool): string {
     return `Calls ${customTool.action === 'http_post' ? 'POST' : 'GET'} ${getCustomToolHost(customTool.urlTemplate)} with your approval.`;
   }
   if (toolId === 'tool.workspace-files') {
-    return 'Read-only access to the single folder you pick. Never edits or deletes files.';
+    return 'List, read, create, edit, and delete files inside the single folder you pick. Every action asks your approval.';
   }
   if (toolId === 'tool.web-search') {
     return 'Runs public web searches through the Brave Search API using your own key.';

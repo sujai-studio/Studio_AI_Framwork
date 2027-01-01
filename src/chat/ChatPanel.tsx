@@ -788,9 +788,11 @@ export function ChatPanel(): ReactElement {
                                 ? Globe
                                 : step.name === 'list_files'
                                   ? Folder
-                                  : step.name === 'read_file'
+                                  : step.name === 'read_file' || step.name === 'write_file'
                                     ? FileText
-                                    : step.name === 'save_memory' || step.name === 'memory_search'
+                                    : step.name === 'delete_file'
+                                      ? Trash2
+                                      : step.name === 'save_memory' || step.name === 'memory_search'
                                       ? Database
                                       : Terminal;
                             const approvalTitle = isBrowserTool(step.name)
@@ -803,7 +805,11 @@ export function ChatPanel(): ReactElement {
                                     ? 'Allow Studio AI to list files?'
                                     : step.name === 'read_file'
                                       ? 'Allow Studio AI to read this file?'
-                                      : step.name === 'save_memory'
+                                      : step.name === 'write_file'
+                                        ? 'Allow Studio AI to create or edit this file?'
+                                        : step.name === 'delete_file'
+                                          ? 'Allow Studio AI to delete this file?'
+                                          : step.name === 'save_memory'
                                         ? 'Allow Studio AI to save to memory?'
                                         : 'Allow Studio AI to run this tool?';
                             const riskLabel = getToolRiskLabel(step.name);

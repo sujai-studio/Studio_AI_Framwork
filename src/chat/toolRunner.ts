@@ -1,5 +1,6 @@
 import {
   checkChromeAvailable,
+  deleteFolderFile,
   getAllowedFolder,
   hasSearchApiKey,
   listFolderFiles,
@@ -8,6 +9,7 @@ import {
   saveMemory,
   searchMemories,
   webSearch,
+  writeFolderFile,
   type BrowserPageResult,
   type OllamaToolDefinition,
 } from '../adapters';
@@ -51,7 +53,12 @@ export function isToolAllowedByManifests(
   if (!isManifestEnabled(manifests, 'tool.ollama-tools', true)) {
     return false;
   }
-  if (toolName === 'list_files' || toolName === 'read_file') {
+  if (
+    toolName === 'list_files' ||
+    toolName === 'read_file' ||
+    toolName === 'write_file' ||
+    toolName === 'delete_file'
+  ) {
     return isManifestEnabled(manifests, 'tool.workspace-files', true);
   }
   if (toolName === 'web_search') {
@@ -105,13 +112,53 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Read UTF-8 text from a file inside the user-selected read-only folder.',
+      description: 'Read UTF-8 text from a file inside the user-selected connected folder.',
       parameters: {
         type: 'object',
         properties: {
           path: {
             type: 'string',
             description: 'Relative path to the file inside the allowed folder.',
+          },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'write_file',
+      description:
+        'Create or overwrite a UTF-8 text file inside the user-selected connected folder (always requires user approval). Parent subfolders are created automatically.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Relative path of the file to create or edit inside the connected folder.',
+          },
+          content: {
+            type: 'string',
+            description: 'Full text content to write to the file.',
+          },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'delete_file',
+      description:
+        'Delete a single file inside the user-selected connected folder (always requires user approval). Cannot delete folders.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Relative path of the file to delete inside the connected folder.',
           },
         },
         required: ['path'],
@@ -201,6 +248,8 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
 const RISKY_TOOLS = new Set<string>([
   'list_files',
   'read_file',
+  'write_file',
+  'delete_file',
   'web_search',
   'open_in_chrome',
   ...BROWSER_TOOL_NAMES,
@@ -277,6 +326,14 @@ export function describeToolAction(name: string, args: Record<string, unknown>):
     case 'read_file': {
       const p = typeof args.path === 'string' ? args.path : '(missing path)';
       return `Read file "${p}"`;
+    }
+    case 'write_file': {
+      const p = typeof args.path === 'string' ? args.path : '(missing path)';
+      return `Create or edit file "${p}"`;
+    }
+    case 'delete_file': {
+      const p = typeof args.path === 'string' ? args.path : '(missing path)';
+      return `Delete file "${p}"`;
     }
     case 'web_search': {
       const q = typeof args.query === 'string' ? args.query : '';
@@ -367,6 +424,21 @@ export async function executeStudioTool(
       }
       const content = await readFolderFile(filePath);
       return wrapUntrustedToolData(name, content);
+    }
+    case 'write_file': {
+      const filePath = typeof args.path === 'string' ? args.path : '';
+      const content = typeof args.content === 'string' ? args.content : '';
+      if (!filePath.trim()) {
+        throw new Error('write_file requires a non-empty "path" argument.');
+      }
+      return writeFolderFile(filePath, content);
+    }
+    case 'delete_file': {
+      const filePath = typeof args.path === 'string' ? args.path : '';
+      if (!filePath.trim()) {
+        throw new Error('delete_file requires a non-empty "path" argument.');
+      }
+      return deleteFolderFile(filePath);
     }
     case 'web_search': {
       const query = typeof args.query === 'string' ? args.query : '';

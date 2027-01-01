@@ -470,7 +470,10 @@ export function AgentsView(): ReactElement {
                     ? { variant: 'needs-setup' as const, label: 'Needs Chrome' }
                     : isBrowserTool(toolName) && hasBrowserAgent === false
                       ? { variant: 'needs-setup' as const, label: 'Needs Chrome or Edge' }
-                      : (toolName === 'list_files' || toolName === 'read_file') &&
+                      : (toolName === 'list_files' ||
+                            toolName === 'read_file' ||
+                            toolName === 'write_file' ||
+                            toolName === 'delete_file') &&
                           hasAllowedFolder === false
                         ? { variant: 'needs-setup' as const, label: 'Needs folder' }
                         : null;

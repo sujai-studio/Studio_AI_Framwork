@@ -40,6 +40,7 @@ export type { BrowserElement, BrowserPageResult, BrowserTabInfo } from './browse
 export {
   checkChromeAvailable,
   clearAllowedFolder,
+  deleteFolderFile,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
@@ -49,6 +50,7 @@ export {
   readFolderFile,
   setSearchApiKey,
   webSearch,
+  writeFolderFile,
 } from './tools';
 export type { FileEntry, WebSearchResult } from './tools';
 export {

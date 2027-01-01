@@ -41,6 +41,8 @@ pub fn run() {
             tools::get_allowed_folder,
             tools::list_folder_files,
             tools::read_folder_file,
+            tools::write_folder_file,
+            tools::delete_folder_file,
             tools::set_search_api_key,
             tools::has_search_api_key,
             tools::delete_search_api_key,

@@ -50,11 +50,11 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
     if (folderToolsEnabled) {
       if (shortFolder) {
         capabilities.push(
-          `- Connected folder "${shortFolder}": you know its name ("${shortFolder}") and may request \`list_files\` or \`read_file\` inside it. Each request still needs the user's Approve click. When asked what you can do with it, answer in 2-3 sentences without calling a tool.`,
+          `- Connected folder "${shortFolder}": you know its name ("${shortFolder}") and may request \`list_files\`, \`read_file\`, \`write_file\`, or \`delete_file\` inside it. Each request still needs the user's Approve click. When asked what you can do with it, answer in 2-3 sentences without calling a tool.`,
         );
       } else {
         capabilities.push(
-          '- No folder is connected yet. The user can choose one in Tools for read-only `list_files` and `read_file` access.',
+          '- No folder is connected yet. The user can choose one in Tools for `list_files`, `read_file`, `write_file`, and `delete_file` access (with approval).',
         );
       }
     }

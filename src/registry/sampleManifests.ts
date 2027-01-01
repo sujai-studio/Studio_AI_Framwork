@@ -15,12 +15,13 @@ export const SAMPLE_MANIFESTS: readonly Manifest[] = [
   {
     id: 'tool.workspace-files',
     type: 'tools',
-    name: 'Read-Only Folder Access',
+    name: 'Connected Folder Access',
     icon: 'folder',
-    permissions: ['fs:read'],
+    permissions: ['fs:read', 'fs:write', 'fs:delete'],
     settingsSchema: {},
     enabled: true,
-    description: 'List and read files inside your chosen folder.',
+    description:
+      'List, read, create, edit, and delete files inside your chosen folder. Every action requires approval.',
   },
   {
     id: 'tool.web-search',

@@ -47,6 +47,16 @@ export async function readFolderFile(path: string): Promise<string> {
   return invoke<string>('read_folder_file', { path });
 }
 
+export async function writeFolderFile(path: string, content: string): Promise<string> {
+  assertTauri();
+  return invoke<string>('write_folder_file', { path, content });
+}
+
+export async function deleteFolderFile(path: string): Promise<string> {
+  assertTauri();
+  return invoke<string>('delete_folder_file', { path });
+}
+
 export async function setSearchApiKey(apiKey: string): Promise<void> {
   assertTauri();
   await invoke('set_search_api_key', { apiKey });

@@ -257,6 +257,8 @@ export function getToolRiskLabel(name: string): 'Read' | 'Interact' | 'Send' {
       return 'Read';
     case 'browser_submit':
     case 'browser_download':
+    case 'write_file':
+    case 'delete_file':
     case 'web_search':
     case 'save_memory':
       return 'Send';
