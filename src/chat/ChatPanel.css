@@ -926,7 +926,7 @@
 .chat-msg__assistant-body {
   flex: 1;
   min-width: 0;
-  max-width: var(--reading-max-width);
+  max-width: 100%;
 }
 
 .chat-msg__thinking {
