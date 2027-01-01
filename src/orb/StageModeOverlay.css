@@ -59,6 +59,11 @@
   cursor: pointer;
 }
 
+.v2-stage-mode__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .v2-stage-mode__btn--primary {
   background: var(--color-action-bg);
   border-color: transparent;

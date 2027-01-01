@@ -3,7 +3,7 @@
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 28px 32px;
+  padding: 28px max(32px, calc((100% - 1120px) / 2));
   background: var(--color-bg-canvas);
   display: flex;
   flex-direction: column;
@@ -55,7 +55,7 @@
 
 .v2-page__search {
   width: 100%;
-  height: 36px;
+  height: var(--control-height);
   padding: 0 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-subtle);
@@ -185,13 +185,18 @@
 .v2-input,
 .v2-textarea {
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-control);
   background: var(--color-bg-canvas);
   color: var(--color-text-primary);
   font-family: inherit;
   font-size: var(--type-label-size);
+}
+
+.v2-input {
+  height: var(--control-height);
+  padding: 0 12px;
 }
 
 .v2-input--mono {
@@ -205,7 +210,7 @@
 }
 
 .v2-btn {
-  height: 34px;
+  height: var(--control-height);
   padding: 0 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-subtle);
@@ -791,8 +796,14 @@
 
 .v2-preset-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .v2-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .v2-preset-tile {
@@ -930,7 +941,9 @@
 }
 
 .v2-toolbar__search {
-  max-width: 340px;
+  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
 }
 
 /* ===== Tools Page Breathing Room ===== */
@@ -939,6 +952,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
+  align-items: start;
 }
 
 @media (max-width: 900px) {

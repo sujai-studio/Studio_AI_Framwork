@@ -82,4 +82,34 @@ describe('Registry and persistence stores', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     expect(useAgentStore.getState().agents.some((a) => a.name === 'Researcher')).toBe(false);
   });
+
+  it('skips keychain deletion outside Tauri when removing a provider, and calls it inside Tauri', async () => {
+    const deleteKeySpy = vi.spyOn(adapters, 'deleteProviderKey').mockResolvedValue(undefined);
+    vi.spyOn(adapters, 'isTauriRuntime').mockReturnValue(false);
+
+    const browserProvider = await useRegistryStore.getState().addProvider({
+      name: 'Browser Provider',
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+
+    await useRegistryStore.getState().removeProvider(browserProvider.id);
+    expect(deleteKeySpy).not.toHaveBeenCalled();
+    expect(useRegistryStore.getState().providers.some((p) => p.id === browserProvider.id)).toBe(
+      false,
+    );
+
+    vi.spyOn(adapters, 'isTauriRuntime').mockReturnValue(true);
+    const desktopProvider = await useRegistryStore.getState().addProvider({
+      name: 'Desktop Provider',
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+
+    await useRegistryStore.getState().removeProvider(desktopProvider.id);
+    expect(deleteKeySpy).toHaveBeenCalledWith(desktopProvider.id);
+    expect(useRegistryStore.getState().providers.some((p) => p.id === desktopProvider.id)).toBe(
+      false,
+    );
+  });
 });

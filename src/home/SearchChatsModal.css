@@ -2,8 +2,11 @@
   position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
-  place-items: start center;
+  width: 100vw;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
   padding: min(14vh, 112px) var(--space-md) var(--space-md);
   background: var(--backdrop-scrim);
   backdrop-filter: var(--blur-glass);
@@ -12,6 +15,7 @@
 
 .search-modal {
   width: min(520px, 100%);
+  margin: 0 auto;
   border-radius: var(--radius-panel);
   background: var(--color-bg-raised);
   border: 1px solid var(--color-border-subtle);

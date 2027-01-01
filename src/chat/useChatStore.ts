@@ -533,8 +533,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     await chatDeleteThread(threadId);
     const remaining = get().threads.filter((t) => t.id !== threadId);
     if (remaining.length === 0) {
-      const fresh = await chatCreateThread(createId(), 'New Chat');
-      set({ threads: [fresh], activeThreadId: fresh.id, messages: [] });
+      set({ threads: [], activeThreadId: null, messages: [] });
       return;
     }
     const nextActive =

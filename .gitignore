@@ -37,3 +37,20 @@ Thumbs.db
 *.local
 .vscode/*
 !.vscode/extensions.json
+
+# Internal audit reports (keep local copies only)
+APP_AUDIT.md
+BACKEND_AUDIT.md
+BUG_HUNT.md
+UI_POLISH.md
+docs/AUDIT_BASELINE.md
+docs/design/v2/AUDIT_FIX_PLAN.md
+
+# Local design reference screenshots containing personal names
+assets/V2/V2 UI,UX/studio_ai_agents/screen.png
+assets/V2/V2 UI,UX/studio_ai_approval/screen.png
+assets/V2/V2 UI,UX/studio_ai_conversation/screen.png
+assets/V2/V2 UI,UX/studio_ai_memory/screen.png
+assets/V2/V2 UI,UX/studio_ai_models/screen.png
+assets/V2/V2 UI,UX/studio_ai_start/screen.png
+assets/V2/V2 UI,UX/studio_ai_tools/screen.png

@@ -36,4 +36,51 @@ describe('SelectDropdown', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
+
+  it('anchors upward popover 8px above the trigger button even inside a composer container', () => {
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+
+    const { container } = render(
+      <div className="v2-composer">
+        <SelectDropdown
+          ariaLabel="Active agent"
+          value="ollama"
+          options={OPTIONS}
+          onChange={vi.fn()}
+        />
+      </div>,
+    );
+
+    const composer = container.querySelector('.v2-composer') as HTMLElement;
+    const trigger = screen.getByRole('combobox', { name: 'Active agent' });
+
+    vi.spyOn(composer, 'getBoundingClientRect').mockReturnValue({
+      top: 660,
+      bottom: 780,
+      left: 100,
+      right: 700,
+      width: 600,
+      height: 120,
+      x: 100,
+      y: 660,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      top: 720,
+      bottom: 752,
+      left: 120,
+      right: 260,
+      width: 140,
+      height: 32,
+      x: 120,
+      y: 720,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(trigger);
+    const listbox = screen.getByRole('listbox', { name: 'Active agent' });
+    // window.innerHeight (800) - trigger.top (720) + 8 = 88px (NOT 800 - 660 + 8 = 148px)
+    expect(listbox.style.bottom).toBe('88px');
+  });
 });

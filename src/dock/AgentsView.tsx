@@ -218,18 +218,22 @@ export function AgentsView(): ReactElement {
 
   const isDefault = selectedAgent?.id === DEFAULT_AGENT.id;
 
-  const plainSummary = useMemo(() => {
-    const selectedLabels = toolsDraft
-      .filter((t) => AVAILABLE_TOOL_NAMES.includes(t as (typeof AVAILABLE_TOOL_NAMES)[number]))
-      .map((t) => TOOL_LABELS[t as keyof typeof TOOL_LABELS]);
-    const modelLabel = modelDraft
-      ? (providerModels.find((m) => `${m.providerId}::${m.id}` === modelDraft)?.name ?? modelDraft)
-      : 'your current global model';
-    if (selectedLabels.length === 0) {
-      return `This agent can answer using ${modelLabel}, with no external tools enabled.`;
-    }
-    return `This agent can answer using ${modelLabel}, and request approval to use: ${selectedLabels.join(', ')}.`;
-  }, [modelDraft, providerModels, toolsDraft]);
+  const selectedToolLabels = useMemo(
+    () =>
+      toolsDraft
+        .filter((t) => AVAILABLE_TOOL_NAMES.includes(t as (typeof AVAILABLE_TOOL_NAMES)[number]))
+        .map((t) => TOOL_LABELS[t as keyof typeof TOOL_LABELS]),
+    [toolsDraft],
+  );
+
+  const activeModelLabel = useMemo(
+    () =>
+      modelDraft
+        ? (providerModels.find((m) => `${m.providerId}::${m.id}` === modelDraft)?.name ??
+          modelDraft)
+        : 'your current global model',
+    [modelDraft, providerModels],
+  );
 
   return (
     <section className="v2-page" aria-label="Agents">
@@ -392,7 +396,24 @@ export function AgentsView(): ReactElement {
           />
           <div>
             <p className="v2-summary-box__title">This agent can...</p>
-            <p className="v2-summary-box__text">{plainSummary}</p>
+            <p className="v2-summary-box__text">
+              {selectedToolLabels.length === 0
+                ? `Answer using ${activeModelLabel}, with no external tools enabled.`
+                : `Answer using ${activeModelLabel}, and request approval to use ${pluralize(selectedToolLabels.length, 'tool')}.`}
+            </p>
+            {selectedToolLabels.length > 0 && (
+              <details style={{ marginTop: 6 }}>
+                <summary
+                  className="v2-summary-box__text"
+                  style={{ cursor: 'pointer', fontWeight: 500 }}
+                >
+                  Show enabled tools
+                </summary>
+                <p className="v2-summary-box__text" style={{ marginTop: 4 }}>
+                  {selectedToolLabels.join(', ')}
+                </p>
+              </details>
+            )}
           </div>
         </div>
 
@@ -458,6 +479,12 @@ export function AgentsView(): ReactElement {
 
         <div className="v2-field">
           <span className="v2-field__label">Allowed tools</span>
+          {hasBrowserAgent === false && (
+            <StatusBanner
+              variant="warning"
+              message="Browser Agent tools need Chrome or Edge installed on this PC."
+            />
+          )}
           <div className="v2-sublist">
             {AVAILABLE_TOOL_NAMES.map((toolName) => {
               const enabled = toolsDraft.includes(toolName);
@@ -469,7 +496,7 @@ export function AgentsView(): ReactElement {
                   : toolName === 'open_in_chrome' && hasChrome === false
                     ? { variant: 'needs-setup' as const, label: 'Needs Chrome' }
                     : isBrowserTool(toolName) && hasBrowserAgent === false
-                      ? { variant: 'needs-setup' as const, label: 'Needs Chrome or Edge' }
+                      ? null
                       : (toolName === 'list_files' ||
                             toolName === 'read_file' ||
                             toolName === 'write_file' ||

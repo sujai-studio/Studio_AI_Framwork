@@ -117,11 +117,26 @@ export function WorkspaceSidebar(): ReactElement | null {
   const groupedThreads = useMemo(() => groupThreadsByDate(threads), [threads]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') {
+      return undefined;
+    }
+    const handleResize = (): void => {
+      if (window.innerWidth < 960 && useAppStore.getState().isSidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [setSidebarOpen]);
+
+  useEffect(() => {
     if (!isSidebarOpen || typeof window === 'undefined') {
       return undefined;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && window.innerWidth <= 820) {
+      if (event.key === 'Escape' && window.innerWidth < 960) {
         setSidebarOpen(false);
       }
     };
@@ -136,7 +151,7 @@ export function WorkspaceSidebar(): ReactElement | null {
   }
 
   const closeIfNarrow = (): void => {
-    if (typeof window !== 'undefined' && window.innerWidth <= 820) {
+    if (typeof window !== 'undefined' && window.innerWidth < 960) {
       setSidebarOpen(false);
     }
   };

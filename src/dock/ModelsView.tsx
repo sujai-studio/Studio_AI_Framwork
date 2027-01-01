@@ -314,7 +314,7 @@ export function ModelsView(): ReactElement {
           ) : (
             <button
               type="button"
-              className="v2-btn v2-btn--primary"
+              className="v2-btn"
               onClick={() => {
                 startAdd('ollama');
               }}
@@ -411,6 +411,20 @@ export function ModelsView(): ReactElement {
 
           <div className="v2-page__header-actions">
             <SavedNotice visible={savedVisible} />
+            {selectedId === 'new' && providers.length > 0 && (
+              <button
+                type="button"
+                className="v2-btn"
+                onClick={() => {
+                  setSelectedId(providers[0]?.id ?? 'new');
+                  setFormError(null);
+                  setAddressError(null);
+                  clearSaved();
+                }}
+              >
+                Cancel
+              </button>
+            )}
             {selectedProvider && (
               <button
                 type="button"
@@ -521,10 +535,12 @@ export function ModelsView(): ReactElement {
           </div>
         )}
 
+        {selectedId === 'new' && <span className="v2-field__label">Step 2 · Details</span>}
+
         <div className="v2-form-grid">
           <div className="v2-field">
             <label htmlFor="provider-name" className="v2-field__label">
-              {selectedId === 'new' ? 'Step 2 · Name' : 'Name'}
+              Name
             </label>
             <input
               id="provider-name"
@@ -646,11 +662,7 @@ export function ModelsView(): ReactElement {
                 providerAllModels.length === 0 ? (
                   <EmptyState
                     title="No models found for this provider"
-                    description="Test the connection to refresh available models."
-                    actionLabel="Test connection"
-                    onAction={() => {
-                      handleTest(selectedProvider.id);
-                    }}
+                    description="Click Test connection above to refresh available models."
                   />
                 ) : (
                   <EmptyState title="No matching models" />
