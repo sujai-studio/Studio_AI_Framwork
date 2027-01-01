@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   deleteProviderKey,
   hasProviderKey,
+  isTauriRuntime,
   listProviderModels,
   setProviderKey,
   testProviderConnection,
@@ -288,7 +289,9 @@ export const useRegistryStore = create<RegistryStoreState>()((set, get) => ({
   },
 
   removeProvider: async (id) => {
-    await deleteProviderKey(id);
+    if (isTauriRuntime()) {
+      await deleteProviderKey(id);
+    }
     set((state) => {
       const nextProviders = state.providers.filter((p) => p.id !== id);
       const nextModels = state.providerModels.filter((m) => m.providerId !== id);

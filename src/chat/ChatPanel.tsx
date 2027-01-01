@@ -233,7 +233,7 @@ export function ChatPanel(): ReactElement {
   }, [initializeChatStore]);
 
   useEffect(() => {
-    if (!menuOpen) {
+    if (!menuOpen && confirmAction === null && !renaming) {
       return undefined;
     }
     const handlePointerDown = (event: MouseEvent): void => {
@@ -245,18 +245,20 @@ export function ChatPanel(): ReactElement {
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         setMenuOpen(false);
         setConfirmAction(null);
         setRenaming(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [menuOpen]);
+  }, [menuOpen, confirmAction, renaming]);
 
   const adjustInputHeight = (el: HTMLTextAreaElement | null): void => {
     if (!el) {
@@ -659,7 +661,9 @@ export function ChatPanel(): ReactElement {
                         type="button"
                         className="chat-panel__confirm-danger"
                         onClick={() => {
-                          void deleteThread(activeThreadId);
+                          void deleteThread(activeThreadId).then(() => {
+                            setActiveView('home');
+                          });
                           setConfirmAction(null);
                           setMenuOpen(false);
                         }}

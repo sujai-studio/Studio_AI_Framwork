@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { ORB_STATES, QUALITY_TIERS, type OrbState, type QualityTier } from './orbStateMachine';
 import { useOrbStore } from './useOrbStore';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -28,6 +28,23 @@ export function OrbDevPanel(): ReactElement {
 
   const osReducedMotion = usePrefersReducedMotion();
   const effectiveReducedMotion = reducedMotionOverride ?? osReducedMotion;
+
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [isOpen]);
 
   const handleStateClick = (next: OrbState): void => {
     if (next === 'error') {
@@ -143,8 +160,8 @@ export function OrbDevPanel(): ReactElement {
             <div className="orb-dev__label">
               <span>Audio Bands</span>
               <span className="orb-dev__value">
-                {audioBands.low.toFixed(1)} / {audioBands.mid.toFixed(1)} /{' '}
-                {audioBands.high.toFixed(1)}
+                {audioBands.low.toFixed(2)} / {audioBands.mid.toFixed(2)} /{' '}
+                {audioBands.high.toFixed(2)}
               </span>
             </div>
             <div className="orb-dev__bands">

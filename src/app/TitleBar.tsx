@@ -59,6 +59,9 @@ export function TitleBar(): ReactElement {
                 useChatStore.setState({ activeThreadId: null, messages: [] });
               }
             }
+            if (typeof window !== 'undefined' && window.innerWidth < 960) {
+              useAppStore.getState().setSidebarOpen(false);
+            }
             setActiveScreen('start');
           }}
         >
