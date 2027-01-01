@@ -106,6 +106,7 @@ export interface ChatStoreState {
   createThread: (title?: string) => Promise<string>;
   startNewChat: () => Promise<string>;
   renameThread: (threadId: string, title: string) => Promise<void>;
+  clearThread: (threadId: string) => Promise<void>;
   deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
@@ -527,6 +528,17 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     set((state) => ({
       threads: state.threads.map((t) => (t.id === threadId ? { ...t, title: trimmed } : t)),
     }));
+  },
+
+  clearThread: async (threadId) => {
+    await chatClearThread(threadId);
+    if (get().activeThreadId === threadId) {
+      if (get().isStreaming || get().isSending) {
+        get().stopStreaming();
+      }
+      saveMessages([]);
+      set({ messages: [] });
+    }
   },
 
   deleteThread: async (threadId) => {

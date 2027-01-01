@@ -75,7 +75,83 @@
   color: var(--color-text-tertiary);
 }
 
-.v2-sidebar__thread,
+.v2-sidebar__thread {
+  position: relative;
+  width: 100%;
+  min-height: 34px;
+  padding: 2px 6px 2px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out;
+}
+
+.v2-sidebar__thread-main {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-sidebar__thread-more {
+  display: none;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.v2-sidebar__thread-more:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.v2-sidebar__thread:hover .v2-sidebar__thread-time,
+.v2-sidebar__thread:focus-within .v2-sidebar__thread-time,
+.v2-sidebar__thread--menu-open .v2-sidebar__thread-time {
+  display: none;
+}
+
+.v2-sidebar__thread:hover .v2-sidebar__thread-more,
+.v2-sidebar__thread:focus-within .v2-sidebar__thread-more,
+.v2-sidebar__thread--menu-open .v2-sidebar__thread-more {
+  display: inline-flex;
+}
+
+.v2-sidebar__thread--menu-open {
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
 .v2-sidebar__nav-item {
   width: 100%;
   min-height: 34px;
@@ -258,6 +334,113 @@
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
+}
+
+.v2-sidebar__menu {
+  position: fixed;
+  z-index: 90;
+  width: 220px;
+  padding: 6px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-floating);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-sidebar__menu-item {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--type-label-size);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-sidebar__menu-item:hover:not(:disabled) {
+  background: var(--color-bg-hover-raised);
+}
+
+.v2-sidebar__menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v2-sidebar__menu-item--danger:hover:not(:disabled) {
+  color: var(--status-error);
+}
+
+.v2-sidebar__menu-confirm {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-sidebar__menu-title {
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.v2-sidebar__menu-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--type-label-size);
+}
+
+.v2-sidebar__menu-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.v2-sidebar__menu-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.v2-sidebar__menu-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v2-sidebar__menu-btn--primary {
+  background: var(--color-action-bg);
+  border-color: transparent;
+  color: var(--color-action-fg);
+}
+
+.v2-sidebar__menu-btn--danger {
+  background: var(--status-error);
+  border-color: var(--status-error);
+  color: var(--status-error-fg);
 }
 
 .v2-sidebar-backdrop {

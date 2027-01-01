@@ -2,6 +2,12 @@
 
 All notable changes to **Studio AI** are documented in this file.
 
+## [2.0.2] - 2027-01-01
+
+### Added
+
+- **Sidebar Chat Thread Menu (2-Dot Hover Action):** Hovering or focusing a chat row in the left workspace sidebar now replaces its timestamp with a 2-dot options button that opens a floating menu to **Rename**, **Clear**, or **Delete** the chat directly from the sidebar, with inline input/confirmation dialogs, `Escape` / outside-click closing, and clean Home navigation when deleting the active or last chat.
+
 ## [2.0.1] - 2027-01-01
 
 ### Fixed
