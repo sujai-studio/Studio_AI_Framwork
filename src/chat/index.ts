@@ -1,3 +1,4 @@
+export { AttachmentChips, AttachmentCloudWarning } from './AttachmentChips';
 export { ChatPanel } from './ChatPanel';
 export { buildSystemPrompt, getShortFolderName } from './systemPrompt';
 export type { SystemPromptOptions } from './systemPrompt';

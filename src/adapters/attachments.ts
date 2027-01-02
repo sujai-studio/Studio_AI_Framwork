@@ -1,6 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from './ollama';
 
+export function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${String(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export interface AttachmentPreview {
   id: string;
   name: string;
@@ -62,7 +72,8 @@ export async function attachmentListStaged(): Promise<AttachmentPreview[]> {
   if (!isTauriRuntime()) {
     return [];
   }
-  return invoke<AttachmentPreview[]>('attachment_list_staged');
+  const res = await invoke<AttachmentPreview[] | null>('attachment_list_staged');
+  return Array.isArray(res) ? res : [];
 }
 
 export async function attachmentGcOrphans(): Promise<AttachmentGcResult> {
@@ -95,5 +106,8 @@ export async function attachmentListForMessage(messageId: string): Promise<Attac
   if (!isTauriRuntime()) {
     return [];
   }
-  return invoke<AttachmentPreview[]>('attachment_list_for_message', { messageId });
+  const res = await invoke<AttachmentPreview[] | null>('attachment_list_for_message', {
+    messageId,
+  });
+  return Array.isArray(res) ? res : [];
 }

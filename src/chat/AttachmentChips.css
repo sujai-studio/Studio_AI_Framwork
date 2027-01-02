@@ -1,0 +1,120 @@
+.att-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 4px;
+}
+
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--type-caption-size);
+  line-height: 1.2;
+}
+
+.att-chip--warn {
+  border-color: var(--status-error);
+}
+
+.att-chip__icon {
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.att-chip__name {
+  font-weight: 500;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-chip__meta {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+}
+
+.att-chip__badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.att-chip__badge--warn {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+
+.att-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+
+.att-chip__remove:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.att-cloud-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--status-error);
+  background: var(--color-bg-rail);
+  color: var(--color-text-primary);
+  font-size: var(--type-caption-size);
+  line-height: 1.45;
+}
+
+.att-cloud-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.att-cloud-dialog__icon {
+  color: var(--status-error);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.att-cloud-dialog__list {
+  margin: 0;
+  padding: 6px 10px 6px 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
+.att-cloud-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

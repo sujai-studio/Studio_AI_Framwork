@@ -17,7 +17,13 @@ import {
   startMicAudioMonitor,
   type MicAudioMonitorHandle,
 } from '../adapters';
-import { resolveActiveProviderModel, supportsThinkToggle, useChatStore } from '../chat';
+import {
+  AttachmentChips,
+  AttachmentCloudWarning,
+  resolveActiveProviderModel,
+  supportsThinkToggle,
+  useChatStore,
+} from '../chat';
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
@@ -106,8 +112,16 @@ export function HomeView(): ReactElement {
   const toggleDeepThinking = useChatStore((s) => s.toggleDeepThinking);
   const isSending = useChatStore((s) => s.isSending);
   const isStreaming = useChatStore((s) => s.isStreaming);
+  const stagedAttachments = useChatStore((s) => s.stagedAttachments);
+  const attachmentError = useChatStore((s) => s.attachmentError);
+  const pickAndStageAttachments = useChatStore((s) => s.pickAndStageAttachments);
+  const stageDroppedFiles = useChatStore((s) => s.stageDroppedFiles);
+  const removeStagedAttachment = useChatStore((s) => s.removeStagedAttachment);
+  const clearAttachmentError = useChatStore((s) => s.clearAttachmentError);
   const pendingCloudConsent = useChatStore((s) => s.pendingCloudConsent);
   const respondToCloudConsent = useChatStore((s) => s.respondToCloudConsent);
+  const pendingAttachmentCloudConsent = useChatStore((s) => s.pendingAttachmentCloudConsent);
+  const respondToAttachmentCloudConsent = useChatStore((s) => s.respondToAttachmentCloudConsent);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const stopStreaming = useChatStore((s) => s.stopStreaming);
 
@@ -232,7 +246,13 @@ export function HomeView(): ReactElement {
 
   const handleSend = (): void => {
     const trimmed = draft.trim();
-    if (!trimmed || isStreaming || isSending || pendingCloudConsent !== null) {
+    if (
+      !trimmed ||
+      isStreaming ||
+      isSending ||
+      pendingCloudConsent !== null ||
+      pendingAttachmentCloudConsent !== null
+    ) {
       return;
     }
     if (isMicListening) {
@@ -241,10 +261,18 @@ export function HomeView(): ReactElement {
 
     const activeAgent = agents.find((a) => a.id === activeAgentId);
     const resolvedForSend = resolveActiveProviderModel(activeAgent?.model ?? preferredModel);
+    const hasStaged = stagedAttachments.length > 0;
+    const hasImage = stagedAttachments.some((a) => a.kind === 'image');
+
+    if (hasImage && resolvedForSend && !resolvedForSend.capabilities.vision) {
+      void sendMessage(trimmed);
+      return;
+    }
+
     const needsConsent = Boolean(
       resolvedForSend &&
       !resolvedForSend.isLocal &&
-      !cloudConsentByProvider[resolvedForSend.providerId],
+      (!cloudConsentByProvider[resolvedForSend.providerId] || hasStaged),
     );
 
     if (useChatStore.getState().messages.length > 0) {
@@ -355,7 +383,52 @@ export function HomeView(): ReactElement {
           </div>
         )}
 
-        <div className="v2-composer">
+        {pendingAttachmentCloudConsent && (
+          <AttachmentCloudWarning
+            providerName={pendingAttachmentCloudConsent.providerName}
+            modelName={pendingAttachmentCloudConsent.modelName}
+            files={pendingAttachmentCloudConsent.files}
+            onConfirm={() => {
+              respondToAttachmentCloudConsent(true);
+              setDraft('');
+              setActiveScreen('conversation');
+            }}
+            onCancel={() => {
+              respondToAttachmentCloudConsent(false);
+            }}
+          />
+        )}
+
+        <div
+          className="v2-composer"
+          onDragOver={(event) => {
+            event.preventDefault();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const dropped = Array.from(event.dataTransfer.files);
+            if (dropped.length > 0) {
+              void stageDroppedFiles(dropped);
+            }
+          }}
+        >
+          <AttachmentChips
+            items={stagedAttachments}
+            modelSupportsVision={activeModel?.capabilities.vision ?? true}
+            onRemove={(id) => {
+              void removeStagedAttachment(id);
+            }}
+          />
+
+          {attachmentError && (
+            <StatusBanner
+              variant="error"
+              message={attachmentError}
+              actionLabel="Dismiss"
+              onAction={clearAttachmentError}
+            />
+          )}
+
           <textarea
             ref={textareaRef}
             rows={2}
@@ -382,9 +455,12 @@ export function HomeView(): ReactElement {
               <button
                 type="button"
                 className="v2-composer__circle-btn"
-                disabled
-                title="Coming soon"
-                aria-label="Attach (Coming soon)"
+                title="Attach text, code, PDF, Word, or image files"
+                aria-label="Attach files"
+                disabled={isStreaming || isSending}
+                onClick={() => {
+                  void pickAndStageAttachments();
+                }}
               >
                 <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>

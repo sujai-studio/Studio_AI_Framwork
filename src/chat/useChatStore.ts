@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import {
+  attachmentCommitToMessage,
+  attachmentListForMessage,
+  attachmentListStaged,
+  attachmentPickAndStage,
+  attachmentRemoveStaged,
+  attachmentStageBytes,
   auditRecordUiDecision,
   browserCheckAvailable,
   browserStop,
@@ -19,6 +25,7 @@ import {
   issueFileApprovalToken,
   isTauriRuntime,
   searchMemories,
+  type AttachmentPreview,
   type ChatMessageRecord,
   type ChatThreadRecord,
   type OllamaChatMessage,
@@ -76,6 +83,14 @@ export interface PendingCloudConsent {
   resolve: (agreed: boolean) => void;
 }
 
+export interface PendingAttachmentCloudConsent {
+  providerId: string;
+  providerName: string;
+  modelName: string;
+  files: readonly AttachmentPreview[];
+  resolve: (agreed: boolean) => void;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -87,12 +102,15 @@ export interface ChatMessage {
   model?: string;
   toolCalls?: OllamaToolCall[];
   steps?: ToolStepRecord[];
+  attachments?: readonly AttachmentPreview[];
 }
 
 export interface ChatStoreState {
   threads: readonly ChatThreadRecord[];
   activeThreadId: string | null;
   messages: readonly ChatMessage[];
+  stagedAttachments: readonly AttachmentPreview[];
+  attachmentError: string | null;
   activeModel: string | null;
   deepThinking: boolean;
   isSending: boolean;
@@ -103,6 +121,7 @@ export interface ChatStoreState {
   activeStreamRequestId: string | null;
   pendingApproval: PendingToolApproval | null;
   pendingCloudConsent: PendingCloudConsent | null;
+  pendingAttachmentCloudConsent: PendingAttachmentCloudConsent | null;
   initializeChatStore: () => Promise<void>;
   selectThread: (threadId: string) => Promise<void>;
   createThread: (title?: string) => Promise<string>;
@@ -112,6 +131,10 @@ export interface ChatStoreState {
   deleteThread: (threadId: string) => Promise<void>;
   setActiveModel: (model: string | null) => void;
   toggleDeepThinking: () => void;
+  pickAndStageAttachments: () => Promise<void>;
+  stageDroppedFiles: (files: readonly File[]) => Promise<void>;
+  removeStagedAttachment: (id: string) => Promise<void>;
+  clearAttachmentError: () => void;
   sendMessage: (rawText: string) => Promise<void>;
   stopStreaming: () => void;
   retryLast: (targetAssistantId?: string) => Promise<void>;
@@ -120,6 +143,7 @@ export interface ChatStoreState {
   clearAllHistory: () => Promise<void>;
   respondToApproval: (approved: boolean) => void;
   respondToCloudConsent: (agreed: boolean) => void;
+  respondToAttachmentCloudConsent: (agreed: boolean) => void;
 }
 
 function loadSavedMessages(): ChatMessage[] {
@@ -158,10 +182,16 @@ function saveMessages(messages: readonly ChatMessage[]): void {
     return;
   }
   try {
-    const serializable = messages.map((msg) => ({
-      ...msg,
-      status: msg.status === 'streaming' ? 'stopped' : msg.status,
-    }));
+    // Never write attachment contents or metadata blobs into localStorage.
+    const serializable = messages.map((msg) => {
+      const rest = Object.fromEntries(
+        Object.entries(msg).filter(([key]) => key !== 'attachments'),
+      ) as Omit<ChatMessage, 'attachments'>;
+      return {
+        ...rest,
+        status: msg.status === 'streaming' ? 'stopped' : msg.status,
+      };
+    });
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
   } catch {
     // Ignore storage quota errors cleanly
@@ -371,10 +401,28 @@ async function syncThreadMessagesToDb(
   }
 }
 
+async function hydrateMessageAttachments(messages: ChatMessage[]): Promise<ChatMessage[]> {
+  if (!isTauriRuntime() || messages.length === 0) {
+    return messages;
+  }
+  const hydrated = await Promise.all(
+    messages.map(async (msg) => {
+      if (msg.role !== 'user') {
+        return msg;
+      }
+      const list = await attachmentListForMessage(msg.id).catch(() => []);
+      return list.length > 0 ? { ...msg, attachments: list } : msg;
+    }),
+  );
+  return hydrated;
+}
+
 export const useChatStore = create<ChatStoreState>()((set, get) => ({
   threads: [],
   activeThreadId: null,
   messages: loadSavedMessages(),
+  stagedAttachments: [],
+  attachmentError: null,
   activeModel: null,
   deepThinking: false,
   isSending: false,
@@ -385,6 +433,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   activeStreamRequestId: null,
   pendingApproval: null,
   pendingCloudConsent: null,
+  pendingAttachmentCloudConsent: null,
 
   initializeChatStore: async () => {
     if (!isTauriRuntime()) {
@@ -436,8 +485,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
       const firstThreadId = threads[0]?.id ?? null;
       const loadedMessages = firstThreadId
-        ? (await chatGetMessages(firstThreadId)).map(fromMessageRecord)
+        ? await hydrateMessageAttachments(
+            (await chatGetMessages(firstThreadId)).map(fromMessageRecord),
+          )
         : [];
+      const staged = await attachmentListStaged().catch(() => []);
 
       const currentState = get();
       const sendStartedDuringInit =
@@ -464,7 +516,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       const isHomeWithHistory =
         useAppStore.getState().activeScreen === 'start' && loadedMessages.length > 0;
       if (isHomeWithHistory) {
-        set({ threads, activeThreadId: null, messages: [], hasInitialized: true });
+        set({
+          threads,
+          activeThreadId: null,
+          messages: [],
+          stagedAttachments: staged,
+          hasInitialized: true,
+        });
         return;
       }
 
@@ -472,6 +530,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         threads,
         activeThreadId: firstThreadId,
         messages: loadedMessages,
+        stagedAttachments: staged,
         hasInitialized: true,
       });
     } catch {
@@ -484,7 +543,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     if (get().isStreaming || get().isSending || get().pendingCloudConsent !== null) {
       get().stopStreaming();
     }
-    const loaded = (await chatGetMessages(threadId)).map(fromMessageRecord);
+    const loaded = await hydrateMessageAttachments(
+      (await chatGetMessages(threadId)).map(fromMessageRecord),
+    );
     set({ activeThreadId: threadId, messages: loaded });
   },
 
@@ -564,6 +625,63 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     set((state) => ({ deepThinking: !state.deepThinking }));
   },
 
+  clearAttachmentError: () => {
+    set({ attachmentError: null });
+  },
+
+  pickAndStageAttachments: async () => {
+    set({ attachmentError: null });
+    try {
+      const added = await attachmentPickAndStage(get().activeThreadId ?? undefined);
+      if (added.length > 0) {
+        set((state) => ({ stagedAttachments: [...state.stagedAttachments, ...added] }));
+      }
+    } catch (err) {
+      set({ attachmentError: err instanceof Error ? err.message : 'Failed to attach file.' });
+    }
+  },
+
+  stageDroppedFiles: async (files) => {
+    set({ attachmentError: null });
+    for (const file of files) {
+      try {
+        const buffer = await file.arrayBuffer();
+        const bytes = Array.from(new Uint8Array(buffer));
+        const staged = await attachmentStageBytes(
+          file.name,
+          bytes,
+          get().activeThreadId ?? undefined,
+        );
+        set((state) => ({ stagedAttachments: [...state.stagedAttachments, staged] }));
+      } catch (err) {
+        set({
+          attachmentError: err instanceof Error ? err.message : `Failed to attach "${file.name}".`,
+        });
+        break;
+      }
+    }
+  },
+
+  removeStagedAttachment: async (id) => {
+    try {
+      await attachmentRemoveStaged(id);
+    } catch {
+      // Remove from UI state even if already cleaned up
+    }
+    set((state) => ({
+      stagedAttachments: state.stagedAttachments.filter((a) => a.id !== id),
+      attachmentError: null,
+    }));
+  },
+
+  respondToAttachmentCloudConsent: (agreed) => {
+    const pending = get().pendingAttachmentCloudConsent;
+    if (pending) {
+      set({ pendingAttachmentCloudConsent: null });
+      pending.resolve(agreed);
+    }
+  },
+
   respondToApproval: (approved) => {
     const pending = get().pendingApproval;
     if (pending) {
@@ -609,6 +727,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     if (consent) {
       consent.resolve(false);
     }
+    const attConsent = get().pendingAttachmentCloudConsent;
+    if (attConsent) {
+      attConsent.resolve(false);
+    }
 
     const streamRequestId = get().activeStreamRequestId;
     if (streamRequestId) {
@@ -638,6 +760,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         activeStreamRequestId: null,
         pendingApproval: null,
         pendingCloudConsent: null,
+        pendingAttachmentCloudConsent: null,
         activeRunId: state.activeRunId + 1,
       };
     });
@@ -657,6 +780,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     const consent = get().pendingCloudConsent;
     if (consent) {
       consent.resolve(false);
+    }
+    const attConsent = get().pendingAttachmentCloudConsent;
+    if (attConsent) {
+      attConsent.resolve(false);
     }
     saveMessages([]);
     const threadId = get().activeThreadId;
@@ -683,6 +810,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     const consent = get().pendingCloudConsent;
     if (consent) {
       consent.resolve(false);
+    }
+    const attConsent = get().pendingAttachmentCloudConsent;
+    if (attConsent) {
+      attConsent.resolve(false);
     }
     const currentThreads = [...get().threads];
     saveMessages([]);
@@ -760,6 +891,16 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
       }
 
       activeModelLabel = model.name;
+      const stagedForSend = [...get().stagedAttachments];
+      const hasImageAttachment = stagedForSend.some((a) => a.kind === 'image');
+
+      if (hasImageAttachment && !model.capabilities.vision) {
+        set({
+          attachmentError:
+            'Selected model does not support images. Switch to a vision model or remove the image.',
+        });
+        return;
+      }
 
       if (!model.isLocal && !useAppStore.getState().cloudConsentByProvider[model.providerId]) {
         const agreed = await new Promise<boolean>((resolve) => {
@@ -776,6 +917,31 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         if (!agreed) {
           return;
         }
+      }
+
+      // Decision 3: Always warn before sending attached files to a cloud model (no "Remember").
+      if (stagedForSend.length > 0 && !model.isLocal) {
+        const allowed = await new Promise<boolean>((resolve) => {
+          set({
+            pendingAttachmentCloudConsent: {
+              providerId: model.providerId,
+              providerName: model.providerName,
+              modelName: model.name,
+              files: stagedForSend,
+              resolve,
+            },
+          });
+        });
+
+        if (!allowed) {
+          return;
+        }
+      }
+
+      const attachedIds = stagedForSend.map((a) => a.id);
+      if (stagedForSend.length > 0) {
+        userMessage.attachments = stagedForSend;
+        set({ stagedAttachments: [], attachmentError: null });
       }
 
       assistantId = createId();
@@ -833,7 +999,11 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
         };
       });
       if (threadId) {
-        void chatUpsertMessage(toMessageRecord(threadId, userMessage));
+        void chatUpsertMessage(toMessageRecord(threadId, userMessage)).then(() => {
+          if (attachedIds.length > 0) {
+            void attachmentCommitToMessage(userMessage.id, attachedIds);
+          }
+        });
       }
 
       const [allowedFolder, hasSearchKey, chromeAvailable, browserAvailable, relevantMemories] =
@@ -961,6 +1131,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             think: thinkEnabled,
             keepAlive: '15m',
             threadId,
+            ...(turn === 0 && attachedIds.length > 0
+              ? { attachmentIds: attachedIds, supportsVision: model.capabilities.vision }
+              : {}),
             ...(effectiveToolsEnabled ? { tools: [...effectiveAllowedTools] } : {}),
           },
           (chunk) => {

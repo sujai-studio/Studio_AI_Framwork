@@ -7,6 +7,7 @@ export {
   attachmentRemoveStaged,
   attachmentStageBytes,
   attachmentStorageStats,
+  formatAttachmentSize,
 } from './attachments';
 export type { AttachmentGcResult, AttachmentPreview, AttachmentStorageStats } from './attachments';
 export {

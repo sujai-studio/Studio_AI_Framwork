@@ -55,12 +55,12 @@ describe('HomeView & SearchChatsModal', () => {
     expect(getTimeGreeting(new Date(2026, 0, 1, 2, 0))).toBe('Good evening');
   });
 
-  it('fills composer on quick-start card click without sending, and shows Coming soon on Attach', () => {
+  it('fills composer on quick-start card click without sending, and enables Attach button', () => {
     render(<HomeView />);
 
     expect(screen.getByText(/Good (morning|afternoon|evening), Alex/)).toBeInTheDocument();
     expect(screen.getByText('What would you like to do?')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Attach/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Attach files' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Plan a project/i }));
     const input = screen.getByRole('textbox', { name: 'Ask anything' });

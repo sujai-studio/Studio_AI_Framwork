@@ -1,5 +1,11 @@
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import {
+  attachmentGcOrphans,
+  attachmentStorageStats,
+  formatAttachmentSize,
+  type AttachmentStorageStats,
+} from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
@@ -46,6 +52,15 @@ function readCssTokenValue(tokenName: string): string {
 export function SettingsView(): ReactElement {
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [attStats, setAttStats] = useState<AttachmentStorageStats | null>(null);
+
+  useEffect(() => {
+    void attachmentStorageStats()
+      .then((s) => {
+        setAttStats(s);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -406,6 +421,37 @@ export function SettingsView(): ReactElement {
                   }
                 }}
               />
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">Attachment Storage</span>
+                <span className="v2-settings-row__desc">
+                  {attStats
+                    ? `${String(attStats.fileCount)} file${attStats.fileCount === 1 ? '' : 's'} · ${formatAttachmentSize(attStats.totalBytes)} used${attStats.overSoftLimit ? ' (over 500 MB soft limit)' : ''}`
+                    : 'Local files stored under app data directory'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="v2-settings-btn"
+                onClick={() => {
+                  void attachmentGcOrphans()
+                    .then(async (gc) => {
+                      const next = await attachmentStorageStats().catch(() => null);
+                      if (next) {
+                        setAttStats(next);
+                      }
+                      pushToast({
+                        variant: 'success',
+                        message: `Cleaned ${String(gc.removedFiles)} orphan file(s)`,
+                      });
+                    })
+                    .catch(() => undefined);
+                }}
+              >
+                Clean up orphans
+              </button>
             </div>
 
             <div className="v2-settings-row">

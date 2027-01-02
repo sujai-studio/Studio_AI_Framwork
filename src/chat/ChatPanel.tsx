@@ -47,6 +47,7 @@ import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { SelectDropdown, StatusBanner } from '../ui';
+import { AttachmentChips, AttachmentCloudWarning } from './AttachmentChips';
 import { getBrowserApprovalTitle, getToolRiskLabel, isBrowserTool } from './browserTools';
 import { MarkdownContent } from './MarkdownContent';
 import {
@@ -153,6 +154,15 @@ export function ChatPanel(): ReactElement {
   const isSlowLoading = useChatStore((state) => state.isSlowLoading);
   const pendingApproval = useChatStore((state) => state.pendingApproval);
   const pendingCloudConsent = useChatStore((state) => state.pendingCloudConsent);
+  const pendingAttachmentCloudConsent = useChatStore(
+    (state) => state.pendingAttachmentCloudConsent,
+  );
+  const stagedAttachments = useChatStore((state) => state.stagedAttachments);
+  const attachmentError = useChatStore((state) => state.attachmentError);
+  const pickAndStageAttachments = useChatStore((state) => state.pickAndStageAttachments);
+  const stageDroppedFiles = useChatStore((state) => state.stageDroppedFiles);
+  const removeStagedAttachment = useChatStore((state) => state.removeStagedAttachment);
+  const clearAttachmentError = useChatStore((state) => state.clearAttachmentError);
   const sendMessage = useChatStore((state) => state.sendMessage);
   const stopStreaming = useChatStore((state) => state.stopStreaming);
   const retryLast = useChatStore((state) => state.retryLast);
@@ -160,6 +170,9 @@ export function ChatPanel(): ReactElement {
   const clearHistory = useChatStore((state) => state.clearHistory);
   const respondToApproval = useChatStore((state) => state.respondToApproval);
   const respondToCloudConsent = useChatStore((state) => state.respondToCloudConsent);
+  const respondToAttachmentCloudConsent = useChatStore(
+    (state) => state.respondToAttachmentCloudConsent,
+  );
 
   const orbState = useOrbStore((state) => state.state);
   const orbEnergy = useOrbStore((state) => state.energy);
@@ -270,17 +283,31 @@ export function ChatPanel(): ReactElement {
 
   const handleSubmit = (): void => {
     const trimmed = draft.trim();
-    if (!trimmed || isStreaming || isSending || pendingCloudConsent !== null) {
+    if (
+      !trimmed ||
+      isStreaming ||
+      isSending ||
+      pendingCloudConsent !== null ||
+      pendingAttachmentCloudConsent !== null
+    ) {
       return;
     }
     const payload = replyTo ? `> ${replyTo.snippet}\n\n${trimmed}` : trimmed;
 
     const currentAgent = agents.find((a) => a.id === activeAgentId);
     const resolvedForSend = resolveActiveProviderModel(currentAgent?.model ?? preferredModel);
+    const hasStaged = stagedAttachments.length > 0;
+    const hasImage = stagedAttachments.some((a) => a.kind === 'image');
+
+    if (hasImage && resolvedForSend && !resolvedForSend.capabilities.vision) {
+      void sendMessage(payload);
+      return;
+    }
+
     const needsConsent = Boolean(
       resolvedForSend &&
       !resolvedForSend.isLocal &&
-      !cloudConsentByProvider[resolvedForSend.providerId],
+      (!cloudConsentByProvider[resolvedForSend.providerId] || hasStaged),
     );
 
     if (needsConsent) {
@@ -750,6 +777,30 @@ export function ChatPanel(): ReactElement {
           </div>
         )}
 
+        {pendingAttachmentCloudConsent && (
+          <AttachmentCloudWarning
+            providerName={pendingAttachmentCloudConsent.providerName}
+            modelName={pendingAttachmentCloudConsent.modelName}
+            files={pendingAttachmentCloudConsent.files}
+            onConfirm={() => {
+              if (pendingConsentClearRef.current) {
+                pendingConsentClearRef.current = false;
+                setDraft('');
+                setReplyTo(null);
+                if (inputRef.current) {
+                  inputRef.current.style.height = 'auto';
+                }
+                setShowJumpToLatest(false);
+              }
+              respondToAttachmentCloudConsent(true);
+            }}
+            onCancel={() => {
+              pendingConsentClearRef.current = false;
+              respondToAttachmentCloudConsent(false);
+            }}
+          />
+        )}
+
         <div className="chat-panel__messages-wrap">
           <div
             ref={messagesListRef}
@@ -1070,7 +1121,12 @@ export function ChatPanel(): ReactElement {
                           </div>
                         </div>
                       ) : (
-                        <div className="chat-msg__user-bubble">{display.content}</div>
+                        <>
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <AttachmentChips items={msg.attachments} />
+                          )}
+                          <div className="chat-msg__user-bubble">{display.content}</div>
+                        </>
                       )
                     ) : null}
 
@@ -1234,7 +1290,36 @@ export function ChatPanel(): ReactElement {
           </div>
         )}
 
-        <div className="chat-panel__composer">
+        <div
+          className="chat-panel__composer"
+          onDragOver={(event) => {
+            event.preventDefault();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const dropped = Array.from(event.dataTransfer.files);
+            if (dropped.length > 0) {
+              void stageDroppedFiles(dropped);
+            }
+          }}
+        >
+          <AttachmentChips
+            items={stagedAttachments}
+            modelSupportsVision={activeModel?.capabilities.vision ?? true}
+            onRemove={(id) => {
+              void removeStagedAttachment(id);
+            }}
+          />
+
+          {attachmentError && (
+            <StatusBanner
+              variant="error"
+              message={attachmentError}
+              actionLabel="Dismiss"
+              onAction={clearAttachmentError}
+            />
+          )}
+
           <textarea
             ref={inputRef}
             rows={1}
@@ -1253,9 +1338,12 @@ export function ChatPanel(): ReactElement {
               <button
                 type="button"
                 className="v2-composer__circle-btn"
-                disabled
-                title="Coming soon"
-                aria-label="Attach (Coming soon)"
+                title="Attach text, code, PDF, Word, or image files"
+                aria-label="Attach files"
+                disabled={isStreaming || isSending}
+                onClick={() => {
+                  void pickAndStageAttachments();
+                }}
               >
                 <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
               </button>
