@@ -89,6 +89,8 @@ pub fn run() {
             attachments::attachment_list_staged,
             attachments::attachment_gc_orphans,
             attachments::attachment_storage_stats,
+            attachments::attachment_commit_to_message,
+            attachments::attachment_list_for_message,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

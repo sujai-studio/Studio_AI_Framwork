@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::attachments::AttachmentsState;
 use crate::audit::{extract_host_only, log_event, AuditEventInput};
 use crate::memory::MemoryDb;
 use crate::ollama::{
-    ActiveChats, OllamaChatChunkEvent, OllamaChatMessage, OllamaChatResult, OllamaToolCall,
-    OllamaToolDefinition, OllamaToolFunctionCall,
+    shared_http_client, ActiveChats, OllamaChatChunkEvent, OllamaChatMessage, OllamaChatResult,
+    OllamaToolCall, OllamaToolDefinition, OllamaToolFunctionCall,
 };
 
 const KEYRING_SERVICE: &str = "com.studioai.app";
@@ -80,6 +81,10 @@ pub struct ProviderChatRequest {
     pub keep_alive: Option<String>,
     #[serde(default)]
     pub thread_id: Option<String>,
+    #[serde(default)]
+    pub attachment_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub supports_vision: Option<bool>,
 }
 
 fn validate_and_normalize_url(raw: &str) -> Result<String, String> {
@@ -661,6 +666,23 @@ fn build_openai_messages(messages: &[OllamaChatMessage]) -> Vec<Value> {
                     }
                 }
                 json!({ "role": m.role, "content": m.content })
+            } else if m.role == "user" {
+                if let Some(imgs) = m.images.as_ref().filter(|v| !v.is_empty()) {
+                    let mut parts: Vec<Value> = Vec::with_capacity(imgs.len() + 1);
+                    if !m.content.is_empty() {
+                        parts.push(json!({ "type": "text", "text": m.content }));
+                    }
+                    for img in imgs {
+                        parts.push(json!({
+                            "type": "image_url",
+                            "image_url": {
+                                "url": format!("data:{};base64,{}", img.mime_type, img.data_base64),
+                            },
+                        }));
+                    }
+                    return json!({ "role": "user", "content": parts });
+                }
+                json!({ "role": m.role, "content": m.content })
             } else {
                 json!({ "role": m.role, "content": m.content })
             }
@@ -710,6 +732,22 @@ fn build_anthropic_messages(messages: &[OllamaChatMessage]) -> Vec<Value> {
                     }
                 }
                 json!({ "role": "assistant", "content": m.content })
+            } else if let Some(imgs) = m.images.as_ref().filter(|v| !v.is_empty()) {
+                let mut blocks: Vec<Value> = Vec::with_capacity(imgs.len() + 1);
+                for img in imgs {
+                    blocks.push(json!({
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": img.mime_type,
+                            "data": img.data_base64,
+                        },
+                    }));
+                }
+                if !m.content.is_empty() {
+                    blocks.push(json!({ "type": "text", "text": m.content }));
+                }
+                json!({ "role": "user", "content": blocks })
             } else {
                 json!({ "role": "user", "content": m.content })
             }
@@ -769,6 +807,20 @@ fn build_gemini_contents(messages: &[OllamaChatMessage]) -> Vec<Value> {
                     }
                 }
                 json!({ "role": "model", "parts": [{ "text": m.content }] })
+            } else if let Some(imgs) = m.images.as_ref().filter(|v| !v.is_empty()) {
+                let mut parts: Vec<Value> = Vec::with_capacity(imgs.len() + 1);
+                if !m.content.is_empty() {
+                    parts.push(json!({ "text": m.content }));
+                }
+                for img in imgs {
+                    parts.push(json!({
+                        "inlineData": {
+                            "mimeType": img.mime_type,
+                            "data": img.data_base64,
+                        },
+                    }));
+                }
+                json!({ "role": "user", "parts": parts })
             } else {
                 json!({ "role": "user", "parts": [{ "text": m.content }] })
             }
@@ -795,15 +847,69 @@ pub async fn provider_chat(
     app: AppHandle,
     active_chats: State<'_, ActiveChats>,
     db: State<'_, MemoryDb>,
+    attachments: State<'_, AttachmentsState>,
     request: ProviderChatRequest,
 ) -> Result<OllamaChatResult, String> {
     let base_url = validate_and_normalize_url(&request.base_url)?;
+    let mut messages = request.messages;
+
+    if let Some(att_ids) = request.attachment_ids.as_ref().filter(|v| !v.is_empty()) {
+        let model_supports_vision = request
+            .supports_vision
+            .unwrap_or_else(|| infer_capabilities_from_name(&request.model, &request.kind).vision);
+        let resolved = attachments.load_attachments_for_send(&db, att_ids, model_supports_vision)?;
+
+        if let Some(last_user) = messages.iter_mut().rev().find(|m| m.role == "user") {
+            if !resolved.framed_text_blocks.is_empty() {
+                let joined = resolved.framed_text_blocks.join("\n\n");
+                last_user.content = if last_user.content.trim().is_empty() {
+                    joined
+                } else {
+                    format!("{}\n\n{}", last_user.content, joined)
+                };
+            }
+            if !resolved.images.is_empty() {
+                let existing = last_user.images.get_or_insert_with(Vec::new);
+                existing.extend(resolved.images);
+            }
+        }
+
+        let host_for_log = extract_host_only(&base_url);
+        let is_local_log = host_for_log
+            .as_deref()
+            .map(|h| {
+                let l = h.to_ascii_lowercase();
+                l.starts_with("localhost") || l.starts_with("127.0.0.1") || l.starts_with("[::1]")
+            })
+            .unwrap_or(false);
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "file".to_string(),
+                event_type: "attachment.sent".to_string(),
+                actor: "user_direct".to_string(),
+                status: "success".to_string(),
+                thread_id: request.thread_id.clone(),
+                model: Some(request.model.clone()),
+                is_local: Some(is_local_log),
+                destination_host: host_for_log,
+                bytes_sent: Some(resolved.total_bytes),
+                summary: format!(
+                    "Sent {} attachment(s) ({}) to {}",
+                    resolved.count,
+                    resolved.kinds.join(", "),
+                    request.model
+                ),
+                ..Default::default()
+            },
+        );
+    }
 
     if request.kind == ProviderKind::Ollama {
         let ollama_req = crate::ollama::OllamaChatRequest {
             request_id: request.request_id,
             model: request.model,
-            messages: request.messages,
+            messages,
             tools: request.tools,
             stream: request.stream,
             think: request.think,
@@ -830,12 +936,12 @@ pub async fn provider_chat(
         request_id: request.request_id.clone(),
     };
 
-    let client = reqwest::Client::new();
+    let client = shared_http_client();
     let bytes_sent: i64;
     let req_builder = match request.kind {
         ProviderKind::OpenaiCompat => {
             let url = format!("{base_url}/chat/completions");
-            let mapped_msgs = build_openai_messages(&request.messages);
+            let mapped_msgs = build_openai_messages(&messages);
             let mut body = json!({
                 "model": request.model,
                 "messages": mapped_msgs,
@@ -855,14 +961,13 @@ pub async fn provider_chat(
         }
         ProviderKind::Anthropic => {
             let url = format!("{base_url}/messages");
-            let system_prompt: String = request
-                .messages
+            let system_prompt: String = messages
                 .iter()
                 .filter(|m| m.role == "system")
                 .map(|m| m.content.as_str())
                 .collect::<Vec<_>>()
                 .join("\n\n");
-            let mapped_msgs = build_anthropic_messages(&request.messages);
+            let mapped_msgs = build_anthropic_messages(&messages);
             let mut body = json!({
                 "model": request.model,
                 "max_tokens": 4096,
@@ -892,14 +997,13 @@ pub async fn provider_chat(
                 "{base_url}/models/{}:streamGenerateContent?alt=sse",
                 request.model
             );
-            let system_prompt: String = request
-                .messages
+            let system_prompt: String = messages
                 .iter()
                 .filter(|m| m.role == "system")
                 .map(|m| m.content.as_str())
                 .collect::<Vec<_>>()
                 .join("\n\n");
-            let contents = build_gemini_contents(&request.messages);
+            let contents = build_gemini_contents(&messages);
             let mut body = json!({ "contents": contents });
             if !system_prompt.is_empty() {
                 body["systemInstruction"] = json!({ "parts": [{ "text": system_prompt }] });
@@ -1319,6 +1423,7 @@ mod tests {
                 }]),
                 tool_name: None,
                 tool_call_id: None,
+                images: None,
             },
             OllamaChatMessage {
                 role: "tool".to_string(),
@@ -1327,6 +1432,7 @@ mod tests {
                 tool_calls: None,
                 tool_name: Some("list_files".to_string()),
                 tool_call_id: Some("call_123".to_string()),
+                images: None,
             },
         ];
 
@@ -1352,6 +1458,7 @@ mod tests {
             tool_calls: None,
             tool_name: Some("web_search".to_string()),
             tool_call_id: Some("toolu_1".to_string()),
+            images: None,
         }];
 
         let anthropic_tools = build_anthropic_tools(std::slice::from_ref(&tool));
@@ -1382,6 +1489,7 @@ mod tests {
             }]),
             tool_name: None,
             tool_call_id: None,
+            images: None,
         }];
         let mapped_calls = build_gemini_contents(&gemini_call_msgs);
         assert_eq!(
@@ -1395,5 +1503,55 @@ mod tests {
         assert!(validate_and_normalize_url("http://192.168.1.50:11434").is_err());
         assert!(validate_and_normalize_url("http://localhost:11434/").is_ok());
         assert!(validate_and_normalize_url("https://api.example.com/v1").is_ok());
+    }
+
+    #[test]
+    fn multimodal_image_mappings_match_openai_anthropic_and_gemini_specs() {
+        use crate::ollama::ChatImagePart;
+
+        let msgs = vec![
+            OllamaChatMessage {
+                role: "user".to_string(),
+                content: "What is in this diagram?".to_string(),
+                thinking: None,
+                tool_calls: None,
+                tool_name: None,
+                tool_call_id: None,
+                images: Some(vec![ChatImagePart {
+                    mime_type: "image/png".to_string(),
+                    data_base64: "iVBORw0KGgo=".to_string(),
+                }]),
+            },
+            OllamaChatMessage {
+                role: "user".to_string(),
+                content: "plain follow-up".to_string(),
+                thinking: None,
+                tool_calls: None,
+                tool_name: None,
+                tool_call_id: None,
+                images: None,
+            },
+        ];
+
+        let openai = build_openai_messages(&msgs);
+        assert_eq!(openai[0]["content"][0]["type"], "text");
+        assert_eq!(
+            openai[0]["content"][1]["image_url"]["url"],
+            "data:image/png;base64,iVBORw0KGgo="
+        );
+        assert_eq!(openai[1]["content"], "plain follow-up");
+
+        let anthropic = build_anthropic_messages(&msgs);
+        assert_eq!(anthropic[0]["content"][0]["type"], "image");
+        assert_eq!(anthropic[0]["content"][0]["source"]["media_type"], "image/png");
+        assert_eq!(anthropic[0]["content"][0]["source"]["data"], "iVBORw0KGgo=");
+        assert_eq!(anthropic[0]["content"][1]["text"], "What is in this diagram?");
+        assert_eq!(anthropic[1]["content"], "plain follow-up");
+
+        let gemini = build_gemini_contents(&msgs);
+        assert_eq!(gemini[0]["parts"][0]["text"], "What is in this diagram?");
+        assert_eq!(gemini[0]["parts"][1]["inlineData"]["mimeType"], "image/png");
+        assert_eq!(gemini[0]["parts"][1]["inlineData"]["data"], "iVBORw0KGgo=");
+        assert_eq!(gemini[1]["parts"][0]["text"], "plain follow-up");
     }
 }

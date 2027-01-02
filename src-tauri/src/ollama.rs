@@ -2,8 +2,8 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Notify;
 
@@ -11,6 +11,16 @@ use crate::audit::{extract_host_only, log_event, AuditEventInput};
 use crate::memory::MemoryDb;
 
 const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
+
+pub fn shared_http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
 
 pub struct ActiveChats {
     tokens: Mutex<HashMap<String, Arc<Notify>>>,
@@ -98,6 +108,12 @@ pub struct OllamaToolCall {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatImagePart {
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OllamaChatMessage {
     pub role: String,
     pub content: String,
@@ -109,6 +125,8 @@ pub struct OllamaChatMessage {
     pub tool_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<Vec<ChatImagePart>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,9 +163,25 @@ pub struct OllamaChatRequest {
 }
 
 #[derive(Debug, Serialize)]
+struct OllamaApiChatMessage<'a> {
+    role: &'a str,
+    content: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_calls: &'a Option<Vec<OllamaToolCall>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_name: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    images: Option<Vec<&'a str>>,
+}
+
+#[derive(Debug, Serialize)]
 struct OllamaApiChatPayload<'a> {
     model: &'a str,
-    messages: &'a [OllamaChatMessage],
+    messages: Vec<OllamaApiChatMessage<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tools: &'a Option<Vec<OllamaToolDefinition>>,
     stream: bool,
@@ -157,6 +191,30 @@ struct OllamaApiChatPayload<'a> {
     keep_alive: &'a Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     options: &'a Option<Value>,
+}
+
+fn map_ollama_api_messages(messages: &[OllamaChatMessage]) -> Vec<OllamaApiChatMessage<'_>> {
+    messages
+        .iter()
+        .map(|m| {
+            let images = m.images.as_ref().and_then(|imgs| {
+                if imgs.is_empty() {
+                    None
+                } else {
+                    Some(imgs.iter().map(|i| i.data_base64.as_str()).collect())
+                }
+            });
+            OllamaApiChatMessage {
+                role: &m.role,
+                content: &m.content,
+                thinking: &m.thinking,
+                tool_calls: &m.tool_calls,
+                tool_name: &m.tool_name,
+                tool_call_id: &m.tool_call_id,
+                images,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Deserialize)]
@@ -229,7 +287,7 @@ pub async fn ollama_list_models(
     let url = format!("{base}/api/tags");
     let host = extract_host_only(&base);
 
-    let client = reqwest::Client::new();
+    let client = shared_http_client();
     let response = client
         .get(&url)
         .send()
@@ -317,7 +375,7 @@ pub async fn ollama_chat(
 
     let payload = OllamaApiChatPayload {
         model: &request.model,
-        messages: &request.messages,
+        messages: map_ollama_api_messages(&request.messages),
         tools: &request.tools,
         stream: stream_enabled,
         think: request.think,
@@ -326,7 +384,7 @@ pub async fn ollama_chat(
     };
     let bytes_sent = serde_json::to_vec(&payload).map(|v| v.len() as i64).unwrap_or(0);
 
-    let client = reqwest::Client::new();
+    let client = shared_http_client();
     let response = tokio::select! {
         _ = notify.notified() => {
             log_event(&db, AuditEventInput {
@@ -414,6 +472,7 @@ pub async fn ollama_chat(
             tool_calls: None,
             tool_name: None,
             tool_call_id: None,
+            images: None,
         });
         let thinking = msg.thinking.unwrap_or_default();
         let tool_calls = msg.tool_calls.unwrap_or_default();
@@ -558,4 +617,41 @@ pub async fn ollama_chat(
         tool_calls: all_tool_calls,
         done_reason: final_done_reason,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ollama_payload_maps_images_as_raw_base64_and_omits_when_empty() {
+        let msgs = vec![
+            OllamaChatMessage {
+                role: "user".to_string(),
+                content: "text only".to_string(),
+                thinking: None,
+                tool_calls: None,
+                tool_name: None,
+                tool_call_id: None,
+                images: None,
+            },
+            OllamaChatMessage {
+                role: "user".to_string(),
+                content: "describe this".to_string(),
+                thinking: None,
+                tool_calls: None,
+                tool_name: None,
+                tool_call_id: None,
+                images: Some(vec![ChatImagePart {
+                    mime_type: "image/png".to_string(),
+                    data_base64: "iVBORw0KGgo=".to_string(),
+                }]),
+            },
+        ];
+
+        let mapped = map_ollama_api_messages(&msgs);
+        let json_val = serde_json::to_value(&mapped).expect("serialize ollama msgs");
+        assert!(json_val[0].get("images").is_none());
+        assert_eq!(json_val[1]["images"][0], "iVBORw0KGgo=");
+    }
 }

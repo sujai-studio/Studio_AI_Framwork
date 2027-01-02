@@ -31,6 +31,8 @@ export interface ProviderChatRequest {
   think?: boolean;
   keepAlive?: string;
   threadId?: string | null;
+  attachmentIds?: string[];
+  supportsVision?: boolean;
 }
 
 function assertTauri(): void {
@@ -132,6 +134,8 @@ export async function chatWithProvider(
         think: request.think,
         keep_alive: request.keepAlive,
         thread_id: request.threadId ?? null,
+        attachment_ids: request.attachmentIds ?? null,
+        supports_vision: request.supportsVision ?? null,
       },
     });
   } finally {

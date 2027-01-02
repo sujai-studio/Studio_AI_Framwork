@@ -1,4 +1,15 @@
 export {
+  attachmentCommitToMessage,
+  attachmentGcOrphans,
+  attachmentListForMessage,
+  attachmentListStaged,
+  attachmentPickAndStage,
+  attachmentRemoveStaged,
+  attachmentStageBytes,
+  attachmentStorageStats,
+} from './attachments';
+export type { AttachmentGcResult, AttachmentPreview, AttachmentStorageStats } from './attachments';
+export {
   OLLAMA_DEFAULT_BASE_URL,
   cancelOllamaChat,
   chatWithOllama,

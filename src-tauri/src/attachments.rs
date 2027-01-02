@@ -22,7 +22,6 @@ pub const MAX_TEXT_FILE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_DOC_FILE_BYTES: usize = 15 * 1024 * 1024;
 pub const MAX_IMAGE_FILE_BYTES: usize = 10 * 1024 * 1024;
 pub const MAX_EXTRACTED_CHARS_PER_FILE: usize = 48_000;
-#[allow(dead_code)]
 pub const MAX_EXTRACTED_CHARS_PER_MESSAGE: usize = 96_000;
 pub const MAX_IMAGE_EDGE_PX: u32 = 1536;
 pub const MAX_IMAGE_ENCODED_BYTES: usize = 2 * 1024 * 1024;
@@ -991,7 +990,6 @@ fn process_image(
 }
 
 /// Neutralize fake closing delimiter tags inside untrusted file text.
-#[allow(dead_code)]
 pub fn neutralize_delimiters(text: &str) -> String {
     let mut out = text.to_string();
     for tag in [
@@ -1031,7 +1029,6 @@ pub fn neutralize_delimiters(text: &str) -> String {
 }
 
 /// Wrap extracted attachment text strictly as untrusted data for model requests.
-#[allow(dead_code)]
 pub fn format_untrusted_attachment(id: &str, name: &str, kind: &str, text: &str) -> String {
     let safe_name = sanitize_attachment_name(name);
     let safe_text = neutralize_delimiters(text);
@@ -1044,7 +1041,161 @@ pub fn format_untrusted_attachment(id: &str, name: &str, kind: &str, text: &str)
     .join("\n")
 }
 
+use crate::ollama::ChatImagePart;
+
+pub struct ResolvedAttachments {
+    pub framed_text_blocks: Vec<String>,
+    pub images: Vec<ChatImagePart>,
+    pub count: usize,
+    pub total_bytes: i64,
+    pub kinds: Vec<String>,
+}
+
+/// Pure-Rust RFC 4648 standard Base64 encoder (no extra dependency needed).
+pub fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
 impl AttachmentsState {
+    /// Load attachments by ID from SQLite & disk right before sending to a model provider.
+    /// Enforces per-message file limit, combined text budget, vision guard, and untrusted framing.
+    pub fn load_attachments_for_send(
+        &self,
+        db: &MemoryDb,
+        ids: &[String],
+        model_supports_vision: bool,
+    ) -> Result<ResolvedAttachments, String> {
+        if ids.is_empty() {
+            return Ok(ResolvedAttachments {
+                framed_text_blocks: Vec::new(),
+                images: Vec::new(),
+                count: 0,
+                total_bytes: 0,
+                kinds: Vec::new(),
+            });
+        }
+        if ids.len() > MAX_ATTACHMENTS_PER_MESSAGE {
+            return Err(format!(
+                "Too many attachments ({}). Maximum is {MAX_ATTACHMENTS_PER_MESSAGE} files per message.",
+                ids.len()
+            ));
+        }
+
+        let dir = self.get_dir()?;
+        let mut framed_text_blocks = Vec::new();
+        let mut images = Vec::new();
+        let mut kinds = Vec::new();
+        let mut total_chars = 0usize;
+        let mut total_bytes = 0i64;
+
+        for id in ids {
+            let row: (String, String, String, String, i64, Option<String>) = db.with_conn(|conn| {
+                conn.query_row(
+                    "SELECT name, kind, mime, storage_rel_path, size_bytes, extracted_text
+                     FROM chat_attachments WHERE id = ?1",
+                    params![id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
+                )
+                .map_err(|_| format!("Attachment \"{id}\" was not found or was already removed."))
+            })?;
+
+            let (name, kind, mime, rel_path, size_bytes, extracted_text) = row;
+            total_bytes = total_bytes.saturating_add(size_bytes);
+            if !kinds.contains(&kind) {
+                kinds.push(kind.clone());
+            }
+
+            if kind == "image" {
+                if !model_supports_vision {
+                    return Err(format!(
+                        "Selected model does not support images (cannot send \"{name}\"). Switch to a vision model or remove the image."
+                    ));
+                }
+                let file_path = dir.join(&rel_path);
+                let bytes = fs::read(&file_path)
+                    .map_err(|err| format!("Failed to read image attachment \"{name}\": {err}"))?;
+                images.push(ChatImagePart {
+                    mime_type: mime,
+                    data_base64: base64_encode(&bytes),
+                });
+            } else {
+                let raw_text = extracted_text.unwrap_or_default();
+                let chars_count = raw_text.chars().count();
+                if total_chars + chars_count > MAX_EXTRACTED_CHARS_PER_MESSAGE {
+                    return Err(format!(
+                        "Combined attachment text exceeds the {MAX_EXTRACTED_CHARS_PER_MESSAGE}-character per-message limit. Remove one or more files."
+                    ));
+                }
+                total_chars += chars_count;
+                framed_text_blocks.push(format_untrusted_attachment(id, &name, &kind, &raw_text));
+            }
+        }
+
+        Ok(ResolvedAttachments {
+            framed_text_blocks,
+            images,
+            count: ids.len(),
+            total_bytes,
+            kinds,
+        })
+    }
+
+    pub fn commit_attachments_to_message(
+        &self,
+        db: &MemoryDb,
+        message_id: &str,
+        ids: &[String],
+    ) -> Result<(), String> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        db.with_conn(|conn| {
+            for (idx, id) in ids.iter().enumerate() {
+                conn.execute(
+                    "UPDATE chat_attachments SET status = 'committed' WHERE id = ?1",
+                    params![id],
+                )
+                .map_err(|e| format!("Failed to commit attachment status: {e}"))?;
+                conn.execute(
+                    "INSERT OR IGNORE INTO message_attachments (message_id, attachment_id, position)
+                     VALUES (?1, ?2, ?3)",
+                    params![message_id, id, idx as i64],
+                )
+                .map_err(|e| format!("Failed to link attachment to message: {e}"))?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn stage_bytes_inner(
         &self,
         db: &MemoryDb,
@@ -1658,6 +1809,58 @@ pub fn attachment_storage_stats(
     state.storage_stats_inner()
 }
 
+#[tauri::command]
+pub fn attachment_commit_to_message(
+    state: State<AttachmentsState>,
+    db: State<MemoryDb>,
+    message_id: String,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    state.commit_attachments_to_message(&db, &message_id, &ids)
+}
+
+#[tauri::command]
+pub fn attachment_list_for_message(
+    db: State<MemoryDb>,
+    message_id: String,
+) -> Result<Vec<AttachmentPreview>, String> {
+    db.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, a.name, a.kind, a.mime, a.size_bytes, a.sha256,
+                        a.char_count, a.truncated, a.status, a.created_at
+                 FROM message_attachments ma
+                 INNER JOIN chat_attachments a ON a.id = ma.attachment_id
+                 WHERE ma.message_id = ?1
+                 ORDER BY ma.position ASC",
+            )
+            .map_err(|e| format!("Failed to query message attachments: {e}"))?;
+        let rows = stmt
+            .query_map(params![message_id], |r| {
+                let trunc_int: i64 = r.get(7)?;
+                Ok(AttachmentPreview {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    kind: r.get(2)?,
+                    mime: r.get(3)?,
+                    size_bytes: r.get(4)?,
+                    sha256: r.get(5)?,
+                    char_count: r.get(6)?,
+                    truncated: trunc_int != 0,
+                    warnings: Vec::new(),
+                    status: r.get(8)?,
+                    created_at: r.get(9)?,
+                })
+            })
+            .map_err(|e| format!("Failed to read message attachments: {e}"))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1987,6 +2190,54 @@ mod tests {
         assert_eq!(gc.removed_files, 1);
         assert!(!att_file.exists());
         assert!(!stray.exists());
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn load_attachments_enforces_vision_guard_message_budget_and_base64() {
+        let (dir, db, state) = setup_env("send");
+
+        assert_eq!(base64_encode(b"Man"), "TWFu");
+        assert_eq!(base64_encode(b"Ma"), "TWE=");
+        assert_eq!(base64_encode(b"M"), "TQ==");
+
+        // Stage 1 image and test vision guard
+        let png = build_png_bytes(16, 16);
+        let img_att = state
+            .stage_bytes_inner(&db, "pic.png", &png, None)
+            .expect("stage png");
+
+        let blocked_err = state
+            .load_attachments_for_send(&db, std::slice::from_ref(&img_att.id), false)
+            .err()
+            .expect("non-vision model must reject image");
+        assert!(blocked_err.to_lowercase().contains("vision"));
+
+        let resolved_img = state
+            .load_attachments_for_send(&db, std::slice::from_ref(&img_att.id), true)
+            .expect("vision model accepts image");
+        assert_eq!(resolved_img.images.len(), 1);
+        assert_eq!(resolved_img.images[0].mime_type, "image/png");
+        assert!(!resolved_img.images[0].data_base64.is_empty());
+
+        // Stage 3 text files near 48k each -> 3rd pushes combined over 96k per-message budget
+        let big_txt = "x".repeat(47_000);
+        let t1 = state.stage_bytes_inner(&db, "t1.txt", big_txt.as_bytes(), None).unwrap();
+        let t2 = state.stage_bytes_inner(&db, "t2.txt", big_txt.as_bytes(), None).unwrap();
+        let t3 = state.stage_bytes_inner(&db, "t3.txt", big_txt.as_bytes(), None).unwrap();
+
+        let two_ok = state
+            .load_attachments_for_send(&db, &[t1.id.clone(), t2.id.clone()], true)
+            .expect("two 47k files fit in 96k");
+        assert_eq!(two_ok.framed_text_blocks.len(), 2);
+        assert!(two_ok.framed_text_blocks[0].contains("[UNTRUSTED_ATTACHMENT"));
+
+        let three_err = state
+            .load_attachments_for_send(&db, &[t1.id, t2.id, t3.id], true)
+            .err()
+            .expect("three 47k files must exceed 96k budget");
+        assert!(three_err.contains("96000"));
 
         let _ = fs::remove_dir_all(dir);
     }
