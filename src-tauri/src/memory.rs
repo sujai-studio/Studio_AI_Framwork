@@ -5,11 +5,13 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
+use crate::audit::{log_event, AuditEventInput, DEFAULT_MAX_EVENTS, DEFAULT_RETENTION_DAYS};
+
 pub struct MemoryDb {
     conn: Mutex<Connection>,
 }
 
-const LATEST_SCHEMA_VERSION: i64 = 1;
+const LATEST_SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MemoryRecord {
@@ -165,6 +167,54 @@ impl MemoryDb {
             .map_err(|err| format!("Failed to apply SQLite migration v1: {err}"))?;
         }
 
+        if from_version < 2 {
+            let now = now_epoch_ms();
+            conn.execute_batch(
+                "BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    thread_id TEXT,
+                    thread_deleted INTEGER NOT NULL DEFAULT 0,
+                    model TEXT,
+                    is_local INTEGER,
+                    destination_host TEXT,
+                    target_path TEXT,
+                    bytes_sent INTEGER,
+                    bytes_received INTEGER,
+                    duration_ms INTEGER,
+                    summary TEXT NOT NULL,
+                    error_code TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_events_ts ON audit_events(timestamp_ms DESC);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_thread ON audit_events(thread_id);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_cat_type ON audit_events(category, event_type);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_dest ON audit_events(destination_host);
+                CREATE TABLE IF NOT EXISTS audit_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    retention_days INTEGER NOT NULL DEFAULT 90,
+                    max_events INTEGER NOT NULL DEFAULT 10000,
+                    recording_started_at INTEGER NOT NULL,
+                    last_pruned_at INTEGER,
+                    last_pruned_count INTEGER NOT NULL DEFAULT 0,
+                    pruned_total INTEGER NOT NULL DEFAULT 0
+                );
+                PRAGMA user_version = 2;
+                COMMIT;",
+            )
+            .map_err(|err| format!("Failed to apply SQLite migration v2: {err}"))?;
+            conn.execute(
+                "INSERT OR IGNORE INTO audit_meta (id, retention_days, max_events, recording_started_at, last_pruned_at, last_pruned_count, pruned_total)
+                 VALUES (1, ?1, ?2, ?3, NULL, 0, 0)",
+                params![DEFAULT_RETENTION_DAYS, DEFAULT_MAX_EVENTS, now],
+            )
+            .map_err(|err| format!("Failed to seed audit metadata: {err}"))?;
+        }
+
         Ok(())
     }
 
@@ -179,6 +229,7 @@ impl MemoryDb {
         f(&conn)
     }
 
+    #[cfg(test)]
     pub fn schema_version(&self) -> Result<i64, String> {
         self.with_conn(|conn| {
             conn.query_row("PRAGMA user_version;", [], |row| row.get(0))
@@ -244,6 +295,21 @@ impl MemoryDb {
         })
     }
 
+    pub fn delete_thread_inner(&self, id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Memory database lock poisoned".to_string())?;
+        // Remove the deleted chat's ID and title link while keeping the anonymized security record.
+        let _ = conn.execute(
+            "UPDATE audit_events SET thread_id = NULL, thread_deleted = 1 WHERE thread_id = ?1",
+            params![id],
+        );
+        conn.execute("DELETE FROM chat_threads WHERE id = ?1", params![id])
+            .map_err(|err| format!("Failed to delete thread: {err}"))?;
+        Ok(())
+    }
+
     pub fn clear_memories_inner(&self) -> Result<(), String> {
         let mut conn = self
             .conn
@@ -273,7 +339,19 @@ pub fn memory_save(
     key: String,
     content: String,
 ) -> Result<MemoryRecord, String> {
-    db.save_memory_inner(&key, &content)
+    let saved = db.save_memory_inner(&key, &content)?;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.saved".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Saved memory key \"{}\"", saved.key),
+            ..Default::default()
+        },
+    );
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -314,6 +392,18 @@ pub fn memory_update(
         )
         .unwrap_or(now);
 
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.updated".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Updated memory key \"{trimmed_key}\""),
+            ..Default::default()
+        },
+    );
+
     Ok(MemoryRecord {
         id,
         key: trimmed_key.to_string(),
@@ -332,13 +422,38 @@ pub fn memory_delete(db: State<MemoryDb>, id: i64) -> Result<(), String> {
 
     conn.execute("DELETE FROM memories WHERE id = ?1", params![id])
         .map_err(|err| format!("Failed to delete memory: {err}"))?;
+    drop(conn);
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.deleted".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Deleted memory entry #{id}"),
+            ..Default::default()
+        },
+    );
 
     Ok(())
 }
 
 #[tauri::command]
 pub fn memory_clear(db: State<MemoryDb>) -> Result<(), String> {
-    db.clear_memories_inner()
+    db.clear_memories_inner()?;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.cleared".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: "Cleared all saved memories".to_string(),
+            ..Default::default()
+        },
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -458,13 +573,7 @@ pub fn chat_rename_thread(db: State<MemoryDb>, id: String, title: String) -> Res
 
 #[tauri::command]
 pub fn chat_delete_thread(db: State<MemoryDb>, id: String) -> Result<(), String> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|_| "Memory database lock poisoned".to_string())?;
-    conn.execute("DELETE FROM chat_threads WHERE id = ?1", params![id])
-        .map_err(|err| format!("Failed to delete thread: {err}"))?;
-    Ok(())
+    db.delete_thread_inner(&id)
 }
 
 #[tauri::command]
@@ -663,10 +772,10 @@ mod tests {
             ).expect("seed legacy db");
         }
 
-        // Open with v3 MemoryDb -> backs up and migrates to v1.
+        // Open with v3 MemoryDb -> backs up and migrates to latest version.
         {
             let db = MemoryDb::open(&db_path).expect("migrate legacy db");
-            assert_eq!(db.schema_version().expect("version"), 1);
+            assert_eq!(db.schema_version().expect("version"), LATEST_SCHEMA_VERSION);
             assert!(backup_path.is_file(), "expected memory.db.bak-v2 backup");
             let mems = db.list_memories_inner().expect("list memories");
             assert_eq!(mems.len(), 1);
@@ -676,6 +785,10 @@ mod tests {
                     .query_row("SELECT COUNT(*) FROM chat_attachments", [], |r| r.get(0))
                     .map_err(|e| e.to_string())?;
                 assert_eq!(count, 0);
+                let audit_count: i64 = conn
+                    .query_row("SELECT COUNT(*) FROM audit_events", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(audit_count, 0);
                 let msg_count: i64 = conn
                     .query_row("SELECT COUNT(*) FROM chat_messages", [], |r| r.get(0))
                     .map_err(|e| e.to_string())?;
@@ -690,7 +803,7 @@ mod tests {
         // Re-opening is idempotent and does not fail or delete backup.
         {
             let db = MemoryDb::open(&db_path).expect("reopen migrated db");
-            assert_eq!(db.schema_version().expect("version"), 1);
+            assert_eq!(db.schema_version().expect("version"), LATEST_SCHEMA_VERSION);
             assert_eq!(
                 std::fs::metadata(&backup_path).expect("backup meta").len(),
                 backup_len_first

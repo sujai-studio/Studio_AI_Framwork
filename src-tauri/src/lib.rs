@@ -1,3 +1,4 @@
+mod audit;
 mod browser;
 mod memory;
 mod ollama;
@@ -20,6 +21,7 @@ pub fn run() {
             let db_path = data_dir.join("memory.db");
             let db = memory::MemoryDb::open(&db_path)
                 .map_err(Box::<dyn std::error::Error>::from)?;
+            let _ = db.with_conn(audit::prune_locked);
             app.manage(db);
             app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
             app.state::<browser::BrowserState>().init_from_data_dir(&data_dir);
@@ -66,6 +68,15 @@ pub fn run() {
             browser::browser_submit,
             browser::browser_download,
             browser::browser_close,
+            browser::browser_list_cookies,
+            browser::browser_delete_cookie,
+            browser::browser_clear_cookies,
+            audit::audit_list,
+            audit::audit_security_summary,
+            audit::audit_set_retention,
+            audit::audit_export,
+            audit::audit_clear,
+            audit::audit_record_ui_decision,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

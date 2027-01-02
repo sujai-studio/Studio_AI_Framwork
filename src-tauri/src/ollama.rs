@@ -3,8 +3,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Notify;
+
+use crate::audit::{extract_host_only, log_event, AuditEventInput};
+use crate::memory::MemoryDb;
 
 const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
 
@@ -136,6 +140,8 @@ pub struct OllamaChatRequest {
     pub keep_alive: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -194,26 +200,76 @@ fn format_connection_error(err: &reqwest::Error, url: &str) -> String {
 }
 
 #[tauri::command]
-pub fn cancel_chat(active_chats: State<ActiveChats>, request_id: String) -> Result<(), String> {
+pub fn cancel_chat(
+    active_chats: State<ActiveChats>,
+    db: State<MemoryDb>,
+    request_id: String,
+) -> Result<(), String> {
     active_chats.cancel(&request_id);
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "model".to_string(),
+            event_type: "model.cancelled".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Cancelled active model request"),
+            ..Default::default()
+        },
+    );
     Ok(())
 }
 
 #[tauri::command]
-pub async fn ollama_list_models(base_url: Option<String>) -> Result<Vec<OllamaModel>, String> {
+pub async fn ollama_list_models(
+    db: State<'_, MemoryDb>,
+    base_url: Option<String>,
+) -> Result<Vec<OllamaModel>, String> {
     let base = normalize_base_url(base_url);
     let url = format!("{base}/api/tags");
+    let host = extract_host_only(&base);
 
     let client = reqwest::Client::new();
     let response = client
         .get(&url)
         .send()
         .await
-        .map_err(|err| format_connection_error(&err, &base))?;
+        .map_err(|err| {
+            let msg = format_connection_error(&err, &base);
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "model".to_string(),
+                    event_type: "model.list_models".to_string(),
+                    actor: "automatic".to_string(),
+                    status: "error".to_string(),
+                    is_local: Some(true),
+                    destination_host: host.clone(),
+                    summary: "Failed to list Ollama models".to_string(),
+                    error_code: Some(if err.is_timeout() { "TIMEOUT" } else { "CONNECT_ERROR" }.to_string()),
+                    ..Default::default()
+                },
+            );
+            msg
+        })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "model".to_string(),
+                event_type: "model.list_models".to_string(),
+                actor: "automatic".to_string(),
+                status: "error".to_string(),
+                is_local: Some(true),
+                destination_host: host,
+                summary: format!("Ollama /api/tags returned HTTP {status}"),
+                error_code: Some(format!("HTTP_{}", status.as_u16())),
+                ..Default::default()
+            },
+        );
         return Err(format!("Ollama returned HTTP {status}: {body}"));
     }
 
@@ -222,16 +278,32 @@ pub async fn ollama_list_models(base_url: Option<String>) -> Result<Vec<OllamaMo
         .await
         .map_err(|err| format!("Invalid response from Ollama /api/tags: {err}"))?;
 
-    Ok(parsed.models.unwrap_or_default())
+    let models = parsed.models.unwrap_or_default();
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "model".to_string(),
+            event_type: "model.list_models".to_string(),
+            actor: "automatic".to_string(),
+            status: "success".to_string(),
+            is_local: Some(true),
+            destination_host: host,
+            summary: format!("Listed {} Ollama model(s)", models.len()),
+            ..Default::default()
+        },
+    );
+    Ok(models)
 }
 
 #[tauri::command]
 pub async fn ollama_chat(
     app: AppHandle,
     active_chats: State<'_, ActiveChats>,
+    db: State<'_, MemoryDb>,
     request: OllamaChatRequest,
     base_url: Option<String>,
 ) -> Result<OllamaChatResult, String> {
+    let started = Instant::now();
     let notify = active_chats.register(&request.request_id);
     let _guard = ActiveChatGuard {
         state: &active_chats,
@@ -239,6 +311,7 @@ pub async fn ollama_chat(
     };
 
     let base = normalize_base_url(base_url);
+    let host = extract_host_only(&base);
     let url = format!("{base}/api/chat");
     let stream_enabled = request.stream.unwrap_or(true);
 
@@ -251,20 +324,72 @@ pub async fn ollama_chat(
         keep_alive: &request.keep_alive,
         options: &request.options,
     };
+    let bytes_sent = serde_json::to_vec(&payload).map(|v| v.len() as i64).unwrap_or(0);
 
     let client = reqwest::Client::new();
     let response = tokio::select! {
         _ = notify.notified() => {
+            log_event(&db, AuditEventInput {
+                category: "model".to_string(),
+                event_type: "model.request".to_string(),
+                actor: "user_direct".to_string(),
+                status: "denied".to_string(),
+                thread_id: request.thread_id.clone(),
+                model: Some(request.model.clone()),
+                is_local: Some(true),
+                destination_host: host.clone(),
+                bytes_sent: Some(bytes_sent),
+                duration_ms: Some(started.elapsed().as_millis() as i64),
+                summary: format!("Cancelled request to {}", request.model),
+                error_code: Some("CANCELLED".to_string()),
+                ..Default::default()
+            });
             return Err("Chat request cancelled.".to_string());
         }
         res = client.post(&url).json(&payload).send() => {
-            res.map_err(|err| format_connection_error(&err, &base))?
+            match res {
+                Ok(r) => r,
+                Err(err) => {
+                    let code = if err.is_timeout() { "TIMEOUT" } else { "CONNECT_ERROR" };
+                    log_event(&db, AuditEventInput {
+                        category: "model".to_string(),
+                        event_type: "model.request".to_string(),
+                        actor: "user_direct".to_string(),
+                        status: "error".to_string(),
+                        thread_id: request.thread_id.clone(),
+                        model: Some(request.model.clone()),
+                        is_local: Some(true),
+                        destination_host: host.clone(),
+                        bytes_sent: Some(bytes_sent),
+                        duration_ms: Some(started.elapsed().as_millis() as i64),
+                        summary: format!("Failed connecting to {}", request.model),
+                        error_code: Some(code.to_string()),
+                        ..Default::default()
+                    });
+                    return Err(format_connection_error(&err, &base));
+                }
+            }
         }
     };
 
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
+        log_event(&db, AuditEventInput {
+            category: "model".to_string(),
+            event_type: "model.request".to_string(),
+            actor: "user_direct".to_string(),
+            status: "error".to_string(),
+            thread_id: request.thread_id.clone(),
+            model: Some(request.model.clone()),
+            is_local: Some(true),
+            destination_host: host.clone(),
+            bytes_sent: Some(bytes_sent),
+            duration_ms: Some(started.elapsed().as_millis() as i64),
+            summary: format!("{} returned HTTP {status}", request.model),
+            error_code: Some(format!("HTTP_{}", status.as_u16())),
+            ..Default::default()
+        });
         return Err(format!("Ollama chat failed with HTTP {status}: {body}"));
     }
 
@@ -315,12 +440,29 @@ pub async fn ollama_chat(
     let mut full_thinking = String::new();
     let mut all_tool_calls: Vec<OllamaToolCall> = Vec::new();
     let mut final_done_reason: Option<String> = None;
+    let mut bytes_received: i64 = 0;
     let mut buffer: Vec<u8> = Vec::new();
     let mut byte_stream = response.bytes_stream();
 
     loop {
         let next_item = tokio::select! {
             _ = notify.notified() => {
+                log_event(&db, AuditEventInput {
+                    category: "model".to_string(),
+                    event_type: "model.request".to_string(),
+                    actor: "user_direct".to_string(),
+                    status: "denied".to_string(),
+                    thread_id: request.thread_id.clone(),
+                    model: Some(request.model.clone()),
+                    is_local: Some(true),
+                    destination_host: host.clone(),
+                    bytes_sent: Some(bytes_sent),
+                    bytes_received: Some(bytes_received),
+                    duration_ms: Some(started.elapsed().as_millis() as i64),
+                    summary: format!("Cancelled stream from {}", request.model),
+                    error_code: Some("CANCELLED".to_string()),
+                    ..Default::default()
+                });
                 return Err("Chat request cancelled.".to_string());
             }
             item = byte_stream.next() => item,
@@ -331,6 +473,7 @@ pub async fn ollama_chat(
         };
 
         let bytes = item.map_err(|err| format!("Stream read error from Ollama: {err}"))?;
+        bytes_received += bytes.len() as i64;
         buffer.extend_from_slice(&bytes);
 
         while let Some(newline_idx) = buffer.iter().position(|&b| b == b'\n') {
@@ -389,6 +532,25 @@ pub async fn ollama_chat(
             let _ = app.emit("ollama://chat-chunk", &event);
         }
     }
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "model".to_string(),
+            event_type: "model.request".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            thread_id: request.thread_id.clone(),
+            model: Some(request.model.clone()),
+            is_local: Some(true),
+            destination_host: host,
+            bytes_sent: Some(bytes_sent),
+            bytes_received: Some(bytes_received),
+            duration_ms: Some(started.elapsed().as_millis() as i64),
+            summary: format!("Completed local request to {}", request.model),
+            ..Default::default()
+        },
+    );
 
     Ok(OllamaChatResult {
         content: full_content,

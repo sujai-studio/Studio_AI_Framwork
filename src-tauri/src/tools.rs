@@ -7,7 +7,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::State;
 
+use crate::audit::{extract_host_only, log_event, AuditEventInput};
 use crate::browser::validate_public_http_url;
+use crate::memory::MemoryDb;
 
 const KEYRING_SERVICE: &str = "com.studioai.app";
 const KEYRING_SEARCH_KEY: &str = "brave_search_api_key";
@@ -153,7 +155,10 @@ fn strip_verbatim_prefix(path: &Path) -> String {
 }
 
 #[tauri::command]
-pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<String>, String> {
+pub async fn pick_allowed_folder(
+    state: State<'_, ToolsState>,
+    db: State<'_, MemoryDb>,
+) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("Choose connected folder for Studio AI")
         .pick_folder()
@@ -167,6 +172,10 @@ pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<
         .map_err(|err| format!("Failed to resolve selected folder: {err}"))?;
 
     let display = strip_verbatim_prefix(&canonical);
+    let short_name = canonical
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "folder".to_string());
     {
         let mut guard = state
             .allowed_folder
@@ -184,11 +193,27 @@ pub async fn pick_allowed_folder(state: State<'_, ToolsState>) -> Result<Option<
         }
     }
 
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.folder_changed".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            target_path: Some(short_name.clone()),
+            summary: format!("Connected folder \"{short_name}\""),
+            ..Default::default()
+        },
+    );
+
     Ok(Some(display))
 }
 
 #[tauri::command]
-pub fn clear_allowed_folder(state: State<ToolsState>) -> Result<(), String> {
+pub fn clear_allowed_folder(
+    state: State<ToolsState>,
+    db: State<MemoryDb>,
+) -> Result<(), String> {
     {
         let mut guard = state
             .allowed_folder
@@ -201,6 +226,17 @@ pub fn clear_allowed_folder(state: State<ToolsState>) -> Result<(), String> {
             let _ = fs::remove_file(cfg);
         }
     }
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.folder_cleared".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: "Disconnected workspace folder".to_string(),
+            ..Default::default()
+        },
+    );
     Ok(())
 }
 
@@ -216,7 +252,9 @@ pub fn get_allowed_folder(state: State<ToolsState>) -> Result<Option<String>, St
 #[tauri::command]
 pub fn list_folder_files(
     state: State<ToolsState>,
+    db: State<MemoryDb>,
     subpath: Option<String>,
+    thread_id: Option<String>,
 ) -> Result<Vec<FileEntry>, String> {
     let root = {
         let guard = state
@@ -228,7 +266,26 @@ pub fn list_folder_files(
         })?
     };
 
-    let target = resolve_safe_path(&root, subpath.as_deref())?;
+    let target = match resolve_safe_path(&root, subpath.as_deref()) {
+        Ok(p) => p,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "file".to_string(),
+                    event_type: "file.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    thread_id,
+                    target_path: subpath,
+                    summary: format!("Blocked folder listing: {err}"),
+                    error_code: Some("TRAVERSAL_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     if !target.is_dir() {
         return Err("Target path is not a directory.".to_string());
     }
@@ -258,11 +315,30 @@ pub fn list_folder_files(
     }
 
     entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+    let rel_sub = subpath.unwrap_or_else(|| ".".to_string());
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.list".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            target_path: Some(rel_sub.clone()),
+            summary: format!("Listed {} item(s) in \"{rel_sub}\"", entries.len()),
+            ..Default::default()
+        },
+    );
     Ok(entries)
 }
 
 #[tauri::command]
-pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String, String> {
+pub fn read_folder_file(
+    state: State<ToolsState>,
+    db: State<MemoryDb>,
+    path: String,
+    thread_id: Option<String>,
+) -> Result<String, String> {
     let root = {
         let guard = state
             .allowed_folder
@@ -273,7 +349,26 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
         })?
     };
 
-    let target = resolve_safe_path(&root, Some(&path))?;
+    let target = match resolve_safe_path(&root, Some(&path)) {
+        Ok(p) => p,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "file".to_string(),
+                    event_type: "file.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    thread_id,
+                    target_path: Some(path),
+                    summary: format!("Blocked file read: {err}"),
+                    error_code: Some("TRAVERSAL_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     if !target.is_file() {
         return Err("Target path is not a file.".to_string());
     }
@@ -294,16 +389,47 @@ pub fn read_folder_file(state: State<ToolsState>, path: String) -> Result<String
     if truncated {
         text.push_str("\n\n[Truncated at 64 KB]");
     }
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.read".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            target_path: Some(path.clone()),
+            bytes_received: Some(slice.len() as i64),
+            summary: format!("Read \"{path}\" ({} bytes)", slice.len()),
+            ..Default::default()
+        },
+    );
     Ok(text)
 }
 
 #[tauri::command]
 pub fn write_folder_file(
     state: State<ToolsState>,
+    db: State<MemoryDb>,
     path: String,
     content: String,
+    thread_id: Option<String>,
 ) -> Result<String, String> {
     if content.len() > MAX_WRITE_BYTES {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "file".to_string(),
+                event_type: "file.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                thread_id,
+                target_path: Some(path),
+                bytes_sent: Some(content.len() as i64),
+                summary: "Blocked write exceeding 2 MB limit".to_string(),
+                error_code: Some("SIZE_LIMIT".to_string()),
+                ..Default::default()
+            },
+        );
         return Err("File content exceeds the 2 MB write limit.".to_string());
     }
 
@@ -317,7 +443,26 @@ pub fn write_folder_file(
         })?
     };
 
-    let target = resolve_safe_write_path(&root, &path)?;
+    let target = match resolve_safe_write_path(&root, &path) {
+        Ok(p) => p,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "file".to_string(),
+                    event_type: "file.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    thread_id,
+                    target_path: Some(path),
+                    summary: format!("Blocked file write: {err}"),
+                    error_code: Some("TRAVERSAL_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     if target.is_dir() {
         return Err("Target path is a directory, not a file.".to_string());
     }
@@ -336,11 +481,30 @@ pub fn write_folder_file(
         .unwrap_or(&target)
         .to_string_lossy()
         .to_string();
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.write".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            target_path: Some(rel.clone()),
+            bytes_sent: Some(content.len() as i64),
+            summary: format!("Wrote \"{rel}\" ({} bytes)", content.len()),
+            ..Default::default()
+        },
+    );
     Ok(format!("Saved \"{rel}\" ({} bytes).", content.len()))
 }
 
 #[tauri::command]
-pub fn delete_folder_file(state: State<ToolsState>, path: String) -> Result<String, String> {
+pub fn delete_folder_file(
+    state: State<ToolsState>,
+    db: State<MemoryDb>,
+    path: String,
+    thread_id: Option<String>,
+) -> Result<String, String> {
     let root = {
         let guard = state
             .allowed_folder
@@ -353,7 +517,26 @@ pub fn delete_folder_file(state: State<ToolsState>, path: String) -> Result<Stri
 
     let canonical_root = fs::canonicalize(&root)
         .map_err(|err| format!("Allowed folder is no longer accessible: {err}"))?;
-    let target = resolve_safe_path(&root, Some(&path))?;
+    let target = match resolve_safe_path(&root, Some(&path)) {
+        Ok(p) => p,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "file".to_string(),
+                    event_type: "file.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    thread_id,
+                    target_path: Some(path),
+                    summary: format!("Blocked file delete: {err}"),
+                    error_code: Some("TRAVERSAL_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     if target == canonical_root {
         return Err("Access denied: cannot delete the root allowed folder.".to_string());
     }
@@ -367,11 +550,24 @@ pub fn delete_folder_file(state: State<ToolsState>, path: String) -> Result<Stri
         .unwrap_or(&target)
         .to_string_lossy()
         .to_string();
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "file".to_string(),
+            event_type: "file.delete".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            target_path: Some(rel.clone()),
+            summary: format!("Deleted \"{rel}\""),
+            ..Default::default()
+        },
+    );
     Ok(format!("Deleted \"{rel}\"."))
 }
 
 #[tauri::command]
-pub fn set_search_api_key(api_key: String) -> Result<(), String> {
+pub fn set_search_api_key(db: State<MemoryDb>, api_key: String) -> Result<(), String> {
     let trimmed = api_key.trim();
     if trimmed.is_empty() {
         return Err("API key cannot be empty.".to_string());
@@ -382,6 +578,17 @@ pub fn set_search_api_key(api_key: String) -> Result<(), String> {
     entry
         .set_password(trimmed)
         .map_err(|err| format!("Failed to save API key to OS keychain: {err}"))?;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "security".to_string(),
+            event_type: "key.set".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: "Saved Brave Search API key in OS keychain".to_string(),
+            ..Default::default()
+        },
+    );
     Ok(())
 }
 
@@ -397,17 +604,34 @@ pub fn has_search_api_key() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn delete_search_api_key() -> Result<(), String> {
+pub fn delete_search_api_key(db: State<MemoryDb>) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_SEARCH_KEY)
         .map_err(|err| format!("Failed to access OS keychain: {err}"))?;
     match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring::Error::NoEntry) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "security".to_string(),
+                    event_type: "key.deleted".to_string(),
+                    actor: "user_direct".to_string(),
+                    status: "success".to_string(),
+                    summary: "Removed Brave Search API key from OS keychain".to_string(),
+                    ..Default::default()
+                },
+            );
+            Ok(())
+        }
         Err(err) => Err(format!("Failed to delete API key from OS keychain: {err}")),
     }
 }
 
 #[tauri::command]
-pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
+pub async fn web_search(
+    db: State<'_, MemoryDb>,
+    query: String,
+    thread_id: Option<String>,
+) -> Result<Vec<WebSearchResult>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Err("Search query cannot be empty.".to_string());
@@ -435,6 +659,23 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         .send()
         .await
         .map_err(|err| {
+            let code = if err.is_timeout() { "TIMEOUT" } else { "CONNECT_ERROR" };
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "network".to_string(),
+                    event_type: "network.web_search".to_string(),
+                    actor: "user_approved".to_string(),
+                    status: "error".to_string(),
+                    thread_id: thread_id.clone(),
+                    is_local: Some(false),
+                    destination_host: Some("api.search.brave.com".to_string()),
+                    bytes_sent: Some(trimmed.len() as i64),
+                    summary: "Brave web search request failed".to_string(),
+                    error_code: Some(code.to_string()),
+                    ..Default::default()
+                },
+            );
             if err.is_timeout() {
                 "Web search timed out after 15 seconds. Check your internet connection and try again."
                     .to_string()
@@ -449,6 +690,23 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "network".to_string(),
+                event_type: "network.web_search".to_string(),
+                actor: "user_approved".to_string(),
+                status: "error".to_string(),
+                thread_id,
+                is_local: Some(false),
+                destination_host: Some("api.search.brave.com".to_string()),
+                bytes_sent: Some(trimmed.len() as i64),
+                bytes_received: Some(body.len() as i64),
+                summary: format!("Brave web search returned HTTP {status}"),
+                error_code: Some(format!("HTTP_{}", status.as_u16())),
+                ..Default::default()
+            },
+        );
         let trimmed_body = body.trim();
         let snippet: String = trimmed_body.chars().take(180).collect();
         if status.as_u16() == 401 || status.as_u16() == 403 {
@@ -469,12 +727,14 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
         });
     }
 
-    let parsed: BraveSearchResponse = response
-        .json()
+    let raw_body = response
+        .bytes()
         .await
         .map_err(|err| format!("Invalid response from Brave Search: {err}"))?;
+    let parsed: BraveSearchResponse = serde_json::from_slice(&raw_body)
+        .map_err(|err| format!("Invalid response from Brave Search: {err}"))?;
 
-    let results = parsed
+    let results: Vec<WebSearchResult> = parsed
         .web
         .and_then(|w| w.results)
         .unwrap_or_default()
@@ -485,6 +745,23 @@ pub async fn web_search(query: String) -> Result<Vec<WebSearchResult>, String> {
             description: item.description.unwrap_or_default(),
         })
         .collect();
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "network".to_string(),
+            event_type: "network.web_search".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            is_local: Some(false),
+            destination_host: Some("api.search.brave.com".to_string()),
+            bytes_sent: Some(trimmed.len() as i64),
+            bytes_received: Some(raw_body.len() as i64),
+            summary: format!("Brave web search returned {} result(s)", results.len()),
+            ..Default::default()
+        },
+    );
 
     Ok(results)
 }
@@ -561,8 +838,31 @@ pub fn check_chrome_available() -> bool {
 }
 
 #[tauri::command]
-pub fn open_in_chrome(url: String) -> Result<String, String> {
-    let validated = validate_chrome_url(&url)?;
+pub fn open_in_chrome(
+    db: State<MemoryDb>,
+    url: String,
+    thread_id: Option<String>,
+) -> Result<String, String> {
+    let validated = match validate_chrome_url(&url) {
+        Ok(u) => u,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "network".to_string(),
+                    event_type: "network.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    thread_id,
+                    destination_host: extract_host_only(&url),
+                    summary: format!("Blocked Chrome URL: {err}"),
+                    error_code: Some("SCHEME_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     let chrome_path = detect_chrome_path().ok_or_else(|| {
         "Google Chrome was not found on this device. Install Google Chrome to use this tool."
             .to_string()
@@ -572,6 +872,24 @@ pub fn open_in_chrome(url: String) -> Result<String, String> {
         .arg(&validated)
         .spawn()
         .map_err(|err| format!("Failed to launch Google Chrome: {err}"))?;
+
+    let host = extract_host_only(&validated);
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: "browser.open_chrome".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            thread_id,
+            destination_host: host.clone(),
+            summary: format!(
+                "Opened {} in Google Chrome",
+                host.as_deref().unwrap_or("URL")
+            ),
+            ..Default::default()
+        },
+    );
 
     Ok(format!("Opened {validated} in Google Chrome."))
 }
@@ -684,11 +1002,84 @@ async fn custom_http_request_inner(
 
 #[tauri::command]
 pub async fn custom_http_request(
+    db: State<'_, MemoryDb>,
     url: String,
     method: String,
     body: Option<String>,
+    thread_id: Option<String>,
+    actor: Option<String>,
 ) -> Result<String, String> {
-    custom_http_request_inner(&url, &method, body.as_deref(), false).await
+    let host = extract_host_only(&url);
+    let actor_label = match actor.as_deref() {
+        Some("user_direct") => "user_direct",
+        _ => "user_approved",
+    };
+    let req_bytes = body.as_deref().map(|b| b.len() as i64).unwrap_or(0);
+    match custom_http_request_inner(&url, &method, body.as_deref(), false).await {
+        Ok(output) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "network".to_string(),
+                    event_type: "network.custom_http".to_string(),
+                    actor: actor_label.to_string(),
+                    status: "success".to_string(),
+                    thread_id,
+                    is_local: Some(false),
+                    destination_host: host.clone(),
+                    bytes_sent: Some(req_bytes),
+                    bytes_received: Some(output.len() as i64),
+                    summary: format!(
+                        "Custom HTTP {} {}",
+                        method.to_ascii_uppercase(),
+                        host.as_deref().unwrap_or("destination")
+                    ),
+                    ..Default::default()
+                },
+            );
+            Ok(output)
+        }
+        Err(err) => {
+            let (status, code) = if err.contains("Blocked") {
+                ("blocked", "SSRF_BLOCKED")
+            } else if err.contains("Redirect blocked") {
+                ("blocked", "REDIRECT_BLOCKED")
+            } else if err.contains("timed out") {
+                ("error", "TIMEOUT")
+            } else if err.contains("exceeds the 256 KB") {
+                ("blocked", "SIZE_LIMIT")
+            } else {
+                ("error", "HTTP_ERROR")
+            };
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "network".to_string(),
+                    event_type: if status == "blocked" {
+                        "network.blocked"
+                    } else {
+                        "network.custom_http"
+                    }
+                    .to_string(),
+                    actor: if status == "blocked" {
+                        "policy_blocked"
+                    } else {
+                        actor_label
+                    }
+                    .to_string(),
+                    status: status.to_string(),
+                    thread_id,
+                    is_local: Some(false),
+                    destination_host: host,
+                    bytes_sent: Some(req_bytes),
+                    summary: format!("Custom HTTP {} failed: {err}", method.to_ascii_uppercase()),
+                    error_code: Some(code.to_string()),
+                    ..Default::default()
+                },
+            );
+            Err(err)
+        }
+    }
 }
 
 #[cfg(test)]

@@ -13,6 +13,9 @@ use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::audit::{extract_host_only, log_event, AuditEventInput};
+use crate::memory::MemoryDb;
+
 const CDP_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_TEXT_CHARS: usize = 6_000;
 const MAX_ELEMENTS: usize = 40;
@@ -38,6 +41,27 @@ pub struct BrowserTabInfo {
     pub id: String,
     pub title: String,
     pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserCookieInfo {
+    pub name: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: String,
+    pub expires_ms: Option<i64>,
+    pub session: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserCookiesResult {
+    pub cookies: Vec<BrowserCookieInfo>,
+    pub profile_exists: bool,
+    pub browser_running: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -672,11 +696,30 @@ pub fn browser_stop(state: State<'_, BrowserState>) {
 #[tauri::command]
 pub async fn browser_open(
     state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
     url: String,
     expected_url: Option<String>,
     expected_snapshot_id: Option<String>,
 ) -> Result<BrowserPageResult, String> {
-    let validated = validate_public_http_url(&url, cfg!(test))?;
+    let validated = match validate_public_http_url(&url, cfg!(test)) {
+        Ok(u) => u,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "browser".to_string(),
+                    event_type: "browser.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    destination_host: extract_host_only(&url),
+                    summary: format!("Blocked browser_open: {err}"),
+                    error_code: Some("SSRF_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     ensure_session(&state).await?;
     let mut guard = state.session.lock().await;
     let session = guard.as_mut().ok_or_else(|| "Browser session unavailable.".to_string())?;
@@ -695,19 +738,35 @@ pub async fn browser_open(
     .await?;
     tokio::time::sleep(Duration::from_millis(800)).await;
 
-    capture_page_snapshot(
+    let res = capture_page_snapshot(
         session,
         "browser_open",
         &state.cancel_notify,
         true,
         format!("Opened {validated}."),
     )
-    .await
+    .await;
+    let host = extract_host_only(&validated);
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: if res.is_ok() { "browser.action" } else { "browser.blocked" }.to_string(),
+            actor: if res.is_ok() { "user_approved" } else { "policy_blocked" }.to_string(),
+            status: if res.is_ok() { "success" } else { "blocked" }.to_string(),
+            destination_host: host.clone(),
+            summary: format!("browser_open {}", host.as_deref().unwrap_or("page")),
+            error_code: res.as_ref().err().map(|_| "REDIRECT_BLOCKED".to_string()),
+            ..Default::default()
+        },
+    );
+    res
 }
 
 #[tauri::command]
 pub async fn browser_search(
     state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
     query: String,
 ) -> Result<BrowserPageResult, String> {
     let trimmed = query.trim();
@@ -732,14 +791,27 @@ pub async fn browser_search(
     .await?;
     tokio::time::sleep(Duration::from_millis(900)).await;
 
-    capture_page_snapshot(
+    let res = capture_page_snapshot(
         session,
         "browser_search",
         &state.cancel_notify,
         true,
         format!("Searched web for \"{trimmed}\"."),
     )
-    .await
+    .await;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: if res.is_ok() { "browser.action" } else { "browser.blocked" }.to_string(),
+            actor: if res.is_ok() { "user_approved" } else { "policy_blocked" }.to_string(),
+            status: if res.is_ok() { "success" } else { "error" }.to_string(),
+            destination_host: Some("html.duckduckgo.com".to_string()),
+            summary: "browser_search on html.duckduckgo.com".to_string(),
+            ..Default::default()
+        },
+    );
+    res
 }
 
 #[tauri::command]
@@ -841,6 +913,7 @@ pub async fn browser_click(
 #[tauri::command]
 pub async fn browser_type(
     state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
     element_id: String,
     text: String,
     expected_url: Option<String>,
@@ -856,6 +929,19 @@ pub async fn browser_type(
     )?;
 
     if session.element_sensitive.get(&element_id).copied().unwrap_or(false) {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "browser".to_string(),
+                event_type: "browser.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                destination_host: extract_host_only(&session.last_url),
+                summary: "Blocked typing into sensitive field (password/payment/OTP)".to_string(),
+                error_code: Some("SENSITIVE_FORM".to_string()),
+                ..Default::default()
+            },
+        );
         return Err(
             "Sensitive field detected (password, payment, or OTP). Please type it directly in the browser window."
                 .to_string(),
@@ -881,6 +967,19 @@ pub async fn browser_type(
         .to_string();
 
     if outcome == "sensitive" {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "browser".to_string(),
+                event_type: "browser.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                destination_host: extract_host_only(&session.last_url),
+                summary: "Blocked typing into password field".to_string(),
+                error_code: Some("SENSITIVE_FORM".to_string()),
+                ..Default::default()
+            },
+        );
         return Err(
             "Password field detected. Please enter passwords directly in the browser window."
                 .to_string(),
@@ -889,6 +988,19 @@ pub async fn browser_type(
     if outcome != "ok" {
         return Err(format!("STALE_TARGET: Element \"{element_id}\" was not found."));
     }
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: "browser.action".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            destination_host: extract_host_only(&session.last_url),
+            summary: format!("browser_type into \"{element_id}\" (text not logged)"),
+            ..Default::default()
+        },
+    );
 
     capture_page_snapshot(
         session,
@@ -1083,6 +1195,7 @@ pub async fn browser_extract_data(
 #[tauri::command]
 pub async fn browser_submit(
     state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
     element_id: Option<String>,
     expected_url: Option<String>,
     expected_snapshot_id: Option<String>,
@@ -1106,6 +1219,19 @@ pub async fn browser_submit(
     .unwrap_or(false);
 
     if has_sensitive {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "browser".to_string(),
+                event_type: "browser.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                destination_host: extract_host_only(&session.last_url),
+                summary: "Blocked form submission on sensitive form or CAPTCHA".to_string(),
+                error_code: Some("SENSITIVE_FORM".to_string()),
+                ..Default::default()
+            },
+        );
         return Err(
             "Sensitive form or CAPTCHA detected. Please review and submit it yourself in the browser window."
                 .to_string(),
@@ -1135,6 +1261,19 @@ pub async fn browser_submit(
     }
     tokio::time::sleep(Duration::from_millis(800)).await;
 
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: "browser.action".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            destination_host: extract_host_only(&session.last_url),
+            summary: "Submitted form in isolated browser".to_string(),
+            ..Default::default()
+        },
+    );
+
     capture_page_snapshot(
         session,
         "browser_submit",
@@ -1148,11 +1287,30 @@ pub async fn browser_submit(
 #[tauri::command]
 pub async fn browser_download(
     state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
     url: String,
     expected_url: Option<String>,
     expected_snapshot_id: Option<String>,
 ) -> Result<String, String> {
-    let validated = validate_public_http_url(&url, cfg!(test))?;
+    let validated = match validate_public_http_url(&url, cfg!(test)) {
+        Ok(u) => u,
+        Err(err) => {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "browser".to_string(),
+                    event_type: "browser.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    destination_host: extract_host_only(&url),
+                    summary: format!("Blocked browser_download: {err}"),
+                    error_code: Some("SSRF_BLOCKED".to_string()),
+                    ..Default::default()
+                },
+            );
+            return Err(err);
+        }
+    };
     {
         let guard = state.session.lock().await;
         if let Some(session) = guard.as_ref() {
@@ -1198,6 +1356,19 @@ pub async fn browser_download(
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| format!("Download stream error: {e}"))?;
         if bytes.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
+            log_event(
+                &db,
+                AuditEventInput {
+                    category: "browser".to_string(),
+                    event_type: "browser.blocked".to_string(),
+                    actor: "policy_blocked".to_string(),
+                    status: "blocked".to_string(),
+                    destination_host: extract_host_only(&final_url),
+                    summary: "Aborted browser download exceeding 25 MB limit".to_string(),
+                    error_code: Some("SIZE_LIMIT".to_string()),
+                    ..Default::default()
+                },
+            );
             return Err("Download aborted: file exceeds 25 MB safety limit.".to_string());
         }
         bytes.extend_from_slice(&chunk);
@@ -1216,6 +1387,22 @@ pub async fn browser_download(
     let target_path = target_dir.join(&file_name);
     fs::write(&target_path, &bytes).map_err(|e| format!("Failed to save download: {e}"))?;
 
+    let host = extract_host_only(&final_url);
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "browser".to_string(),
+            event_type: "browser.download".to_string(),
+            actor: "user_approved".to_string(),
+            status: "success".to_string(),
+            destination_host: host.clone(),
+            target_path: Some(file_name.clone()),
+            bytes_received: Some(bytes.len() as i64),
+            summary: format!("Downloaded \"{file_name}\" ({} bytes)", bytes.len()),
+            ..Default::default()
+        },
+    );
+
     Ok(format!(
         "Downloaded {} bytes to {}.",
         bytes.len(),
@@ -1224,14 +1411,318 @@ pub async fn browser_download(
 }
 
 #[tauri::command]
-pub async fn browser_close(state: State<'_, BrowserState>) -> Result<String, String> {
+pub async fn browser_close(
+    state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
+) -> Result<String, String> {
     let mut guard = state.session.lock().await;
     if let Some(mut session) = guard.take() {
         let _ = session.child.kill();
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "browser".to_string(),
+                event_type: "browser.action".to_string(),
+                actor: "user_direct".to_string(),
+                status: "success".to_string(),
+                summary: "Closed isolated Studio AI browser session".to_string(),
+                ..Default::default()
+            },
+        );
         Ok("Closed Studio AI browser session.".to_string())
     } else {
         Ok("Browser session was already closed.".to_string())
     }
+}
+
+fn find_isolated_cookies_db(profile_dir: &Path) -> Option<PathBuf> {
+    let candidates = [
+        profile_dir.join("Default").join("Network").join("Cookies"),
+        profile_dir.join("Default").join("Cookies"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Convert Chromium's `expires_utc` (microseconds since 1601-01-01 UTC) to Unix ms.
+fn chromium_expires_to_unix_ms(expires_utc: i64) -> Option<i64> {
+    if expires_utc <= 0 {
+        return None;
+    }
+    const WINDOWS_TO_UNIX_EPOCH_US: i64 = 11_644_473_600_000_000;
+    let unix_us = expires_utc.checked_sub(WINDOWS_TO_UNIX_EPOCH_US)?;
+    if unix_us <= 0 {
+        None
+    } else {
+        Some(unix_us / 1_000)
+    }
+}
+
+fn same_site_label(raw: i64) -> String {
+    match raw {
+        0 => "None".to_string(),
+        1 => "Lax".to_string(),
+        2 => "Strict".to_string(),
+        _ => "Unspecified".to_string(),
+    }
+}
+
+/// Read cookie metadata ONLY (never `value` or `encrypted_value`) from the closed isolated DB.
+fn read_cookies_metadata_from_sqlite(cookies_db: &Path) -> Result<Vec<BrowserCookieInfo>, String> {
+    let temp_copy = std::env::temp_dir().join(format!(
+        "studio_ai_cookies_ro_{}.db",
+        std::process::id()
+    ));
+    fs::copy(cookies_db, &temp_copy)
+        .map_err(|e| format!("Failed to inspect isolated cookie store: {e}"))?;
+
+    let result = (|| -> Result<Vec<BrowserCookieInfo>, String> {
+        let conn = rusqlite::Connection::open_with_flags(
+            &temp_copy,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(|e| format!("Failed to open isolated cookie store: {e}"))?;
+
+        let mut stmt = conn
+            .prepare(
+                "SELECT name, host_key, path, is_secure, is_httponly, samesite, expires_utc
+                 FROM cookies
+                 ORDER BY host_key ASC, name ASC",
+            )
+            .map_err(|e| format!("Failed to read cookie metadata: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let is_secure: i64 = row.get(3)?;
+                let is_httponly: i64 = row.get(4)?;
+                let samesite: i64 = row.get(5)?;
+                let expires_utc: i64 = row.get(6)?;
+                let expires_ms = chromium_expires_to_unix_ms(expires_utc);
+                Ok(BrowserCookieInfo {
+                    name: row.get(0)?,
+                    domain: row.get(1)?,
+                    path: row.get(2)?,
+                    secure: is_secure != 0,
+                    http_only: is_httponly != 0,
+                    same_site: same_site_label(samesite),
+                    expires_ms,
+                    session: expires_ms.is_none(),
+                })
+            })
+            .map_err(|e| format!("Failed to query cookie metadata: {e}"))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("Failed to read cookie row: {e}"))?);
+        }
+        Ok(out)
+    })();
+
+    let _ = fs::remove_file(&temp_copy);
+    result
+}
+
+#[tauri::command]
+pub async fn browser_list_cookies(
+    state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
+) -> Result<BrowserCookiesResult, String> {
+    let profile_dir = state.get_profile_dir()?;
+    let profile_exists = profile_dir.is_dir();
+
+    // If the isolated browser is actively running, inspect via CDP and immediately drop `value`.
+    let active_ws = {
+        let mut guard = state.session.lock().await;
+        if let Some(session) = guard.as_mut() {
+            if session.child.try_wait().ok().flatten().is_none() {
+                Some(session.active_ws_url.clone())
+            } else {
+                *guard = None;
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    if let Some(ws_url) = active_ws {
+        let res = cdp_send(&ws_url, "Network.getAllCookies", json!({}), &state.cancel_notify).await?;
+        let mut cookies = Vec::new();
+        if let Some(arr) = res.get("cookies").and_then(|v| v.as_array()) {
+            for item in arr {
+                let expires_sec = item.get("expires").and_then(|v| v.as_f64()).unwrap_or(-1.0);
+                let session = item
+                    .get("session")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(expires_sec <= 0.0);
+                let expires_ms = if !session && expires_sec > 0.0 {
+                    Some((expires_sec * 1000.0) as i64)
+                } else {
+                    None
+                };
+                cookies.push(BrowserCookieInfo {
+                    name: item.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    domain: item.get("domain").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    path: item.get("path").and_then(|v| v.as_str()).unwrap_or("/").to_string(),
+                    secure: item.get("secure").and_then(|v| v.as_bool()).unwrap_or(false),
+                    http_only: item.get("httpOnly").and_then(|v| v.as_bool()).unwrap_or(false),
+                    same_site: item
+                        .get("sameSite")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Unspecified")
+                        .to_string(),
+                    expires_ms,
+                    session,
+                });
+            }
+        }
+        cookies.sort_by(|a, b| a.domain.cmp(&b.domain).then_with(|| a.name.cmp(&b.name)));
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "security".to_string(),
+                event_type: "cookies.inspected".to_string(),
+                actor: "user_direct".to_string(),
+                status: "success".to_string(),
+                summary: format!(
+                    "Inspected {} cookie(s) from isolated browser profile (values hidden)",
+                    cookies.len()
+                ),
+                ..Default::default()
+            },
+        );
+        return Ok(BrowserCookiesResult {
+            cookies,
+            profile_exists: true,
+            browser_running: true,
+        });
+    }
+
+    if let Some(cookies_db) = find_isolated_cookies_db(&profile_dir) {
+        let cookies = read_cookies_metadata_from_sqlite(&cookies_db)?;
+        return Ok(BrowserCookiesResult {
+            cookies,
+            profile_exists: true,
+            browser_running: false,
+        });
+    }
+
+    Ok(BrowserCookiesResult {
+        cookies: Vec::new(),
+        profile_exists,
+        browser_running: false,
+    })
+}
+
+#[tauri::command]
+pub async fn browser_delete_cookie(
+    state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
+    name: String,
+    domain: String,
+    path: String,
+) -> Result<String, String> {
+    let active_ws = {
+        let mut guard = state.session.lock().await;
+        if let Some(session) = guard.as_mut() {
+            if session.child.try_wait().ok().flatten().is_none() {
+                Some(session.active_ws_url.clone())
+            } else {
+                *guard = None;
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    if let Some(ws_url) = active_ws {
+        cdp_send(
+            &ws_url,
+            "Network.deleteCookies",
+            json!({ "name": name, "domain": domain, "path": path }),
+            &state.cancel_notify,
+        )
+        .await?;
+    } else {
+        let profile_dir = state.get_profile_dir()?;
+        if let Some(cookies_db) = find_isolated_cookies_db(&profile_dir) {
+            let conn = rusqlite::Connection::open(&cookies_db)
+                .map_err(|e| format!("Failed to open isolated cookie store: {e}"))?;
+            conn.execute(
+                "DELETE FROM cookies WHERE name = ?1 AND host_key = ?2 AND path = ?3",
+                rusqlite::params![name, domain, path],
+            )
+            .map_err(|e| format!("Failed to delete cookie: {e}"))?;
+        }
+    }
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "security".to_string(),
+            event_type: "cookies.deleted".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            destination_host: extract_host_only(&domain),
+            summary: format!("Deleted cookie \"{name}\" from isolated browser profile"),
+            ..Default::default()
+        },
+    );
+
+    Ok(format!("Deleted cookie \"{name}\" for {domain}."))
+}
+
+#[tauri::command]
+pub async fn browser_clear_cookies(
+    state: State<'_, BrowserState>,
+    db: State<'_, MemoryDb>,
+) -> Result<String, String> {
+    let active_ws = {
+        let mut guard = state.session.lock().await;
+        if let Some(session) = guard.as_mut() {
+            if session.child.try_wait().ok().flatten().is_none() {
+                Some(session.active_ws_url.clone())
+            } else {
+                *guard = None;
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    if let Some(ws_url) = active_ws {
+        cdp_send(
+            &ws_url,
+            "Network.clearBrowserCookies",
+            json!({}),
+            &state.cancel_notify,
+        )
+        .await?;
+    } else {
+        let profile_dir = state.get_profile_dir()?;
+        if let Some(cookies_db) = find_isolated_cookies_db(&profile_dir) {
+            if let Ok(conn) = rusqlite::Connection::open(&cookies_db) {
+                let _ = conn.execute("DELETE FROM cookies", []);
+            } else {
+                let _ = fs::remove_file(&cookies_db);
+            }
+        }
+    }
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "security".to_string(),
+            event_type: "cookies.cleared".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: "Cleared all cookies from isolated browser profile".to_string(),
+            ..Default::default()
+        },
+    );
+
+    Ok("Cleared all cookies from Studio AI's isolated browser profile.".to_string())
 }
 
 #[cfg(test)]
@@ -1259,5 +1750,43 @@ mod tests {
     fn sanitize_filename_strips_path_traversal() {
         assert_eq!(sanitize_filename("../../evil file?.txt"), "evil_file_.txt");
         assert_eq!(sanitize_filename("..."), "download.bin");
+    }
+
+    #[test]
+    fn cookie_sqlite_reader_returns_metadata_only() {
+        let path = std::env::temp_dir().join(format!(
+            "studio_ai_cookie_unit_{}.db",
+            std::process::id()
+        ));
+        {
+            let conn = rusqlite::Connection::open(&path).expect("create fake cookies db");
+            conn.execute_batch(
+                "CREATE TABLE cookies (
+                    name TEXT, host_key TEXT, path TEXT, value TEXT,
+                    encrypted_value BLOB, is_secure INTEGER, is_httponly INTEGER,
+                    samesite INTEGER, expires_utc INTEGER
+                );
+                INSERT INTO cookies VALUES (
+                    'ddg_prefs', '.duckduckgo.com', '/', 'SECRET_VALUE',
+                    X'DEADBEEF', 1, 1, 1, 13443235200000000
+                );",
+            )
+            .expect("seed cookie row");
+        }
+
+        let cookies = read_cookies_metadata_from_sqlite(&path).expect("read metadata");
+        assert_eq!(cookies.len(), 1);
+        assert_eq!(cookies[0].name, "ddg_prefs");
+        assert_eq!(cookies[0].domain, ".duckduckgo.com");
+        assert!(cookies[0].secure);
+        assert!(cookies[0].http_only);
+        assert_eq!(cookies[0].same_site, "Lax");
+        assert!(!cookies[0].session);
+
+        let serialized = serde_json::to_string(&cookies[0]).expect("serialize cookie");
+        assert!(!serialized.contains("SECRET_VALUE"));
+        assert!(!serialized.contains("value"));
+
+        let _ = fs::remove_file(&path);
     }
 }
