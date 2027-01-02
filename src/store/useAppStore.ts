@@ -21,6 +21,19 @@ const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
 const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
 const THEME_KEY = 'studio-ai.theme.v2';
 const BROWSER_MAX_STEPS_KEY = 'studio-ai.browser-max-steps.v1';
+const TTS_VOICE_KEY = 'studio-ai.tts-voice.v3';
+
+function loadTtsVoiceId(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(TTS_VOICE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 function loadBrowserMaxSteps(): number {
   if (typeof window === 'undefined') {
@@ -146,6 +159,7 @@ export interface AppState {
   userName: string;
   hasPromptedName: boolean;
   browserMaxSteps: number;
+  ttsVoiceId: string | null;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -165,6 +179,7 @@ export interface AppState {
   toggleEasyReadingFont: () => void;
   setUserName: (name: string) => void;
   setBrowserMaxSteps: (steps: number) => void;
+  setTtsVoiceId: (voiceId: string | null) => void;
   dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
@@ -190,6 +205,7 @@ export const useAppStore = create<AppState>()((set) => ({
   userName: loadUserName(),
   hasPromptedName: loadNamePrompted(),
   browserMaxSteps: loadBrowserMaxSteps(),
+  ttsVoiceId: loadTtsVoiceId(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
@@ -265,6 +281,21 @@ export const useAppStore = create<AppState>()((set) => ({
     const clamped = Math.min(50, Math.max(1, Math.round(steps)));
     saveBrowserMaxSteps(clamped);
     set({ browserMaxSteps: clamped });
+  },
+  setTtsVoiceId: (voiceId) => {
+    const clean = voiceId && voiceId.trim() ? voiceId.trim() : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (clean) {
+          window.localStorage.setItem(TTS_VOICE_KEY, clean);
+        } else {
+          window.localStorage.removeItem(TTS_VOICE_KEY);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ ttsVoiceId: clean });
   },
   setUserName: (rawName) => {
     const userName = rawName.trim();

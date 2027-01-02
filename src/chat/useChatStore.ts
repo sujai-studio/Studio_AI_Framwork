@@ -1157,12 +1157,6 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
               if (currentOrb.state !== 'speaking') {
                 currentOrb.setState('speaking');
               }
-              const intensity = Math.min(1, 0.25 + chunk.delta.length * 0.08);
-              currentOrb.setAudioBands({
-                low: intensity * 0.7,
-                mid: intensity,
-                high: Math.min(1, intensity * 0.85),
-              });
             }
 
             if (chunk.delta.length > 0 || chunk.thinking_delta.length > 0) {

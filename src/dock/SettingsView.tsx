@@ -4,7 +4,11 @@ import {
   attachmentGcOrphans,
   attachmentStorageStats,
   formatAttachmentSize,
+  listWindowsVoices,
+  speakReplyText,
+  stopSpeakingReply,
   type AttachmentStorageStats,
+  type WindowsVoiceList,
 } from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
@@ -53,11 +57,24 @@ export function SettingsView(): ReactElement {
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
   const [attStats, setAttStats] = useState<AttachmentStorageStats | null>(null);
+  const [voiceList, setVoiceList] = useState<WindowsVoiceList | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isTestingVoice, setIsTestingVoice] = useState(false);
+
+  const ttsVoiceId = useAppStore((s) => s.ttsVoiceId);
+  const setTtsVoiceId = useAppStore((s) => s.setTtsVoiceId);
+  const setOrbState = useOrbStore((s) => s.setState);
+  const setAudioBands = useOrbStore((s) => s.setAudioBands);
 
   useEffect(() => {
     void attachmentStorageStats()
       .then((s) => {
         setAttStats(s);
+      })
+      .catch(() => undefined);
+    void listWindowsVoices()
+      .then((vl) => {
+        setVoiceList(vl);
       })
       .catch(() => undefined);
   }, []);
@@ -359,6 +376,93 @@ export function SettingsView(): ReactElement {
                 <span className="v2-setting-switch__thumb" aria-hidden="true" />
               </button>
             </div>
+          </div>
+        </section>
+
+        {/* Voice (Windows Only) */}
+        <section className="v2-settings-section" aria-labelledby="section-voice">
+          <h2 id="section-voice" className="v2-settings-section__label">
+            Voice (Windows Only)
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <label htmlFor="tts-voice-select" className="v2-settings-row__title">
+                  Read-aloud voice
+                </label>
+                <span className="v2-settings-row__desc">
+                  Uses installed Windows voices only (no Piper or external TTS downloads). Audio
+                  levels drive the orb in real time.
+                </span>
+              </div>
+              <div className="v2-settings-name-row">
+                <select
+                  id="tts-voice-select"
+                  className="v2-settings-input"
+                  value={ttsVoiceId ?? ''}
+                  onChange={(event) => {
+                    setTtsVoiceId(event.target.value || null);
+                  }}
+                >
+                  <option value="">Auto (English OneCore / default)</option>
+                  {(voiceList?.voices ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.language}, {v.engine})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="v2-settings-btn"
+                  onClick={() => {
+                    if (isTestingVoice) {
+                      stopSpeakingReply();
+                      setIsTestingVoice(false);
+                      setAudioBands({ low: 0, mid: 0, high: 0 });
+                      setOrbState('idle');
+                      return;
+                    }
+                    setVoiceError(null);
+                    const ok = speakReplyText('Studio AI is using real Windows speech audio.', {
+                      voiceId: ttsVoiceId,
+                      onBands: setAudioBands,
+                      onStart: () => {
+                        setIsTestingVoice(true);
+                        setOrbState('speaking');
+                      },
+                      onEnd: () => {
+                        setIsTestingVoice(false);
+                        setAudioBands({ low: 0, mid: 0, high: 0 });
+                        setOrbState('idle');
+                      },
+                      onError: (msg) => {
+                        setIsTestingVoice(false);
+                        setAudioBands({ low: 0, mid: 0, high: 0 });
+                        setOrbState('idle');
+                        setVoiceError(msg ?? 'Voice playback failed.');
+                      },
+                    });
+                    if (!ok) {
+                      setVoiceError('Text-to-speech is not available in this environment.');
+                    }
+                  }}
+                >
+                  {isTestingVoice ? 'Stop' : 'Test voice'}
+                </button>
+              </div>
+            </div>
+
+            {voiceList && !voiceList.hasTamilVoice && voiceList.tamilNotice && (
+              <div className="v2-settings-row">
+                <StatusBanner variant="warning" message={voiceList.tamilNotice} />
+              </div>
+            )}
+
+            {voiceError && (
+              <div className="v2-settings-row">
+                <StatusBanner variant="error" message={voiceError} />
+              </div>
+            )}
           </div>
         </section>
 

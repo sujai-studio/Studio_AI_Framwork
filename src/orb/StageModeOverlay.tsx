@@ -1,5 +1,6 @@
 import { Square, X } from 'lucide-react';
 import { useEffect, useMemo, type ReactElement } from 'react';
+import { stopSpeakingReply } from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
@@ -21,6 +22,8 @@ export function StageModeOverlay(): ReactElement | null {
   const audioBands = useOrbStore((s) => s.audioBands);
   const customOrbColor = useOrbStore((s) => s.customOrbColor);
   const reducedMotionOverride = useOrbStore((s) => s.reducedMotionOverride);
+  const setAudioBands = useOrbStore((s) => s.setAudioBands);
+  const setOrbState = useOrbStore((s) => s.setState);
 
   const activeAgentForModel = useAgentStore(
     (s) => s.agents.find((a) => a.id === s.activeAgentId) ?? s.agents[0],
@@ -38,6 +41,11 @@ export function StageModeOverlay(): ReactElement | null {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        stopSpeakingReply();
+        setAudioBands({ low: 0, mid: 0, high: 0 });
+        if (!isStreaming) {
+          setOrbState('idle');
+        }
         setOpen(false);
       }
     };
@@ -45,7 +53,7 @@ export function StageModeOverlay(): ReactElement | null {
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, setOpen]);
+  }, [isOpen, isStreaming, setAudioBands, setOpen, setOrbState]);
 
   if (!isOpen) {
     return null;
@@ -100,10 +108,14 @@ export function StageModeOverlay(): ReactElement | null {
         <button
           type="button"
           className="v2-stage-mode__btn v2-stage-mode__btn--primary"
-          disabled={!isStreaming}
+          disabled={!isStreaming && orbState !== 'speaking'}
           onClick={() => {
+            stopSpeakingReply();
+            setAudioBands({ low: 0, mid: 0, high: 0 });
             if (isStreaming) {
               stopStreaming();
+            } else {
+              setOrbState('idle');
             }
             setOpen(false);
           }}

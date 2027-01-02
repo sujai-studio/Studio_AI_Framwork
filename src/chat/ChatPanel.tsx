@@ -131,6 +131,7 @@ export function ChatPanel(): ReactElement {
   const setActiveView = useAppStore((state) => state.setActiveView);
   const setStageModeOpen = useAppStore((state) => state.setStageModeOpen);
   const cloudConsentByProvider = useAppStore((state) => state.cloudConsentByProvider);
+  const ttsVoiceId = useAppStore((state) => state.ttsVoiceId);
 
   const agents = useAgentStore((state) => state.agents);
   const activeAgentId = useAgentStore((state) => state.activeAgentId);
@@ -421,25 +422,36 @@ export function ChatPanel(): ReactElement {
     if (speakingMsgId === msgId) {
       stopSpeakingReply();
       setSpeakingMsgId(null);
+      setAudioBands({ low: 0, mid: 0, high: 0 });
       if (!isStreaming) {
         setOrbState('idle');
       }
       return;
     }
 
+    setVoiceNote(null);
     const started = speakReplyText(content, {
+      voiceId: ttsVoiceId,
+      onBands: (bands) => {
+        setAudioBands(bands);
+      },
       onStart: () => {
         setSpeakingMsgId(msgId);
         setOrbState('speaking');
       },
       onEnd: () => {
         setSpeakingMsgId(null);
+        setAudioBands({ low: 0, mid: 0, high: 0 });
         if (!isStreaming) {
           setOrbState('idle');
         }
       },
-      onError: () => {
+      onError: (message) => {
         setSpeakingMsgId(null);
+        setAudioBands({ low: 0, mid: 0, high: 0 });
+        if (message) {
+          setVoiceNote(message);
+        }
         if (!isStreaming) {
           setOrbState('idle');
         }

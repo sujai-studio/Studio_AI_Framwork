@@ -109,12 +109,23 @@ export {
 } from './memory';
 export type { MemoryRecord } from './memory';
 export {
+  cancelWindowsTts,
+  extractAudioBands,
   getVoiceCapabilities,
+  listWindowsVoices,
+  playWavWithOrbSync,
   speakReplyText,
   startMicAudioMonitor,
   stopSpeakingReply,
+  synthesizeWindowsSpeech,
 } from './voice';
-export type { MicAudioMonitorHandle, VoiceCapabilities } from './voice';
+export type {
+  MicAudioMonitorHandle,
+  TtsAudioResult,
+  VoiceCapabilities,
+  WindowsVoiceInfo,
+  WindowsVoiceList,
+} from './voice';
 export {
   chatWithProvider,
   deleteProviderKey,

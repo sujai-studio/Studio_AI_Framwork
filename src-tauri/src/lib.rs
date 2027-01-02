@@ -5,6 +5,7 @@ mod memory;
 mod ollama;
 mod providers;
 mod tools;
+mod voice;
 
 use tauri::Manager;
 
@@ -15,6 +16,7 @@ pub fn run() {
         .manage(tools::ToolsState::default())
         .manage(browser::BrowserState::default())
         .manage(attachments::AttachmentsState::default())
+        .manage(voice::VoiceState::default())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -91,6 +93,9 @@ pub fn run() {
             attachments::attachment_storage_stats,
             attachments::attachment_commit_to_message,
             attachments::attachment_list_for_message,
+            voice::voice_list_windows_voices,
+            voice::voice_synthesize_windows,
+            voice::voice_cancel_tts,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,
