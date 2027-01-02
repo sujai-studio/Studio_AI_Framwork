@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../adapters';
 import { useCustomToolsStore } from '../registry';
 import { buildSystemPrompt } from './systemPrompt';
-import { runCustomToolAction, toolRequiresApproval } from './toolRunner';
+import { executeStudioTool, runCustomToolAction, toolRequiresApproval } from './toolRunner';
 
 describe('toolRunner safety & Rust custom HTTP delegation', () => {
   beforeEach(() => {
@@ -84,5 +84,21 @@ describe('toolRunner safety & Rust custom HTTP delegation', () => {
     expect(prompt).not.toContain('You cannot edit or delete files');
     expect(prompt).toContain('create, edit, or delete files inside the connected folder');
     expect(prompt).toContain('Approve');
+  });
+
+  it('rejects write_file and delete_file without a Rust single-use approval token', async () => {
+    const writeSpy = vi.spyOn(adapters, 'writeFolderFile');
+    const delSpy = vi.spyOn(adapters, 'deleteFolderFile');
+
+    await expect(
+      executeStudioTool('write_file', { path: 'a.txt', content: 'hi' }, { activeModel: 'm' }),
+    ).rejects.toThrow(/single-use approval token/i);
+
+    await expect(
+      executeStudioTool('delete_file', { path: 'a.txt' }, { activeModel: 'm' }),
+    ).rejects.toThrow(/single-use approval token/i);
+
+    expect(writeSpy).not.toHaveBeenCalled();
+    expect(delSpy).not.toHaveBeenCalled();
   });
 });

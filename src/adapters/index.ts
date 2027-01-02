@@ -77,6 +77,7 @@ export {
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
+  issueFileApprovalToken,
   listFolderFiles,
   openInChrome,
   pickAllowedFolder,

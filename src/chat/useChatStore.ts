@@ -16,6 +16,7 @@ import {
   checkChromeAvailable,
   getAllowedFolder,
   hasSearchApiKey,
+  issueFileApprovalToken,
   isTauriRuntime,
   searchMemories,
   type ChatMessageRecord,
@@ -1175,9 +1176,19 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           });
 
           try {
+            let fileApprovalToken: string | undefined;
+            if (toolName === 'write_file') {
+              const targetPath = typeof args.path === 'string' ? args.path : '';
+              const targetContent = typeof args.content === 'string' ? args.content : '';
+              fileApprovalToken = await issueFileApprovalToken('write', targetPath, targetContent);
+            } else if (toolName === 'delete_file') {
+              const targetPath = typeof args.path === 'string' ? args.path : '';
+              fileApprovalToken = await issueFileApprovalToken('delete', targetPath);
+            }
             const output = await executeStudioTool(toolName, args, {
               activeModel: model.name,
               threadId,
+              ...(fileApprovalToken ? { fileApprovalToken } : {}),
               ...(lastBrowserUrl ? { expectedUrl: lastBrowserUrl } : {}),
               ...(lastBrowserSnapshotId ? { expectedSnapshotId: lastBrowserSnapshotId } : {}),
               onBrowserSnapshot: (page) => {

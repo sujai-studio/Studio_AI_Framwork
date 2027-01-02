@@ -34,6 +34,7 @@ import {
 export interface ToolExecutionContext {
   activeModel: string;
   threadId?: string | null;
+  fileApprovalToken?: string;
   expectedUrl?: string;
   expectedSnapshotId?: string;
   onBrowserSnapshot?: (page: BrowserPageResult) => void;
@@ -406,14 +407,25 @@ export async function executeStudioTool(
       if (!filePath.trim()) {
         throw new Error('write_file requires a non-empty "path" argument.');
       }
-      return writeFolderFile(filePath, content, context.threadId ?? undefined);
+      if (!context.fileApprovalToken) {
+        throw new Error('write_file requires a single-use approval token from the user.');
+      }
+      return writeFolderFile(
+        filePath,
+        content,
+        context.fileApprovalToken,
+        context.threadId ?? undefined,
+      );
     }
     case 'delete_file': {
       const filePath = typeof args.path === 'string' ? args.path : '';
       if (!filePath.trim()) {
         throw new Error('delete_file requires a non-empty "path" argument.');
       }
-      return deleteFolderFile(filePath, context.threadId ?? undefined);
+      if (!context.fileApprovalToken) {
+        throw new Error('delete_file requires a single-use approval token from the user.');
+      }
+      return deleteFolderFile(filePath, context.fileApprovalToken, context.threadId ?? undefined);
     }
     case 'web_search': {
       const query = typeof args.query === 'string' ? args.query : '';

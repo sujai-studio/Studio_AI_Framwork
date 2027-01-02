@@ -50,18 +50,45 @@ export async function readFolderFile(path: string, threadId?: string): Promise<s
   return invoke<string>('read_folder_file', { path, threadId: threadId ?? null });
 }
 
+export async function issueFileApprovalToken(
+  action: 'write' | 'delete',
+  path: string,
+  content?: string,
+): Promise<string> {
+  assertTauri();
+  return invoke<string>('issue_file_approval_token', {
+    action,
+    path,
+    content: content ?? null,
+  });
+}
+
 export async function writeFolderFile(
   path: string,
   content: string,
+  approvalToken: string,
   threadId?: string,
 ): Promise<string> {
   assertTauri();
-  return invoke<string>('write_folder_file', { path, content, threadId: threadId ?? null });
+  return invoke<string>('write_folder_file', {
+    path,
+    content,
+    approvalToken,
+    threadId: threadId ?? null,
+  });
 }
 
-export async function deleteFolderFile(path: string, threadId?: string): Promise<string> {
+export async function deleteFolderFile(
+  path: string,
+  approvalToken: string,
+  threadId?: string,
+): Promise<string> {
   assertTauri();
-  return invoke<string>('delete_folder_file', { path, threadId: threadId ?? null });
+  return invoke<string>('delete_folder_file', {
+    path,
+    approvalToken,
+    threadId: threadId ?? null,
+  });
 }
 
 export async function setSearchApiKey(apiKey: string): Promise<void> {

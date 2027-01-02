@@ -1,10 +1,13 @@
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::RandomState;
+use std::collections::HashMap;
 use std::fs;
+use std::hash::BuildHasher;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::audit::{extract_host_only, log_event, AuditEventInput};
@@ -21,10 +24,39 @@ const MAX_CUSTOM_HTTP_REQUEST_BYTES: usize = 256 * 1024;
 const MAX_CUSTOM_HTTP_RESPONSE_BYTES: usize = 256 * 1024;
 const MAX_CUSTOM_HTTP_TEXT_CHARS: usize = 12_000;
 const MAX_CUSTOM_HTTP_REDIRECTS: usize = 5;
+const FILE_APPROVAL_TTL_SECS: u64 = 300;
+const MAX_PENDING_FILE_APPROVALS: usize = 20;
+
+struct PendingFileApproval {
+    action: String,
+    normalized_path: String,
+    expected_content: Option<String>,
+    expires_at: Instant,
+}
+
+fn normalize_approval_path(raw: &str) -> String {
+    let mut s = raw.trim().replace('\\', "/");
+    while let Some(stripped) = s.strip_prefix("./") {
+        s = stripped.to_string();
+    }
+    s
+}
+
+fn generate_approval_token(counter: u64) -> String {
+    let s1 = RandomState::new().hash_one(counter);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let s2 = RandomState::new().hash_one((nanos, std::process::id(), counter));
+    format!("apr_{s1:016x}{s2:016x}")
+}
 
 pub struct ToolsState {
     pub allowed_folder: Mutex<Option<PathBuf>>,
     pub config_path: Mutex<Option<PathBuf>>,
+    pending_approvals: Mutex<HashMap<String, PendingFileApproval>>,
+    approval_counter: Mutex<u64>,
 }
 
 impl Default for ToolsState {
@@ -32,11 +64,130 @@ impl Default for ToolsState {
         Self {
             allowed_folder: Mutex::new(None),
             config_path: Mutex::new(None),
+            pending_approvals: Mutex::new(HashMap::new()),
+            approval_counter: Mutex::new(0),
         }
     }
 }
 
 impl ToolsState {
+    pub fn issue_approval_inner(
+        &self,
+        action: &str,
+        path: &str,
+        content: Option<&str>,
+    ) -> Result<String, String> {
+        let clean_action = action.trim().to_ascii_lowercase();
+        if clean_action != "write" && clean_action != "delete" {
+            return Err("Approval action must be \"write\" or \"delete\".".to_string());
+        }
+        let norm_path = normalize_approval_path(path);
+        if norm_path.is_empty() {
+            return Err("File path cannot be empty.".to_string());
+        }
+        let expected_content = if clean_action == "write" {
+            let body = content.unwrap_or("");
+            if body.len() > MAX_WRITE_BYTES {
+                return Err("File content exceeds the 2 MB write limit.".to_string());
+            }
+            Some(body.to_string())
+        } else {
+            None
+        };
+
+        let next_counter = {
+            let mut c = self
+                .approval_counter
+                .lock()
+                .map_err(|_| "Tools approval counter poisoned".to_string())?;
+            *c = c.wrapping_add(1);
+            *c
+        };
+        let token = generate_approval_token(next_counter);
+
+        let now = Instant::now();
+        let mut map = self
+            .pending_approvals
+            .lock()
+            .map_err(|_| "Tools approval state poisoned".to_string())?;
+        map.retain(|_, v| v.expires_at > now);
+        while map.len() >= MAX_PENDING_FILE_APPROVALS {
+            if let Some(oldest_key) = map
+                .iter()
+                .min_by_key(|(_, v)| v.expires_at)
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest_key);
+            } else {
+                break;
+            }
+        }
+        map.insert(
+            token.clone(),
+            PendingFileApproval {
+                action: clean_action,
+                normalized_path: norm_path,
+                expected_content,
+                expires_at: now + Duration::from_secs(FILE_APPROVAL_TTL_SECS),
+            },
+        );
+        Ok(token)
+    }
+
+    pub fn consume_approval_inner(
+        &self,
+        token: &str,
+        expected_action: &str,
+        path: &str,
+        content: Option<&str>,
+    ) -> Result<(), (&'static str, String)> {
+        let trimmed = token.trim();
+        if trimmed.is_empty() {
+            return Err((
+                "APPROVAL_REQUIRED",
+                "Missing single-use approval token. Explicit user approval is required.".to_string(),
+            ));
+        }
+
+        let now = Instant::now();
+        let removed = {
+            let mut map = self.pending_approvals.lock().map_err(|_| {
+                (
+                    "APPROVAL_INVALID",
+                    "Tools approval state poisoned.".to_string(),
+                )
+            })?;
+            map.retain(|_, v| v.expires_at > now);
+            map.remove(trimmed)
+        };
+
+        let Some(entry) = removed else {
+            return Err((
+                "APPROVAL_INVALID",
+                "Approval token is invalid, expired, or was already used.".to_string(),
+            ));
+        };
+
+        if entry.action != expected_action {
+            return Err((
+                "APPROVAL_MISMATCH",
+                "Approval token does not match this file action.".to_string(),
+            ));
+        }
+        if entry.normalized_path != normalize_approval_path(path) {
+            return Err((
+                "APPROVAL_MISMATCH",
+                "Approval token does not match this file path.".to_string(),
+            ));
+        }
+        if expected_action == "write" && entry.expected_content.as_deref() != content {
+            return Err((
+                "APPROVAL_MISMATCH",
+                "Approval token does not match the approved file content.".to_string(),
+            ));
+        }
+        Ok(())
+    }
     pub fn init_from_data_dir(&self, data_dir: &Path) {
         let cfg = data_dir.join("allowed_folder.txt");
         if let Ok(raw) = fs::read_to_string(&cfg) {
@@ -407,13 +558,47 @@ pub fn read_folder_file(
 }
 
 #[tauri::command]
+pub fn issue_file_approval_token(
+    state: State<ToolsState>,
+    action: String,
+    path: String,
+    content: Option<String>,
+) -> Result<String, String> {
+    state.issue_approval_inner(&action, &path, content.as_deref())
+}
+
+#[tauri::command]
 pub fn write_folder_file(
     state: State<ToolsState>,
     db: State<MemoryDb>,
     path: String,
     content: String,
+    approval_token: Option<String>,
     thread_id: Option<String>,
 ) -> Result<String, String> {
+    if let Err((code, msg)) = state.consume_approval_inner(
+        approval_token.as_deref().unwrap_or(""),
+        "write",
+        &path,
+        Some(&content),
+    ) {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "file".to_string(),
+                event_type: "file.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                thread_id,
+                target_path: Some(path),
+                summary: format!("Blocked unapproved file write: {msg}"),
+                error_code: Some(code.to_string()),
+                ..Default::default()
+            },
+        );
+        return Err(msg);
+    }
+
     if content.len() > MAX_WRITE_BYTES {
         log_event(
             &db,
@@ -503,8 +688,32 @@ pub fn delete_folder_file(
     state: State<ToolsState>,
     db: State<MemoryDb>,
     path: String,
+    approval_token: Option<String>,
     thread_id: Option<String>,
 ) -> Result<String, String> {
+    if let Err((code, msg)) = state.consume_approval_inner(
+        approval_token.as_deref().unwrap_or(""),
+        "delete",
+        &path,
+        None,
+    ) {
+        log_event(
+            &db,
+            AuditEventInput {
+                category: "file".to_string(),
+                event_type: "file.blocked".to_string(),
+                actor: "policy_blocked".to_string(),
+                status: "blocked".to_string(),
+                thread_id,
+                target_path: Some(path),
+                summary: format!("Blocked unapproved file delete: {msg}"),
+                error_code: Some(code.to_string()),
+                ..Default::default()
+            },
+        );
+        return Err(msg);
+    }
+
     let root = {
         let guard = state
             .allowed_folder
@@ -1248,5 +1457,78 @@ mod tests {
         assert_eq!(ok_post, "post-ok");
 
         handle.join().expect("server thread finished cleanly");
+    }
+
+    #[test]
+    fn single_use_file_approval_tokens_enforce_action_path_content_and_no_replay() {
+        let state = ToolsState::default();
+
+        // Missing token rejected
+        assert_eq!(
+            state
+                .consume_approval_inner("", "write", "notes.md", Some("hi"))
+                .unwrap_err()
+                .0,
+            "APPROVAL_REQUIRED"
+        );
+
+        // Valid write token succeeds exactly once
+        let wt = state
+            .issue_approval_inner("write", "./notes.md", Some("hello"))
+            .expect("issue write token");
+        assert!(state
+            .consume_approval_inner(&wt, "write", "notes.md", Some("hello"))
+            .is_ok());
+        // Replay rejected
+        assert_eq!(
+            state
+                .consume_approval_inner(&wt, "write", "notes.md", Some("hello"))
+                .unwrap_err()
+                .0,
+            "APPROVAL_INVALID"
+        );
+
+        // Tampered content rejected and consumes token
+        let wt2 = state
+            .issue_approval_inner("write", "notes.md", Some("safe"))
+            .expect("issue write token 2");
+        assert_eq!(
+            state
+                .consume_approval_inner(&wt2, "write", "notes.md", Some("tampered"))
+                .unwrap_err()
+                .0,
+            "APPROVAL_MISMATCH"
+        );
+        assert_eq!(
+            state
+                .consume_approval_inner(&wt2, "write", "notes.md", Some("safe"))
+                .unwrap_err()
+                .0,
+            "APPROVAL_INVALID"
+        );
+
+        // Action mismatch rejected
+        let dt = state
+            .issue_approval_inner("delete", "old.txt", None)
+            .expect("issue delete token");
+        assert_eq!(
+            state
+                .consume_approval_inner(&dt, "write", "old.txt", Some("x"))
+                .unwrap_err()
+                .0,
+            "APPROVAL_MISMATCH"
+        );
+
+        // Path mismatch rejected
+        let dt2 = state
+            .issue_approval_inner("delete", "a.txt", None)
+            .expect("issue delete token 2");
+        assert_eq!(
+            state
+                .consume_approval_inner(&dt2, "delete", "b.txt", None)
+                .unwrap_err()
+                .0,
+            "APPROVAL_MISMATCH"
+        );
     }
 }
