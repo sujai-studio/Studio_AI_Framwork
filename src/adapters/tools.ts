@@ -90,3 +90,16 @@ export async function openInChrome(url: string): Promise<string> {
   assertTauri();
   return invoke<string>('open_in_chrome', { url });
 }
+
+export async function customHttpRequest(
+  url: string,
+  method: 'GET' | 'POST',
+  body?: string,
+): Promise<string> {
+  assertTauri();
+  return invoke<string>('custom_http_request', {
+    url,
+    method,
+    body: body ?? null,
+  });
+}

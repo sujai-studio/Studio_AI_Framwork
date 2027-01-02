@@ -17,13 +17,13 @@
   - Self-hosted typography (`Bricolage Grotesque`, `Inter`, `JetBrains Mono`) plus an optional **Easy-reading font** (`Atkinson Hyperlegible`).
 - **Agents, Custom Tools & Browser Control**
   - **Agents:** Card gallery with starter templates (`Writer`, `Research`, `Coder`), plain-English capability summary, and per-agent model/tool controls.
-  - **Tools:** Read-only folder access, Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) with live testing.
+  - **Tools:** Connected folder access (read, write, and delete with approval), Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) executed safely in Rust with live testing.
   - **Memory:** Local SQLite fact storage with quick `"Remember that..."` bar, date grouping, inline edit, and delete with 5-second Undo.
 - **Local Persistence & Security**
   - Chat threads and persistent facts stored locally in SQLite (`memory.db`).
   - Provider and Brave Search API keys stored in the OS keychain (`com.studioai.app`), never returned to the frontend.
   - Optional greeting name stays on the device and is never sent to any AI provider.
-  - Read-only folder access, web search, browser control, and custom tools require explicit per-action user approval; tool outputs are framed as untrusted data.
+  - Connected folder access (read, write, delete), web search, browser control, and custom tools require explicit per-action user approval; tool outputs are framed as untrusted data.
 
 ---
 

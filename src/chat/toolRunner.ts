@@ -1,5 +1,6 @@
 import {
   checkChromeAvailable,
+  customHttpRequest,
   deleteFolderFile,
   getAllowedFolder,
   hasSearchApiKey,
@@ -96,7 +97,7 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'list_files',
-      description: 'List files and folders inside the user-selected read-only folder.',
+      description: 'List files and folders inside the user-selected connected folder.',
       parameters: {
         type: 'object',
         properties: {
@@ -272,37 +273,9 @@ export async function runCustomToolAction(
     return openInChrome(url);
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, 15000);
-  try {
-    const init: RequestInit = {
-      method: tool.action === 'http_post' ? 'POST' : 'GET',
-      signal: controller.signal,
-    };
-    if (tool.action === 'http_post') {
-      init.headers = { 'Content-Type': 'application/json' };
-      const body = buildCustomToolBody(tool, args);
-      if (body) {
-        init.body = body;
-      }
-    }
-    const res = await fetch(url, init);
-    const rawText = await res.text();
-    const snippet = rawText.length > 12000 ? `${rawText.slice(0, 12000)}\n...(truncated)` : rawText;
-    if (!res.ok) {
-      throw new Error(`HTTP ${String(res.status)} ${res.statusText}: ${snippet.slice(0, 300)}`);
-    }
-    return snippet || `HTTP ${String(res.status)} (empty response)`;
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Request timed out after 15 seconds.');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const method: 'GET' | 'POST' = tool.action === 'http_post' ? 'POST' : 'GET';
+  const body = method === 'POST' ? buildCustomToolBody(tool, args) || undefined : undefined;
+  return customHttpRequest(url, method, body);
 }
 
 function resolveChromeTarget(args: Record<string, unknown>): string {

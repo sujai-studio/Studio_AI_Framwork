@@ -49,6 +49,7 @@ pub fn run() {
             tools::web_search,
             tools::check_chrome_available,
             tools::open_in_chrome,
+            tools::custom_http_request,
             browser::browser_check_available,
             browser::browser_stop,
             browser::browser_open,

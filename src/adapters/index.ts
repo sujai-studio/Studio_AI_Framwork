@@ -40,6 +40,7 @@ export type { BrowserElement, BrowserPageResult, BrowserTabInfo } from './browse
 export {
   checkChromeAvailable,
   clearAllowedFolder,
+  customHttpRequest,
   deleteFolderFile,
   deleteSearchApiKey,
   getAllowedFolder,

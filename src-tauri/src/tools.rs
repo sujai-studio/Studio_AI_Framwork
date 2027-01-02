@@ -1,14 +1,24 @@
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::State;
+
+use crate::browser::validate_public_http_url;
 
 const KEYRING_SERVICE: &str = "com.studioai.app";
 const KEYRING_SEARCH_KEY: &str = "brave_search_api_key";
 const MAX_READ_BYTES: usize = 65_536;
 const MAX_WRITE_BYTES: usize = 2 * 1024 * 1024;
+const CUSTOM_HTTP_TIMEOUT_SECS: u64 = 15;
+const CUSTOM_HTTP_CONNECT_TIMEOUT_SECS: u64 = 10;
+const MAX_CUSTOM_HTTP_REQUEST_BYTES: usize = 256 * 1024;
+const MAX_CUSTOM_HTTP_RESPONSE_BYTES: usize = 256 * 1024;
+const MAX_CUSTOM_HTTP_TEXT_CHARS: usize = 12_000;
+const MAX_CUSTOM_HTTP_REDIRECTS: usize = 5;
 
 pub struct ToolsState {
     pub allowed_folder: Mutex<Option<PathBuf>>,
@@ -566,6 +576,121 @@ pub fn open_in_chrome(url: String) -> Result<String, String> {
     Ok(format!("Opened {validated} in Google Chrome."))
 }
 
+fn validate_custom_http_method(raw: &str) -> Result<reqwest::Method, String> {
+    match raw.trim().to_ascii_uppercase().as_str() {
+        "GET" => Ok(reqwest::Method::GET),
+        "POST" => Ok(reqwest::Method::POST),
+        other => Err(format!(
+            "Unsupported HTTP method \"{other}\". Only GET and POST are allowed."
+        )),
+    }
+}
+
+async fn custom_http_request_inner(
+    url: &str,
+    method: &str,
+    body: Option<&str>,
+    allow_local_test: bool,
+) -> Result<String, String> {
+    let http_method = validate_custom_http_method(method)?;
+    let validated = validate_public_http_url(url, allow_local_test)?;
+
+    if let Some(payload) = body {
+        if payload.len() > MAX_CUSTOM_HTTP_REQUEST_BYTES {
+            return Err("Request body exceeds the 256 KB safety limit.".to_string());
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(CUSTOM_HTTP_CONNECT_TIMEOUT_SECS))
+        .timeout(Duration::from_secs(CUSTOM_HTTP_TIMEOUT_SECS))
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            let next_url = attempt.url().as_str();
+            if validate_public_http_url(next_url, allow_local_test).is_err()
+                || attempt.previous().len() >= MAX_CUSTOM_HTTP_REDIRECTS
+            {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .map_err(|err| format!("Failed to initialize HTTP client: {err}"))?;
+
+    let mut req = client.request(http_method.clone(), &validated);
+    if http_method == reqwest::Method::POST {
+        req = req.header("Content-Type", "application/json");
+        if let Some(payload) = body {
+            if !payload.is_empty() {
+                req = req.body(payload.to_string());
+            }
+        }
+    }
+
+    let response = req.send().await.map_err(|err| {
+        if err.is_timeout() {
+            format!("Request timed out after {CUSTOM_HTTP_TIMEOUT_SECS} seconds.")
+        } else if err.is_connect() {
+            "Could not connect to the target URL. Check the address and your network.".to_string()
+        } else {
+            format!("Custom HTTP request failed: {err}")
+        }
+    })?;
+
+    let final_url = response.url().to_string();
+    validate_public_http_url(&final_url, allow_local_test)
+        .map_err(|err| format!("Redirect blocked: {err}"))?;
+
+    let status = response.status();
+    let mut bytes = Vec::new();
+    let mut byte_truncated = false;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|err| format!("Failed while reading response body: {err}"))?;
+        let remaining = MAX_CUSTOM_HTTP_RESPONSE_BYTES.saturating_sub(bytes.len());
+        if chunk.len() > remaining {
+            bytes.extend_from_slice(&chunk[..remaining]);
+            byte_truncated = true;
+            break;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+
+    let raw_text = String::from_utf8_lossy(&bytes);
+    if !status.is_success() {
+        let snippet: String = raw_text.trim().chars().take(300).collect();
+        let reason = status.canonical_reason().unwrap_or("");
+        return Err(if snippet.is_empty() {
+            format!("HTTP {} {}", status.as_u16(), reason).trim().to_string()
+        } else {
+            format!("HTTP {} {}: {snippet}", status.as_u16(), reason)
+        });
+    }
+
+    if raw_text.is_empty() {
+        return Ok(format!("HTTP {} (empty response)", status.as_u16()));
+    }
+
+    let mut chars = raw_text.chars();
+    let collected: String = chars.by_ref().take(MAX_CUSTOM_HTTP_TEXT_CHARS).collect();
+    let char_truncated = chars.next().is_some();
+
+    if char_truncated || byte_truncated {
+        Ok(format!("{collected}\n...(truncated)"))
+    } else {
+        Ok(collected)
+    }
+}
+
+#[tauri::command]
+pub async fn custom_http_request(
+    url: String,
+    method: String,
+    body: Option<String>,
+) -> Result<String, String> {
+    custom_http_request_inner(&url, &method, body.as_deref(), false).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,5 +741,121 @@ mod tests {
         assert!(validate_chrome_url("chrome://settings").is_err());
         assert!(validate_chrome_url("https://example.com --flag").is_err());
         assert!(validate_chrome_url("   ").is_err());
+    }
+
+    #[test]
+    fn custom_http_request_rejects_private_urls_methods_and_oversized_body() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("build tokio runtime");
+
+        for blocked in [
+            "http://127.0.0.1:8080/secret",
+            "http://localhost:11434/api/tags",
+            "http://192.168.1.1/router",
+            "http://10.0.0.5/internal",
+            "http://169.254.169.254/latest/meta-data",
+            "http://[::1]:8080/",
+            "file:///C:/Windows/System32",
+            "javascript:alert(1)",
+        ] {
+            let res = rt.block_on(custom_http_request_inner(blocked, "GET", None, false));
+            assert!(res.is_err(), "expected blocked URL to fail: {blocked}");
+        }
+
+        assert!(validate_custom_http_method("GET").is_ok());
+        assert!(validate_custom_http_method("post").is_ok());
+        assert!(validate_custom_http_method("DELETE").is_err());
+        assert!(validate_custom_http_method("PUT").is_err());
+
+        let big_body = "a".repeat(MAX_CUSTOM_HTTP_REQUEST_BYTES + 1);
+        let res = rt.block_on(custom_http_request_inner(
+            "https://example.com/hook",
+            "POST",
+            Some(&big_body),
+            false,
+        ));
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("256 KB"));
+    }
+
+    #[test]
+    fn custom_http_request_truncates_large_responses_and_reports_http_errors() {
+        use std::io::Write;
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind local test server");
+        let addr = listener.local_addr().expect("get local addr");
+
+        let handle = std::thread::spawn(move || {
+            for idx in 0..3 {
+                let (mut stream, _) = listener.accept().expect("accept client");
+                let mut req_buf = [0u8; 2048];
+                let n = stream.read(&mut req_buf).unwrap_or(0);
+                let req_str = String::from_utf8_lossy(&req_buf[..n]);
+
+                if idx == 0 {
+                    // Huge 300 KB body to verify streaming byte cap + text cap
+                    let payload = "x".repeat(300 * 1024);
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n{}",
+                        payload.len(),
+                        payload
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                } else if idx == 1 {
+                    let body = "missing resource";
+                    let resp = format!(
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                } else {
+                    let echo = if req_str.contains("hello-post") {
+                        "post-ok"
+                    } else {
+                        "post-missing"
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        echo.len(),
+                        echo
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                }
+            }
+        });
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("build tokio runtime");
+        let url = format!("http://{addr}/test");
+
+        let ok_big = rt
+            .block_on(custom_http_request_inner(&url, "GET", None, true))
+            .expect("200 large response should succeed with truncation");
+        assert!(ok_big.ends_with("\n...(truncated)"));
+        assert!(ok_big.len() <= MAX_CUSTOM_HTTP_TEXT_CHARS + 20);
+
+        let err_404 = rt
+            .block_on(custom_http_request_inner(&url, "GET", None, true))
+            .expect_err("404 should return Err");
+        assert!(err_404.contains("HTTP 404"));
+        assert!(err_404.contains("missing resource"));
+
+        let ok_post = rt
+            .block_on(custom_http_request_inner(
+                &url,
+                "POST",
+                Some("{\"msg\":\"hello-post\"}"),
+                true,
+            ))
+            .expect("POST should succeed");
+        assert_eq!(ok_post, "post-ok");
+
+        handle.join().expect("server thread finished cleanly");
     }
 }
