@@ -4,10 +4,12 @@ import {
   Database,
   Eraser,
   FileText,
+  History,
   MessageSquare,
   Pencil,
   Plus,
   Settings,
+  ShieldCheck,
   Trash2,
   User,
   Wrench,
@@ -15,14 +17,14 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { listMemories, type ChatThreadRecord } from '../adapters';
+import { auditSecuritySummary, listMemories, type ChatThreadRecord } from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { EmptyState, pushToast } from '../ui';
 import './WorkspaceSidebar.css';
 
-type WorkspaceSection = 'agents' | 'tools' | 'models' | 'memory';
+type WorkspaceSection = 'agents' | 'tools' | 'models' | 'memory' | 'history' | 'security';
 
 interface WorkspaceNavItem {
   readonly id: WorkspaceSection;
@@ -98,6 +100,8 @@ export function WorkspaceSidebar(): ReactElement | null {
   const providerModels = useRegistryStore((s) => s.providerModels);
 
   const [memoryCount, setMemoryCount] = useState<number>(0);
+  const [historyCount, setHistoryCount] = useState<number>(0);
+  const [securityBlockedCount, setSecurityBlockedCount] = useState<number>(0);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
   const [menuCoords, setMenuCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [menuMode, setMenuMode] = useState<'actions' | 'rename' | 'clear' | 'delete'>('actions');
@@ -109,6 +113,12 @@ export function WorkspaceSidebar(): ReactElement | null {
     void listMemories()
       .then((rows) => {
         setMemoryCount(rows.length);
+      })
+      .catch(() => undefined);
+    void auditSecuritySummary()
+      .then((sec) => {
+        setHistoryCount(sec.meta.totalEvents);
+        setSecurityBlockedCount(sec.blockedAndErrorCount);
       })
       .catch(() => undefined);
   }, [activeScreen, memoryVersion]);
@@ -261,6 +271,13 @@ export function WorkspaceSidebar(): ReactElement | null {
       meta: activeModel ? (activeModel.isLocal ? 'Local' : 'Cloud') : 'Offline',
     },
     { id: 'memory', label: 'Memory', icon: Database, meta: String(memoryCount) },
+    { id: 'history', label: 'History', icon: History, meta: String(historyCount) },
+    {
+      id: 'security',
+      label: 'Security',
+      icon: ShieldCheck,
+      meta: securityBlockedCount > 0 ? String(securityBlockedCount) : 'OK',
+    },
   ];
 
   const profileInitial = userName.trim().charAt(0).toUpperCase();

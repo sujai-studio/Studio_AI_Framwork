@@ -204,7 +204,45 @@ export async function browserDownload(
   });
 }
 
+export interface BrowserCookieInfo {
+  name: string;
+  domain: string;
+  path: string;
+  secure: boolean;
+  httpOnly: boolean;
+  sameSite: string;
+  expiresMs: number | null;
+  session: boolean;
+}
+
+export interface BrowserCookiesResult {
+  cookies: BrowserCookieInfo[];
+  profileExists: boolean;
+  browserRunning: boolean;
+}
+
 export async function browserClose(): Promise<string> {
   assertTauri();
   return invoke<string>('browser_close');
+}
+
+export async function browserListCookies(): Promise<BrowserCookiesResult> {
+  if (!isTauriRuntime()) {
+    return { cookies: [], profileExists: false, browserRunning: false };
+  }
+  return invoke<BrowserCookiesResult>('browser_list_cookies');
+}
+
+export async function browserDeleteCookie(
+  name: string,
+  domain: string,
+  path: string,
+): Promise<string> {
+  assertTauri();
+  return invoke<string>('browser_delete_cookie', { name, domain, path });
+}
+
+export async function browserClearCookies(): Promise<string> {
+  assertTauri();
+  return invoke<string>('browser_clear_cookies');
 }

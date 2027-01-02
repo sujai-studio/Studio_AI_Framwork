@@ -673,7 +673,7 @@ export function ToolsView(): ReactElement {
                       const args: Record<string, unknown> = selectedCustomTool.paramName
                         ? { [selectedCustomTool.paramName]: customTestInput.trim() || 'test' }
                         : {};
-                      void runCustomToolAction(selectedCustomTool, args)
+                      void runCustomToolAction(selectedCustomTool, args, { actor: 'user_direct' })
                         .then((output) => {
                           setCustomTestOutput(output);
                         })

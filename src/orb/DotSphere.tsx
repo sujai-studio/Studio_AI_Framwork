@@ -50,10 +50,12 @@ function applySphereGeometry(
 ): void {
   const cx = size / 2;
   const cy = size / 2;
-  const audioBoost = (audioBands.low * 0.5 + audioBands.mid * 0.35 + audioBands.high * 0.15) * 0.08;
+  const lowPulse = reducedMotion ? 0 : audioBands.low * 0.12;
+  const midWaveAmp = reducedMotion ? 0 : audioBands.mid * 0.09;
+  const highShimmerAmp = reducedMotion ? 0 : audioBands.high;
   const breathe =
-    reducedMotion || state === 'idle' ? 0 : pulse * (0.025 + energy * 0.03) + audioBoost;
-  const r = size * (0.43 + breathe);
+    reducedMotion || state === 'idle' ? 0 : pulse * (0.02 + energy * 0.025) + lowPulse;
+  const baseR = size * (0.42 + breathe);
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
 
@@ -69,9 +71,16 @@ function applySphereGeometry(
       el.setAttribute('fill-opacity', '0');
       continue;
     }
+    const wave =
+      midWaveAmp > 0 ? Math.sin(p.y * 7.0 + angle * 5.0 + i * 0.18) * midWaveAmp * size : 0;
+    const r = baseR + wave;
     const depth = (rz + 1) / 2;
-    const dotR = (size / 128) * (0.75 + depth * 1.15);
-    const opacity = (0.2 + depth * 0.8).toFixed(2);
+    const shimmer =
+      highShimmerAmp > 0
+        ? (0.5 + 0.5 * Math.sin(angle * 12.0 + i * 1.7)) * highShimmerAmp * 0.35
+        : 0;
+    const dotR = (size / 128) * (0.75 + depth * 1.15 + shimmer);
+    const opacity = Math.min(1, 0.2 + depth * 0.8 + shimmer * 0.4).toFixed(2);
     el.setAttribute('cx', (cx + rx * r).toFixed(1));
     el.setAttribute('cy', (cy + p.y * r).toFixed(1));
     el.setAttribute('r', dotR.toFixed(2));

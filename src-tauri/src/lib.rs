@@ -1,8 +1,11 @@
+mod attachments;
+mod audit;
 mod browser;
 mod memory;
 mod ollama;
 mod providers;
 mod tools;
+mod voice;
 
 use tauri::Manager;
 
@@ -12,6 +15,8 @@ pub fn run() {
         .manage(ollama::ActiveChats::default())
         .manage(tools::ToolsState::default())
         .manage(browser::BrowserState::default())
+        .manage(attachments::AttachmentsState::default())
+        .manage(voice::VoiceState::default())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -20,9 +25,14 @@ pub fn run() {
             let db_path = data_dir.join("memory.db");
             let db = memory::MemoryDb::open(&db_path)
                 .map_err(Box::<dyn std::error::Error>::from)?;
+            let _ = db.with_conn(audit::prune_locked);
+            let att_state = app.state::<attachments::AttachmentsState>();
+            att_state.init_from_data_dir(&data_dir);
+            let _ = att_state.gc_orphans_inner(&db);
             app.manage(db);
             app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
             app.state::<browser::BrowserState>().init_from_data_dir(&data_dir);
+            app.state::<voice::VoiceState>().init_from_data_dir(&data_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +51,7 @@ pub fn run() {
             tools::get_allowed_folder,
             tools::list_folder_files,
             tools::read_folder_file,
+            tools::issue_file_approval_token,
             tools::write_folder_file,
             tools::delete_folder_file,
             tools::set_search_api_key,
@@ -49,6 +60,7 @@ pub fn run() {
             tools::web_search,
             tools::check_chrome_available,
             tools::open_in_chrome,
+            tools::custom_http_request,
             browser::browser_check_available,
             browser::browser_stop,
             browser::browser_open,
@@ -65,6 +77,32 @@ pub fn run() {
             browser::browser_submit,
             browser::browser_download,
             browser::browser_close,
+            browser::browser_list_cookies,
+            browser::browser_delete_cookie,
+            browser::browser_clear_cookies,
+            audit::audit_list,
+            audit::audit_security_summary,
+            audit::audit_set_retention,
+            audit::audit_export,
+            audit::audit_clear,
+            audit::audit_record_ui_decision,
+            attachments::attachment_pick_and_stage,
+            attachments::attachment_stage_bytes,
+            attachments::attachment_remove_staged,
+            attachments::attachment_list_staged,
+            attachments::attachment_gc_orphans,
+            attachments::attachment_storage_stats,
+            attachments::attachment_commit_to_message,
+            attachments::attachment_list_for_message,
+            voice::voice_list_windows_voices,
+            voice::voice_synthesize_windows,
+            voice::voice_cancel_tts,
+            voice::voice_list_stt_models,
+            voice::voice_download_stt_model,
+            voice::voice_cancel_model_download,
+            voice::voice_delete_stt_model,
+            voice::voice_transcribe_wav,
+            voice::voice_cancel_stt,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

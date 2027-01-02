@@ -1,5 +1,23 @@
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import {
+  attachmentGcOrphans,
+  attachmentStorageStats,
+  cancelSttModelDownload,
+  deleteSttModel,
+  downloadSttModel,
+  formatAttachmentSize,
+  listSttModels,
+  listWindowsVoices,
+  listenSttDownloadProgress,
+  speakReplyText,
+  stopSpeakingReply,
+  type AttachmentStorageStats,
+  type SttDownloadProgressEvent,
+  type SttLanguage,
+  type SttModelsStatus,
+  type WindowsVoiceList,
+} from '../adapters';
 import { resolveActiveProviderModel, useChatStore } from '../chat';
 import { useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
@@ -46,6 +64,58 @@ function readCssTokenValue(tokenName: string): string {
 export function SettingsView(): ReactElement {
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [attStats, setAttStats] = useState<AttachmentStorageStats | null>(null);
+  const [voiceList, setVoiceList] = useState<WindowsVoiceList | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isTestingVoice, setIsTestingVoice] = useState(false);
+  const [sttStatus, setSttStatus] = useState<SttModelsStatus | null>(null);
+  const [sttError, setSttError] = useState<string | null>(null);
+  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<
+    Record<string, SttDownloadProgressEvent>
+  >({});
+
+  const ttsVoiceId = useAppStore((s) => s.ttsVoiceId);
+  const setTtsVoiceId = useAppStore((s) => s.setTtsVoiceId);
+  const sttLanguage = useAppStore((s) => s.sttLanguage);
+  const setSttLanguage = useAppStore((s) => s.setSttLanguage);
+  const sttModelId = useAppStore((s) => s.sttModelId);
+  const setSttModelId = useAppStore((s) => s.setSttModelId);
+  const setOrbState = useOrbStore((s) => s.setState);
+  const setAudioBands = useOrbStore((s) => s.setAudioBands);
+
+  useEffect(() => {
+    void attachmentStorageStats()
+      .then((s) => {
+        setAttStats(s);
+      })
+      .catch(() => undefined);
+    void listWindowsVoices()
+      .then((vl) => {
+        setVoiceList(vl);
+      })
+      .catch(() => undefined);
+    void listSttModels()
+      .then((st) => {
+        setSttStatus(st);
+      })
+      .catch(() => undefined);
+
+    let unlisten: (() => void) | null = null;
+    void listenSttDownloadProgress((ev) => {
+      setDownloadProgress((prev) => ({ ...prev, [ev.modelId]: ev }));
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, []);
 
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -347,6 +417,281 @@ export function SettingsView(): ReactElement {
           </div>
         </section>
 
+        {/* Voice (Windows Only) */}
+        <section className="v2-settings-section" aria-labelledby="section-voice">
+          <h2 id="section-voice" className="v2-settings-section__label">
+            Voice (Windows Only)
+          </h2>
+          <div className="v2-settings-card">
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <label htmlFor="tts-voice-select" className="v2-settings-row__title">
+                  Read-aloud voice
+                </label>
+                <span className="v2-settings-row__desc">
+                  Uses installed Windows voices only (no Piper or external TTS downloads). Audio
+                  levels drive the orb in real time.
+                </span>
+              </div>
+              <div className="v2-settings-name-row">
+                <select
+                  id="tts-voice-select"
+                  className="v2-settings-input"
+                  value={ttsVoiceId ?? ''}
+                  onChange={(event) => {
+                    setTtsVoiceId(event.target.value || null);
+                  }}
+                >
+                  <option value="">Auto (English OneCore / default)</option>
+                  {(voiceList?.voices ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.language}, {v.engine})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="v2-settings-btn"
+                  onClick={() => {
+                    if (isTestingVoice) {
+                      stopSpeakingReply();
+                      setIsTestingVoice(false);
+                      setAudioBands({ low: 0, mid: 0, high: 0 });
+                      setOrbState('idle');
+                      return;
+                    }
+                    setVoiceError(null);
+                    const ok = speakReplyText('Studio AI is using real Windows speech audio.', {
+                      voiceId: ttsVoiceId,
+                      onBands: setAudioBands,
+                      onStart: () => {
+                        setIsTestingVoice(true);
+                        setOrbState('speaking');
+                      },
+                      onEnd: () => {
+                        setIsTestingVoice(false);
+                        setAudioBands({ low: 0, mid: 0, high: 0 });
+                        setOrbState('idle');
+                      },
+                      onError: (msg) => {
+                        setIsTestingVoice(false);
+                        setAudioBands({ low: 0, mid: 0, high: 0 });
+                        setOrbState('idle');
+                        setVoiceError(msg ?? 'Voice playback failed.');
+                      },
+                    });
+                    if (!ok) {
+                      setVoiceError('Text-to-speech is not available in this environment.');
+                    }
+                  }}
+                >
+                  {isTestingVoice ? 'Stop' : 'Test voice'}
+                </button>
+              </div>
+            </div>
+
+            {voiceList && !voiceList.hasTamilVoice && voiceList.tamilNotice && (
+              <div className="v2-settings-row">
+                <StatusBanner variant="warning" message={voiceList.tamilNotice} />
+              </div>
+            )}
+
+            {voiceError && (
+              <div className="v2-settings-row">
+                <StatusBanner variant="error" message={voiceError} />
+              </div>
+            )}
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <label htmlFor="stt-language-select" className="v2-settings-row__title">
+                  Speech-to-text language
+                </label>
+                <span className="v2-settings-row__desc">
+                  Choose Auto-detect, English, or Tamil for offline voice dictation.
+                </span>
+              </div>
+              <select
+                id="stt-language-select"
+                className="v2-settings-input"
+                style={{ maxWidth: 220 }}
+                value={sttLanguage}
+                onChange={(event) => {
+                  setSttLanguage(event.target.value as SttLanguage);
+                }}
+              >
+                <option value="auto">Auto-detect</option>
+                <option value="en">English (en)</option>
+                <option value="ta">Tamil (ta)</option>
+              </select>
+            </div>
+
+            <div className="v2-settings-row">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">
+                  Offline Speech-to-Text Models (whisper.cpp)
+                </span>
+                <p className="v2-settings-row__desc">
+                  Multilingual MIT-licensed models downloaded on demand from Hugging Face and
+                  verified with SHA-256 before saving. No audio leaves your device during
+                  transcription.
+                </p>
+              </div>
+
+              {sttStatus && !sttStatus.whisperCliAvailable && (
+                <StatusBanner
+                  variant="info"
+                  message={
+                    sttStatus.modelsDir
+                      ? `whisper-cli binary not found. To enable offline transcription, place whisper-cli.exe (MIT-licensed whisper.cpp) in ${sttStatus.modelsDir}\\bin or add it to PATH.`
+                      : 'Offline speech-to-text models require the desktop runtime (npm run tauri dev).'
+                  }
+                />
+              )}
+
+              {sttError && <StatusBanner variant="error" message={sttError} />}
+
+              <div className="v2-stt-model-list">
+                {(sttStatus?.models ?? []).map((model) => {
+                  const isDownloading = downloadingModelId === model.id;
+                  const progress = downloadProgress[model.id];
+                  const isActive = sttModelId === model.id;
+                  return (
+                    <div key={model.id} className="v2-stt-model-card">
+                      <div className="v2-stt-model-card__head">
+                        <div className="v2-stt-model-card__meta">
+                          <div className="v2-stt-model-card__title">
+                            <span>{model.name}</span>
+                            <span className="v2-stt-badge">
+                              {formatAttachmentSize(model.sizeBytes)}
+                            </span>
+                            {model.recommendedForTamil && (
+                              <span className="v2-stt-badge">Recommended for Tamil</span>
+                            )}
+                            {model.installed && <span className="v2-stt-badge">Installed</span>}
+                            {isActive && model.installed && (
+                              <span className="v2-stt-badge">Active</span>
+                            )}
+                          </div>
+                          <span className="v2-settings-row__desc">{model.notes}</span>
+                        </div>
+
+                        <div className="v2-stt-model-card__actions">
+                          {model.installed ? (
+                            <>
+                              {!isActive && (
+                                <button
+                                  type="button"
+                                  className="v2-settings-btn v2-settings-btn--sm"
+                                  onClick={() => {
+                                    setSttModelId(model.id);
+                                  }}
+                                >
+                                  Use model
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="v2-settings-btn v2-settings-btn--sm v2-btn--danger-outline"
+                                onClick={() => {
+                                  setSttError(null);
+                                  void deleteSttModel(model.id)
+                                    .then(async () => {
+                                      if (sttModelId === model.id) {
+                                        setSttModelId(null);
+                                      }
+                                      const refreshed = await listSttModels().catch(() => null);
+                                      if (refreshed) {
+                                        setSttStatus(refreshed);
+                                      }
+                                      pushToast({
+                                        variant: 'success',
+                                        message: `Deleted ${model.name}`,
+                                      });
+                                    })
+                                    .catch((err: unknown) => {
+                                      setSttError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to delete model.',
+                                      );
+                                    });
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          ) : isDownloading ? (
+                            <button
+                              type="button"
+                              className="v2-settings-btn v2-settings-btn--sm"
+                              onClick={() => {
+                                cancelSttModelDownload(model.id);
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="v2-settings-btn v2-settings-btn--sm v2-settings-btn--primary"
+                              disabled={downloadingModelId !== null}
+                              onClick={() => {
+                                setSttError(null);
+                                setDownloadingModelId(model.id);
+                                void downloadSttModel(model.id)
+                                  .then(async () => {
+                                    if (!sttModelId) {
+                                      setSttModelId(model.id);
+                                    }
+                                    const refreshed = await listSttModels().catch(() => null);
+                                    if (refreshed) {
+                                      setSttStatus(refreshed);
+                                    }
+                                    pushToast({
+                                      variant: 'success',
+                                      message: `Verified & installed ${model.name}`,
+                                    });
+                                  })
+                                  .catch((err: unknown) => {
+                                    setSttError(
+                                      err instanceof Error ? err.message : 'Model download failed.',
+                                    );
+                                  })
+                                  .finally(() => {
+                                    setDownloadingModelId(null);
+                                  });
+                              }}
+                            >
+                              Download ({formatAttachmentSize(model.sizeBytes)})
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isDownloading && (
+                        <div className="v2-stt-progress">
+                          <div className="v2-stt-progress__track">
+                            <div
+                              className="v2-stt-progress__fill"
+                              style={{ width: `${String(progress?.percent ?? 0)}%` }}
+                            />
+                          </div>
+                          <span className="v2-stt-progress__label">
+                            {progress
+                              ? `${formatAttachmentSize(progress.downloadedBytes)} / ${formatAttachmentSize(progress.totalBytes)} (${String(progress.percent)}%) — verifying SHA-256 on completion`
+                              : 'Starting download...'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Developer */}
         <section className="v2-settings-section" aria-labelledby="section-developer">
           <h2 id="section-developer" className="v2-settings-section__label">
@@ -406,6 +751,37 @@ export function SettingsView(): ReactElement {
                   }
                 }}
               />
+            </div>
+
+            <div className="v2-settings-row v2-settings-row--inline">
+              <div className="v2-settings-row__info">
+                <span className="v2-settings-row__title">Attachment Storage</span>
+                <span className="v2-settings-row__desc">
+                  {attStats
+                    ? `${String(attStats.fileCount)} file${attStats.fileCount === 1 ? '' : 's'} · ${formatAttachmentSize(attStats.totalBytes)} used${attStats.overSoftLimit ? ' (over 500 MB soft limit)' : ''}`
+                    : 'Local files stored under app data directory'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="v2-settings-btn"
+                onClick={() => {
+                  void attachmentGcOrphans()
+                    .then(async (gc) => {
+                      const next = await attachmentStorageStats().catch(() => null);
+                      if (next) {
+                        setAttStats(next);
+                      }
+                      pushToast({
+                        variant: 'success',
+                        message: `Cleaned ${String(gc.removedFiles)} orphan file(s)`,
+                      });
+                    })
+                    .catch(() => undefined);
+                }}
+              >
+                Clean up orphans
+              </button>
             </div>
 
             <div className="v2-settings-row">

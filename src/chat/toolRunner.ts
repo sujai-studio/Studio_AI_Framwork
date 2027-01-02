@@ -1,5 +1,6 @@
 import {
   checkChromeAvailable,
+  customHttpRequest,
   deleteFolderFile,
   getAllowedFolder,
   hasSearchApiKey,
@@ -32,6 +33,8 @@ import {
 
 export interface ToolExecutionContext {
   activeModel: string;
+  threadId?: string | null;
+  fileApprovalToken?: string;
   expectedUrl?: string;
   expectedSnapshotId?: string;
   onBrowserSnapshot?: (page: BrowserPageResult) => void;
@@ -96,7 +99,7 @@ export const STUDIO_TOOLS: readonly OllamaToolDefinition[] = [
     type: 'function',
     function: {
       name: 'list_files',
-      description: 'List files and folders inside the user-selected read-only folder.',
+      description: 'List files and folders inside the user-selected connected folder.',
       parameters: {
         type: 'object',
         properties: {
@@ -266,43 +269,16 @@ export function toolRequiresApproval(name: string): boolean {
 export async function runCustomToolAction(
   tool: CustomTool,
   args: Record<string, unknown>,
+  options?: { threadId?: string | null; actor?: 'user_approved' | 'user_direct' },
 ): Promise<string> {
   const url = buildCustomToolUrl(tool, args);
   if (tool.action === 'open_url') {
-    return openInChrome(url);
+    return openInChrome(url, options?.threadId ?? undefined);
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, 15000);
-  try {
-    const init: RequestInit = {
-      method: tool.action === 'http_post' ? 'POST' : 'GET',
-      signal: controller.signal,
-    };
-    if (tool.action === 'http_post') {
-      init.headers = { 'Content-Type': 'application/json' };
-      const body = buildCustomToolBody(tool, args);
-      if (body) {
-        init.body = body;
-      }
-    }
-    const res = await fetch(url, init);
-    const rawText = await res.text();
-    const snippet = rawText.length > 12000 ? `${rawText.slice(0, 12000)}\n...(truncated)` : rawText;
-    if (!res.ok) {
-      throw new Error(`HTTP ${String(res.status)} ${res.statusText}: ${snippet.slice(0, 300)}`);
-    }
-    return snippet || `HTTP ${String(res.status)} (empty response)`;
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Request timed out after 15 seconds.');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const method: 'GET' | 'POST' = tool.action === 'http_post' ? 'POST' : 'GET';
+  const body = method === 'POST' ? buildCustomToolBody(tool, args) || undefined : undefined;
+  return customHttpRequest(url, method, body, options?.threadId ?? undefined, options?.actor);
 }
 
 function resolveChromeTarget(args: Record<string, unknown>): string {
@@ -414,7 +390,7 @@ export async function executeStudioTool(
     }
     case 'list_files': {
       const subpath = typeof args.subpath === 'string' ? args.subpath : undefined;
-      const entries = await listFolderFiles(subpath);
+      const entries = await listFolderFiles(subpath, context.threadId ?? undefined);
       return wrapUntrustedToolData(name, JSON.stringify(entries));
     }
     case 'read_file': {
@@ -422,7 +398,7 @@ export async function executeStudioTool(
       if (!filePath.trim()) {
         throw new Error('read_file requires a non-empty "path" argument.');
       }
-      const content = await readFolderFile(filePath);
+      const content = await readFolderFile(filePath, context.threadId ?? undefined);
       return wrapUntrustedToolData(name, content);
     }
     case 'write_file': {
@@ -431,18 +407,29 @@ export async function executeStudioTool(
       if (!filePath.trim()) {
         throw new Error('write_file requires a non-empty "path" argument.');
       }
-      return writeFolderFile(filePath, content);
+      if (!context.fileApprovalToken) {
+        throw new Error('write_file requires a single-use approval token from the user.');
+      }
+      return writeFolderFile(
+        filePath,
+        content,
+        context.fileApprovalToken,
+        context.threadId ?? undefined,
+      );
     }
     case 'delete_file': {
       const filePath = typeof args.path === 'string' ? args.path : '';
       if (!filePath.trim()) {
         throw new Error('delete_file requires a non-empty "path" argument.');
       }
-      return deleteFolderFile(filePath);
+      if (!context.fileApprovalToken) {
+        throw new Error('delete_file requires a single-use approval token from the user.');
+      }
+      return deleteFolderFile(filePath, context.fileApprovalToken, context.threadId ?? undefined);
     }
     case 'web_search': {
       const query = typeof args.query === 'string' ? args.query : '';
-      const results = await webSearch(query);
+      const results = await webSearch(query, context.threadId ?? undefined);
       return wrapUntrustedToolData(name, JSON.stringify(results));
     }
     case 'open_in_chrome': {
@@ -450,7 +437,7 @@ export async function executeStudioTool(
       if (!targetUrl) {
         throw new Error('open_in_chrome requires a "url" or "query" argument.');
       }
-      return openInChrome(targetUrl);
+      return openInChrome(targetUrl, context.threadId ?? undefined);
     }
     case 'memory_search': {
       const query = typeof args.query === 'string' ? args.query : '';
@@ -474,7 +461,10 @@ export async function executeStudioTool(
       }
       const customTool = useCustomToolsStore.getState().findByToolName(name);
       if (customTool) {
-        const result = await runCustomToolAction(customTool, args);
+        const result = await runCustomToolAction(customTool, args, {
+          threadId: context.threadId ?? null,
+          actor: 'user_approved',
+        });
         return customTool.action === 'open_url' ? result : wrapUntrustedToolData(name, result);
       }
       throw new Error(`Unknown tool "${name}".`);

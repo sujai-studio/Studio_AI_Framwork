@@ -3,7 +3,15 @@ import { create } from 'zustand';
 export type ThemeMode = 'dark' | 'light';
 export type AppView = 'home' | 'chat';
 export type AppScreen =
-  'start' | 'conversation' | 'agents' | 'tools' | 'models' | 'memory' | 'settings';
+  | 'start'
+  | 'conversation'
+  | 'agents'
+  | 'tools'
+  | 'models'
+  | 'memory'
+  | 'history'
+  | 'security'
+  | 'settings';
 export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
@@ -13,6 +21,47 @@ const NAME_PROMPTED_KEY = 'studio-ai.name-prompted.v2';
 const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
 const THEME_KEY = 'studio-ai.theme.v2';
 const BROWSER_MAX_STEPS_KEY = 'studio-ai.browser-max-steps.v1';
+const TTS_VOICE_KEY = 'studio-ai.tts-voice.v3';
+const STT_LANGUAGE_KEY = 'studio-ai.stt-language.v3';
+const STT_MODEL_KEY = 'studio-ai.stt-model.v3';
+
+export type SttLanguagePref = 'auto' | 'en' | 'ta';
+
+function loadSttLanguage(): SttLanguagePref {
+  if (typeof window === 'undefined') {
+    return 'auto';
+  }
+  try {
+    const raw = window.localStorage.getItem(STT_LANGUAGE_KEY);
+    return raw === 'en' || raw === 'ta' ? raw : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function loadSttModelId(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(STT_MODEL_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadTtsVoiceId(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(TTS_VOICE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 function loadBrowserMaxSteps(): number {
   if (typeof window === 'undefined') {
@@ -138,6 +187,9 @@ export interface AppState {
   userName: string;
   hasPromptedName: boolean;
   browserMaxSteps: number;
+  ttsVoiceId: string | null;
+  sttLanguage: SttLanguagePref;
+  sttModelId: string | null;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -157,10 +209,15 @@ export interface AppState {
   toggleEasyReadingFont: () => void;
   setUserName: (name: string) => void;
   setBrowserMaxSteps: (steps: number) => void;
+  setTtsVoiceId: (voiceId: string | null) => void;
+  setSttLanguage: (language: SttLanguagePref) => void;
+  setSttModelId: (modelId: string | null) => void;
   dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
   grantCloudConsent: (providerId: string) => void;
+  revokeCloudConsent: (providerId: string) => void;
+  revokeAllCloudConsents: () => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -180,6 +237,9 @@ export const useAppStore = create<AppState>()((set) => ({
   userName: loadUserName(),
   hasPromptedName: loadNamePrompted(),
   browserMaxSteps: loadBrowserMaxSteps(),
+  ttsVoiceId: loadTtsVoiceId(),
+  sttLanguage: loadSttLanguage(),
+  sttModelId: loadSttModelId(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
@@ -256,6 +316,46 @@ export const useAppStore = create<AppState>()((set) => ({
     saveBrowserMaxSteps(clamped);
     set({ browserMaxSteps: clamped });
   },
+  setTtsVoiceId: (voiceId) => {
+    const clean = voiceId && voiceId.trim() ? voiceId.trim() : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (clean) {
+          window.localStorage.setItem(TTS_VOICE_KEY, clean);
+        } else {
+          window.localStorage.removeItem(TTS_VOICE_KEY);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ ttsVoiceId: clean });
+  },
+  setSttLanguage: (language) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(STT_LANGUAGE_KEY, language);
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ sttLanguage: language });
+  },
+  setSttModelId: (modelId) => {
+    const clean = modelId && modelId.trim() ? modelId.trim() : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (clean) {
+          window.localStorage.setItem(STT_MODEL_KEY, clean);
+        } else {
+          window.localStorage.removeItem(STT_MODEL_KEY);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ sttModelId: clean });
+  },
   setUserName: (rawName) => {
     const userName = rawName.trim();
     if (typeof window !== 'undefined') {
@@ -314,5 +414,30 @@ export const useAppStore = create<AppState>()((set) => ({
       }
       return { cloudConsentByProvider: next };
     });
+  },
+  revokeCloudConsent: (providerId) => {
+    set((state) => {
+      const next = Object.fromEntries(
+        Object.entries(state.cloudConsentByProvider).filter(([key]) => key !== providerId),
+      );
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(CLOUD_CONSENT_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return { cloudConsentByProvider: next };
+    });
+  },
+  revokeAllCloudConsents: () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(CLOUD_CONSENT_KEY);
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ cloudConsentByProvider: {} });
   },
 }));

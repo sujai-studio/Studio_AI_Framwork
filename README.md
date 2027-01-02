@@ -1,6 +1,6 @@
 # Studio AI
 
-**Studio AI** (2.0.0) is a desktop AI workspace by **Studio**, built with Tauri 2, React 19, TypeScript, and Rust. It pairs a calm, Apple-inspired monochrome interface and a reactive Fibonacci **DotSphere** orb with local SQLite memory and thread history, OS keychain secret storage, approval-gated tools, and support for both local and cloud AI models.
+**Studio AI** (3.0.0) is a desktop AI workspace by **Studio**, built with Tauri 2, React 19, TypeScript, and Rust. It pairs a calm, Apple-inspired monochrome interface and a reactive Fibonacci **DotSphere** orb with local SQLite memory and thread history, safe file attachments, a privacy-safe event log (**History** & **Security** pages), Windows-only voice synthesis synced to the orb, optional offline `whisper.cpp` dictation, OS keychain secret storage, approval-gated tools (including writing and deleting files in your connected folder with approval), and support for both local and cloud AI models.
 
 ---
 
@@ -12,24 +12,30 @@
   - **Active model** hero panel, guided **Add provider** flow, explicit **Local / Cloud** indicator, and one-time consent prompt before sending data to a cloud provider.
 - **Monochrome DotSphere Orb**
   - Lightweight 210-dot Fibonacci sphere SVG (`128px` Home, `160px` Inspector, `256px` Stage Mode) reacting to `idle`, `listening`, `thinking`, `acting`, `speaking`, `error`, and reduced-motion states.
-- **Calm V2 Workspace**
-  - Borderless 44px custom title bar, collapsible left sidebar (`New chat`, grouped threads, **Agents**, **Tools**, **Models**, **Memory**, **Settings**), and **Dark / Light** themes with accessible semantic status colours (`--status-success`, `--status-error`).
+- **Calm Workspace (3.0.0)**
+  - Borderless 44px custom title bar, collapsible left sidebar (`New chat`, grouped threads, **Agents**, **Tools**, **Models**, **Memory**, **History**, **Security**, **Settings**), and **Dark / Light** themes with accessible semantic status colours (`--status-success`, `--status-error`).
   - Self-hosted typography (`Bricolage Grotesque`, `Inter`, `JetBrains Mono`) plus an optional **Easy-reading font** (`Atkinson Hyperlegible`).
+- **Safe File Attachments & Vision**
+  - Attach text, code, PDF (including Tamil PDFs; scanned PDFs rejected clearly), DOCX (zip-bomb safe), and images (magic-byte validated and resized `≤ 1536px`) via `+` or drag-and-drop.
+  - Every-send cloud warning listing files and provider before any attachment leaves your device.
+- **Voice (Windows-Only TTS + Optional Offline STT)**
+  - Read-aloud uses installed **Windows OneCore / SAPI** voices only (zero GPL-3.0 dependencies) and drives real `low`/`mid`/`high` audio bands on the orb.
+  - Optional on-demand multilingual `whisper.cpp` models (`base` / `small` recommended for Tamil) with SHA-256 verification, cancel, delete, and barge-in interruption.
 - **Agents, Custom Tools & Browser Control**
   - **Agents:** Card gallery with starter templates (`Writer`, `Research`, `Coder`), plain-English capability summary, and per-agent model/tool controls.
-  - **Tools:** Read-only folder access, Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) with live testing.
-  - **Memory:** Local SQLite fact storage with quick `"Remember that..."` bar, date grouping, inline edit, and delete with 5-second Undo.
+  - **Tools:** Connected folder access (read, write, and delete with Rust-enforced single-use approval tokens), Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) executed safely in Rust with live testing.
+  - **Memory, History & Security:** Local SQLite fact storage, privacy-safe event log (`90d` / `10,000` events, formula-safe CSV/JSON export), data sent/received summaries, and isolated app browser cookie metadata (no values).
 - **Local Persistence & Security**
-  - Chat threads and persistent facts stored locally in SQLite (`memory.db`).
+  - Chat threads, persistent facts, and the local event log (`audit_events`) are stored locally in SQLite (`memory.db`).
   - Provider and Brave Search API keys stored in the OS keychain (`com.studioai.app`), never returned to the frontend.
   - Optional greeting name stays on the device and is never sent to any AI provider.
-  - Read-only folder access, web search, browser control, and custom tools require explicit per-action user approval; tool outputs are framed as untrusted data.
+  - Connected folder access (**read, write, and delete** — with Rust-enforced single-use approval tokens for write and delete), web search, browser control, and custom tools require explicit per-action user approval; tool outputs and attached file text are framed as untrusted data.
 
 ---
 
 ## Screenshots
 
-> Add updated 2.0.0 screenshots to `assets/screenshots/` before publishing the release.
+> Add updated 3.0.0 screenshots to `assets/screenshots/` before publishing the release.
 
 | Dark Workspace                                                       | Light Workspace                                                        |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -50,6 +56,7 @@
   - [Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/) (Visual Studio C++ Build Tools & WebView2 on Windows)
 - **Optional Local Model Runner:** [Ollama](https://ollama.com/), [LM Studio](https://lmstudio.ai/), or `llama.cpp`
 - **Optional Browser Integration:** Google Chrome or Microsoft Edge (for `open_in_chrome` and Browser Agent CDP)
+- **Optional Voice / STT:** Windows OneCore/SAPI voices for read-aloud (built into Windows; Tamil voice installed separately in Windows Settings if desired). Optional user-supplied MIT-licensed `whisper-cli` binary + on-demand multilingual GGML models for offline dictation.
 
 ---
 
@@ -58,7 +65,7 @@
 ### End Users (Windows Installer)
 
 1. Download the latest `Studio AI` installer (`.msi` or `-setup.exe`) from the [GitHub Releases](../../releases) page.
-2. Run the installer. Existing settings, SQLite history (`memory.db`), and OS keychain keys (`com.studioai.app`) are preserved across upgrades from `1.0.x`.
+2. Run the installer. Existing settings, SQLite history (`memory.db`, automatically backed up to `memory.db.bak-v2` on upgrade from `2.0.x`), and OS keychain keys (`com.studioai.app`) are preserved across upgrades.
 
 ### Developers (From Source)
 

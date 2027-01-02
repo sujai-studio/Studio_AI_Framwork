@@ -628,7 +628,10 @@ describe('ChatPanel', () => {
       expect(screen.getByText('Opened Google search in Chrome.')).toBeInTheDocument();
     });
     expect(screen.queryByText('Waiting for you')).not.toBeInTheDocument();
-    expect(chromeSpy).toHaveBeenCalledWith('https://www.google.com/search?q=Studio%20AI');
+    expect(chromeSpy).toHaveBeenCalledWith(
+      'https://www.google.com/search?q=Studio%20AI',
+      undefined,
+    );
   });
 
   it('requires approval for browser_read_page, re-prompts on STALE_TARGET, and frames untrusted text', async () => {

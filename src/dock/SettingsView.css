@@ -356,6 +356,94 @@
   gap: 8px;
 }
 
+.v2-stt-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-stt-model-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+
+.v2-stt-model-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v2-stt-model-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 480px;
+}
+
+.v2-stt-model-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-body-size);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.v2-stt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-canvas);
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.v2-stt-model-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-stt-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-stt-progress__track {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-canvas);
+  overflow: hidden;
+}
+
+.v2-stt-progress__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-action-bg);
+  transition: width 120ms linear;
+}
+
+.v2-stt-progress__label {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+  color: var(--color-text-tertiary);
+}
+
 @media (max-width: 720px) {
   .v2-settings-page {
     padding: 20px 16px;

@@ -37,24 +37,58 @@ export async function getAllowedFolder(): Promise<string | null> {
   return invoke<string | null>('get_allowed_folder');
 }
 
-export async function listFolderFiles(subpath?: string): Promise<FileEntry[]> {
+export async function listFolderFiles(subpath?: string, threadId?: string): Promise<FileEntry[]> {
   assertTauri();
-  return invoke<FileEntry[]>('list_folder_files', { subpath: subpath ?? null });
+  return invoke<FileEntry[]>('list_folder_files', {
+    subpath: subpath ?? null,
+    threadId: threadId ?? null,
+  });
 }
 
-export async function readFolderFile(path: string): Promise<string> {
+export async function readFolderFile(path: string, threadId?: string): Promise<string> {
   assertTauri();
-  return invoke<string>('read_folder_file', { path });
+  return invoke<string>('read_folder_file', { path, threadId: threadId ?? null });
 }
 
-export async function writeFolderFile(path: string, content: string): Promise<string> {
+export async function issueFileApprovalToken(
+  action: 'write' | 'delete',
+  path: string,
+  content?: string,
+): Promise<string> {
   assertTauri();
-  return invoke<string>('write_folder_file', { path, content });
+  return invoke<string>('issue_file_approval_token', {
+    action,
+    path,
+    content: content ?? null,
+  });
 }
 
-export async function deleteFolderFile(path: string): Promise<string> {
+export async function writeFolderFile(
+  path: string,
+  content: string,
+  approvalToken: string,
+  threadId?: string,
+): Promise<string> {
   assertTauri();
-  return invoke<string>('delete_folder_file', { path });
+  return invoke<string>('write_folder_file', {
+    path,
+    content,
+    approvalToken,
+    threadId: threadId ?? null,
+  });
+}
+
+export async function deleteFolderFile(
+  path: string,
+  approvalToken: string,
+  threadId?: string,
+): Promise<string> {
+  assertTauri();
+  return invoke<string>('delete_folder_file', {
+    path,
+    approvalToken,
+    threadId: threadId ?? null,
+  });
 }
 
 export async function setSearchApiKey(apiKey: string): Promise<void> {
@@ -74,9 +108,9 @@ export async function deleteSearchApiKey(): Promise<void> {
   await invoke('delete_search_api_key');
 }
 
-export async function webSearch(query: string): Promise<WebSearchResult[]> {
+export async function webSearch(query: string, threadId?: string): Promise<WebSearchResult[]> {
   assertTauri();
-  return invoke<WebSearchResult[]>('web_search', { query });
+  return invoke<WebSearchResult[]>('web_search', { query, threadId: threadId ?? null });
 }
 
 export async function checkChromeAvailable(): Promise<boolean> {
@@ -86,7 +120,24 @@ export async function checkChromeAvailable(): Promise<boolean> {
   return invoke<boolean>('check_chrome_available');
 }
 
-export async function openInChrome(url: string): Promise<string> {
+export async function openInChrome(url: string, threadId?: string): Promise<string> {
   assertTauri();
-  return invoke<string>('open_in_chrome', { url });
+  return invoke<string>('open_in_chrome', { url, threadId: threadId ?? null });
+}
+
+export async function customHttpRequest(
+  url: string,
+  method: 'GET' | 'POST',
+  body?: string,
+  threadId?: string,
+  actor?: 'user_approved' | 'user_direct',
+): Promise<string> {
+  assertTauri();
+  return invoke<string>('custom_http_request', {
+    url,
+    method,
+    body: body ?? null,
+    threadId: threadId ?? null,
+    actor: actor ?? null,
+  });
 }

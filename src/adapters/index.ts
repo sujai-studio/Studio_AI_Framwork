@@ -1,4 +1,16 @@
 export {
+  attachmentCommitToMessage,
+  attachmentGcOrphans,
+  attachmentListForMessage,
+  attachmentListStaged,
+  attachmentPickAndStage,
+  attachmentRemoveStaged,
+  attachmentStageBytes,
+  attachmentStorageStats,
+  formatAttachmentSize,
+} from './attachments';
+export type { AttachmentGcResult, AttachmentPreview, AttachmentStorageStats } from './attachments';
+export {
   OLLAMA_DEFAULT_BASE_URL,
   cancelOllamaChat,
   chatWithOllama,
@@ -21,10 +33,13 @@ export type {
 export {
   browserBack,
   browserCheckAvailable,
+  browserClearCookies,
   browserClick,
   browserClose,
+  browserDeleteCookie,
   browserDownload,
   browserExtractData,
+  browserListCookies,
   browserListElements,
   browserOpen,
   browserReadPage,
@@ -36,14 +51,45 @@ export {
   browserSwitchTab,
   browserType,
 } from './browser';
-export type { BrowserElement, BrowserPageResult, BrowserTabInfo } from './browser';
+export type {
+  BrowserCookieInfo,
+  BrowserCookiesResult,
+  BrowserElement,
+  BrowserPageResult,
+  BrowserTabInfo,
+} from './browser';
+export {
+  auditClear,
+  auditExport,
+  auditList,
+  auditRecordUiDecision,
+  auditSecuritySummary,
+  auditSetRetention,
+} from './audit';
+export type {
+  AuditActor,
+  AuditCategory,
+  AuditChatOption,
+  AuditEventRecord,
+  AuditListFilter,
+  AuditListResponse,
+  AuditMeta,
+  AuditStatus,
+  DestinationStat,
+  ModelSharingStat,
+  RetentionDays,
+  SecuritySummary,
+  UiAuditDecisionInput,
+} from './audit';
 export {
   checkChromeAvailable,
   clearAllowedFolder,
+  customHttpRequest,
   deleteFolderFile,
   deleteSearchApiKey,
   getAllowedFolder,
   hasSearchApiKey,
+  issueFileApprovalToken,
   listFolderFiles,
   openInChrome,
   pickAllowedFolder,
@@ -63,12 +109,40 @@ export {
 } from './memory';
 export type { MemoryRecord } from './memory';
 export {
+  cancelStt,
+  cancelSttModelDownload,
+  cancelWindowsTts,
+  computeRmsEnergy,
+  deleteSttModel,
+  downloadSttModel,
+  encodePcm16Wav,
+  extractAudioBands,
+  formatMicError,
   getVoiceCapabilities,
+  listSttModels,
+  listWindowsVoices,
+  listenSttDownloadProgress,
+  playWavWithOrbSync,
   speakReplyText,
   startMicAudioMonitor,
+  startOfflineMicRecorder,
   stopSpeakingReply,
+  synthesizeWindowsSpeech,
+  transcribeWavOffline,
 } from './voice';
-export type { MicAudioMonitorHandle, VoiceCapabilities } from './voice';
+export type {
+  MicAudioMonitorHandle,
+  OfflineMicRecorderHandle,
+  SttDownloadProgressEvent,
+  SttLanguage,
+  SttModelInfo,
+  SttModelsStatus,
+  SttTranscriptionResult,
+  TtsAudioResult,
+  VoiceCapabilities,
+  WindowsVoiceInfo,
+  WindowsVoiceList,
+} from './voice';
 export {
   chatWithProvider,
   deleteProviderKey,

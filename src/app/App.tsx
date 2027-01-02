@@ -4,8 +4,10 @@ import { isTauriRuntime } from '../adapters';
 import { ChatPanel, useChatStore } from '../chat';
 import {
   AgentsView,
+  HistoryView,
   MemoryView,
   ModelsView,
+  SecurityView,
   SettingsView,
   ToolsView,
   WorkspaceSidebar,
@@ -91,6 +93,8 @@ export function App(): ReactElement {
           {activeScreen === 'tools' && <ToolsView />}
           {activeScreen === 'models' && <ModelsView />}
           {activeScreen === 'memory' && <MemoryView />}
+          {activeScreen === 'history' && <HistoryView />}
+          {activeScreen === 'security' && <SecurityView />}
           {activeScreen === 'settings' && <SettingsView />}
         </div>
       </div>

@@ -37,16 +37,24 @@ import {
   type ReactElement,
 } from 'react';
 import {
+  cancelStt,
+  formatMicError,
   getVoiceCapabilities,
+  isTauriRuntime,
+  listSttModels,
   speakReplyText,
   startMicAudioMonitor,
+  startOfflineMicRecorder,
   stopSpeakingReply,
+  transcribeWavOffline,
   type MicAudioMonitorHandle,
+  type OfflineMicRecorderHandle,
 } from '../adapters';
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
 import { useAppStore } from '../store';
 import { SelectDropdown, StatusBanner } from '../ui';
+import { AttachmentChips, AttachmentCloudWarning } from './AttachmentChips';
 import { getBrowserApprovalTitle, getToolRiskLabel, isBrowserTool } from './browserTools';
 import { MarkdownContent } from './MarkdownContent';
 import {
@@ -124,12 +132,16 @@ export function ChatPanel(): ReactElement {
   const pendingConsentClearRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const micMonitorRef = useRef<MicAudioMonitorHandle | null>(null);
+  const offlineRecorderRef = useRef<OfflineMicRecorderHandle | null>(null);
 
   const isSheetOpen = useAppStore((state) => state.isSheetOpen);
   const toggleSheet = useAppStore((state) => state.toggleSheet);
   const setActiveView = useAppStore((state) => state.setActiveView);
   const setStageModeOpen = useAppStore((state) => state.setStageModeOpen);
   const cloudConsentByProvider = useAppStore((state) => state.cloudConsentByProvider);
+  const ttsVoiceId = useAppStore((state) => state.ttsVoiceId);
+  const sttLanguage = useAppStore((state) => state.sttLanguage);
+  const sttModelId = useAppStore((state) => state.sttModelId);
 
   const agents = useAgentStore((state) => state.agents);
   const activeAgentId = useAgentStore((state) => state.activeAgentId);
@@ -153,6 +165,15 @@ export function ChatPanel(): ReactElement {
   const isSlowLoading = useChatStore((state) => state.isSlowLoading);
   const pendingApproval = useChatStore((state) => state.pendingApproval);
   const pendingCloudConsent = useChatStore((state) => state.pendingCloudConsent);
+  const pendingAttachmentCloudConsent = useChatStore(
+    (state) => state.pendingAttachmentCloudConsent,
+  );
+  const stagedAttachments = useChatStore((state) => state.stagedAttachments);
+  const attachmentError = useChatStore((state) => state.attachmentError);
+  const pickAndStageAttachments = useChatStore((state) => state.pickAndStageAttachments);
+  const stageDroppedFiles = useChatStore((state) => state.stageDroppedFiles);
+  const removeStagedAttachment = useChatStore((state) => state.removeStagedAttachment);
+  const clearAttachmentError = useChatStore((state) => state.clearAttachmentError);
   const sendMessage = useChatStore((state) => state.sendMessage);
   const stopStreaming = useChatStore((state) => state.stopStreaming);
   const retryLast = useChatStore((state) => state.retryLast);
@@ -160,6 +181,9 @@ export function ChatPanel(): ReactElement {
   const clearHistory = useChatStore((state) => state.clearHistory);
   const respondToApproval = useChatStore((state) => state.respondToApproval);
   const respondToCloudConsent = useChatStore((state) => state.respondToCloudConsent);
+  const respondToAttachmentCloudConsent = useChatStore(
+    (state) => state.respondToAttachmentCloudConsent,
+  );
 
   const orbState = useOrbStore((state) => state.state);
   const orbEnergy = useOrbStore((state) => state.energy);
@@ -228,6 +252,8 @@ export function ChatPanel(): ReactElement {
     return () => {
       recognitionRef.current?.stop();
       micMonitorRef.current?.stop();
+      offlineRecorderRef.current?.cancel();
+      cancelStt();
       stopSpeakingReply();
     };
   }, [initializeChatStore]);
@@ -270,17 +296,31 @@ export function ChatPanel(): ReactElement {
 
   const handleSubmit = (): void => {
     const trimmed = draft.trim();
-    if (!trimmed || isStreaming || isSending || pendingCloudConsent !== null) {
+    if (
+      !trimmed ||
+      isStreaming ||
+      isSending ||
+      pendingCloudConsent !== null ||
+      pendingAttachmentCloudConsent !== null
+    ) {
       return;
     }
     const payload = replyTo ? `> ${replyTo.snippet}\n\n${trimmed}` : trimmed;
 
     const currentAgent = agents.find((a) => a.id === activeAgentId);
     const resolvedForSend = resolveActiveProviderModel(currentAgent?.model ?? preferredModel);
+    const hasStaged = stagedAttachments.length > 0;
+    const hasImage = stagedAttachments.some((a) => a.kind === 'image');
+
+    if (hasImage && resolvedForSend && !resolvedForSend.capabilities.vision) {
+      void sendMessage(payload);
+      return;
+    }
+
     const needsConsent = Boolean(
       resolvedForSend &&
       !resolvedForSend.isLocal &&
-      !cloudConsentByProvider[resolvedForSend.providerId],
+      (!cloudConsentByProvider[resolvedForSend.providerId] || hasStaged),
     );
 
     if (needsConsent) {
@@ -334,22 +374,114 @@ export function ChatPanel(): ReactElement {
     }
   };
 
-  const stopMic = (): void => {
+  const stopMic = (keepNote = false): void => {
     recognitionRef.current?.stop();
     recognitionRef.current = null;
     micMonitorRef.current?.stop();
     micMonitorRef.current = null;
+    offlineRecorderRef.current?.cancel();
+    offlineRecorderRef.current = null;
     setIsMicListening(false);
-    setVoiceNote(null);
+    setAudioBands({ low: 0, mid: 0, high: 0 });
+    if (!keepNote) {
+      setVoiceNote(null);
+    }
     if (!isStreaming) {
       setOrbState('idle');
     }
   };
 
+  const transcribeRecordedWav = async (wavBytes: Uint8Array, modelId: string): Promise<void> => {
+    if (wavBytes.length <= 44) {
+      return;
+    }
+    setVoiceNote('Transcribing locally...');
+    setOrbState('thinking');
+    try {
+      const res = await transcribeWavOffline(wavBytes, modelId, sttLanguage);
+      if (res.text) {
+        setDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.text}` : res.text));
+        setVoiceNote(null);
+      } else {
+        setVoiceNote('No speech detected.');
+      }
+    } catch (err) {
+      setVoiceNote(err instanceof Error ? err.message : 'Offline transcription failed.');
+    } finally {
+      if (!isStreaming) {
+        setOrbState('idle');
+      }
+    }
+  };
+
   const handleMicClick = async (): Promise<void> => {
+    // Barge-in: immediately interrupt TTS read-aloud when user clicks mic.
+    if (speakingMsgId !== null || orbState === 'speaking') {
+      stopSpeakingReply();
+      setSpeakingMsgId(null);
+      setAudioBands({ low: 0, mid: 0, high: 0 });
+      if (!isStreaming) {
+        setOrbState('idle');
+      }
+    }
+
     if (isMicListening) {
+      if (offlineRecorderRef.current) {
+        const rec = offlineRecorderRef.current;
+        offlineRecorderRef.current = null;
+        setIsMicListening(false);
+        const wav = await rec.stopAndGetWav();
+        const st = await listSttModels().catch(() => null);
+        const chosen =
+          (sttModelId && st?.models.find((m) => m.id === sttModelId && m.installed)?.id) ??
+          st?.models.find((m) => m.installed)?.id ??
+          null;
+        if (chosen && st?.whisperCliAvailable) {
+          await transcribeRecordedWav(wav, chosen);
+        } else {
+          setVoiceNote(
+            'Offline speech-to-text is not configured yet. Open Settings → Voice to install a model and whisper-cli.',
+          );
+          if (!isStreaming) {
+            setOrbState('idle');
+          }
+        }
+        return;
+      }
       stopMic();
       return;
+    }
+
+    setVoiceNote(null);
+
+    if (isTauriRuntime()) {
+      const st = await listSttModels().catch(() => null);
+      const chosen =
+        (sttModelId && st?.models.find((m) => m.id === sttModelId && m.installed)?.id) ??
+        st?.models.find((m) => m.installed)?.id ??
+        null;
+      if (chosen && st?.whisperCliAvailable) {
+        try {
+          const recorder = await startOfflineMicRecorder({
+            onBands: (bands) => {
+              setAudioBands(bands);
+            },
+            onAutoStop: (wav) => {
+              offlineRecorderRef.current = null;
+              setIsMicListening(false);
+              void transcribeRecordedWav(wav, chosen);
+            },
+          });
+          offlineRecorderRef.current = recorder;
+          setIsMicListening(true);
+          setOrbState('listening');
+          return;
+        } catch (err) {
+          setVoiceNote(formatMicError(err));
+          stopMic(true);
+          return;
+        }
+      }
     }
 
     try {
@@ -365,7 +497,8 @@ export function ChatPanel(): ReactElement {
         const recognition = new SpeechCtor();
         recognition.continuous = false;
         recognition.interimResults = false;
-        recognition.lang = 'en-US';
+        recognition.lang =
+          sttLanguage === 'ta' ? 'ta-IN' : sttLanguage === 'en' ? 'en-US' : 'en-US';
         recognition.onresult = (event) => {
           const firstResult = event.results[0]?.[0]?.transcript ?? '';
           if (firstResult) {
@@ -373,20 +506,24 @@ export function ChatPanel(): ReactElement {
           }
         };
         recognition.onerror = () => {
-          setVoiceNote('Voice reaction only (no speech-to-text in this WebView).');
+          setVoiceNote(
+            'Voice reaction only (no speech-to-text available). Install whisper-cli + a model in Settings → Voice.',
+          );
+          stopMic(true);
         };
         recognition.onend = () => {
-          stopMic();
+          stopMic(true);
         };
         recognitionRef.current = recognition;
         recognition.start();
       } else {
-        setVoiceNote('Voice reaction only (no speech-to-text installed).');
+        setVoiceNote(
+          'Voice reaction only. For offline speech-to-text, install a model and whisper-cli in Settings → Voice.',
+        );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Microphone access denied.';
-      setVoiceNote(msg);
-      stopMic();
+      setVoiceNote(formatMicError(err));
+      stopMic(true);
     }
   };
 
@@ -394,25 +531,36 @@ export function ChatPanel(): ReactElement {
     if (speakingMsgId === msgId) {
       stopSpeakingReply();
       setSpeakingMsgId(null);
+      setAudioBands({ low: 0, mid: 0, high: 0 });
       if (!isStreaming) {
         setOrbState('idle');
       }
       return;
     }
 
+    setVoiceNote(null);
     const started = speakReplyText(content, {
+      voiceId: ttsVoiceId,
+      onBands: (bands) => {
+        setAudioBands(bands);
+      },
       onStart: () => {
         setSpeakingMsgId(msgId);
         setOrbState('speaking');
       },
       onEnd: () => {
         setSpeakingMsgId(null);
+        setAudioBands({ low: 0, mid: 0, high: 0 });
         if (!isStreaming) {
           setOrbState('idle');
         }
       },
-      onError: () => {
+      onError: (message) => {
         setSpeakingMsgId(null);
+        setAudioBands({ low: 0, mid: 0, high: 0 });
+        if (message) {
+          setVoiceNote(message);
+        }
         if (!isStreaming) {
           setOrbState('idle');
         }
@@ -750,6 +898,30 @@ export function ChatPanel(): ReactElement {
           </div>
         )}
 
+        {pendingAttachmentCloudConsent && (
+          <AttachmentCloudWarning
+            providerName={pendingAttachmentCloudConsent.providerName}
+            modelName={pendingAttachmentCloudConsent.modelName}
+            files={pendingAttachmentCloudConsent.files}
+            onConfirm={() => {
+              if (pendingConsentClearRef.current) {
+                pendingConsentClearRef.current = false;
+                setDraft('');
+                setReplyTo(null);
+                if (inputRef.current) {
+                  inputRef.current.style.height = 'auto';
+                }
+                setShowJumpToLatest(false);
+              }
+              respondToAttachmentCloudConsent(true);
+            }}
+            onCancel={() => {
+              pendingConsentClearRef.current = false;
+              respondToAttachmentCloudConsent(false);
+            }}
+          />
+        )}
+
         <div className="chat-panel__messages-wrap">
           <div
             ref={messagesListRef}
@@ -1070,7 +1242,12 @@ export function ChatPanel(): ReactElement {
                           </div>
                         </div>
                       ) : (
-                        <div className="chat-msg__user-bubble">{display.content}</div>
+                        <>
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <AttachmentChips items={msg.attachments} />
+                          )}
+                          <div className="chat-msg__user-bubble">{display.content}</div>
+                        </>
                       )
                     ) : null}
 
@@ -1234,7 +1411,36 @@ export function ChatPanel(): ReactElement {
           </div>
         )}
 
-        <div className="chat-panel__composer">
+        <div
+          className="chat-panel__composer"
+          onDragOver={(event) => {
+            event.preventDefault();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const dropped = Array.from(event.dataTransfer.files);
+            if (dropped.length > 0) {
+              void stageDroppedFiles(dropped);
+            }
+          }}
+        >
+          <AttachmentChips
+            items={stagedAttachments}
+            modelSupportsVision={activeModel?.capabilities.vision ?? true}
+            onRemove={(id) => {
+              void removeStagedAttachment(id);
+            }}
+          />
+
+          {attachmentError && (
+            <StatusBanner
+              variant="error"
+              message={attachmentError}
+              actionLabel="Dismiss"
+              onAction={clearAttachmentError}
+            />
+          )}
+
           <textarea
             ref={inputRef}
             rows={1}
@@ -1253,9 +1459,12 @@ export function ChatPanel(): ReactElement {
               <button
                 type="button"
                 className="v2-composer__circle-btn"
-                disabled
-                title="Coming soon"
-                aria-label="Attach (Coming soon)"
+                title="Attach text, code, PDF, Word, or image files"
+                aria-label="Attach files"
+                disabled={isStreaming || isSending}
+                onClick={() => {
+                  void pickAndStageAttachments();
+                }}
               >
                 <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
               </button>

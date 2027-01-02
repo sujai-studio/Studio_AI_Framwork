@@ -5,9 +5,14 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
+use crate::attachments::AttachmentsState;
+use crate::audit::{log_event, AuditEventInput, DEFAULT_MAX_EVENTS, DEFAULT_RETENTION_DAYS};
+
 pub struct MemoryDb {
     conn: Mutex<Connection>,
 }
+
+const LATEST_SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MemoryRecord {
@@ -67,12 +72,41 @@ impl MemoryDb {
                 .map_err(|err| format!("Failed to create memory directory: {err}"))?;
         }
 
+        let db_existed_with_data = path
+            .metadata()
+            .map(|m| m.is_file() && m.len() > 0)
+            .unwrap_or(false);
+
         let conn = Connection::open(path)
             .map_err(|err| format!("Failed to open SQLite memory database: {err}"))?;
 
+        conn.execute_batch("PRAGMA foreign_keys = ON;")
+            .map_err(|err| format!("Failed to enable SQLite foreign keys: {err}"))?;
+
+        let current_version: i64 = conn
+            .query_row("PRAGMA user_version;", [], |row| row.get(0))
+            .map_err(|err| format!("Failed to read SQLite schema version: {err}"))?;
+
+        if current_version < LATEST_SCHEMA_VERSION {
+            if current_version == 0 && db_existed_with_data {
+                let backup_path = path.with_file_name("memory.db.bak-v2");
+                if !backup_path.exists() {
+                    let _ = std::fs::copy(path, &backup_path);
+                }
+            }
+
+            Self::apply_migrations(&conn, current_version)?;
+        }
+
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    fn apply_migrations(conn: &Connection, from_version: i64) -> Result<(), String> {
+        // Baseline 2.0.x tables (idempotent so fresh DBs and existing 2.0.x DBs both work).
         conn.execute_batch(
-            "PRAGMA foreign_keys = ON;
-            CREATE TABLE IF NOT EXISTS memories (
+            "CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 key TEXT NOT NULL,
                 content TEXT NOT NULL,
@@ -99,10 +133,108 @@ impl MemoryDb {
                 FOREIGN KEY (thread_id) REFERENCES chat_threads(id) ON DELETE CASCADE
             );",
         )
-        .map_err(|err| format!("Failed to initialize SQLite tables: {err}"))?;
+        .map_err(|err| format!("Failed to initialize baseline SQLite tables: {err}"))?;
 
-        Ok(Self {
-            conn: Mutex::new(conn),
+        if from_version < 1 {
+            conn.execute_batch(
+                "BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS chat_attachments (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    mime TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    storage_rel_path TEXT NOT NULL,
+                    extracted_text TEXT,
+                    char_count INTEGER NOT NULL DEFAULT 0,
+                    truncated INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'staged',
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS message_attachments (
+                    message_id TEXT NOT NULL,
+                    attachment_id TEXT NOT NULL,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (message_id, attachment_id),
+                    FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE,
+                    FOREIGN KEY (attachment_id) REFERENCES chat_attachments(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_chat_attachments_status_created
+                    ON chat_attachments(status, created_at);
+                PRAGMA user_version = 1;
+                COMMIT;",
+            )
+            .map_err(|err| format!("Failed to apply SQLite migration v1: {err}"))?;
+        }
+
+        if from_version < 2 {
+            let now = now_epoch_ms();
+            conn.execute_batch(
+                "BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    thread_id TEXT,
+                    thread_deleted INTEGER NOT NULL DEFAULT 0,
+                    model TEXT,
+                    is_local INTEGER,
+                    destination_host TEXT,
+                    target_path TEXT,
+                    bytes_sent INTEGER,
+                    bytes_received INTEGER,
+                    duration_ms INTEGER,
+                    summary TEXT NOT NULL,
+                    error_code TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_events_ts ON audit_events(timestamp_ms DESC);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_thread ON audit_events(thread_id);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_cat_type ON audit_events(category, event_type);
+                CREATE INDEX IF NOT EXISTS idx_audit_events_dest ON audit_events(destination_host);
+                CREATE TABLE IF NOT EXISTS audit_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    retention_days INTEGER NOT NULL DEFAULT 90,
+                    max_events INTEGER NOT NULL DEFAULT 10000,
+                    recording_started_at INTEGER NOT NULL,
+                    last_pruned_at INTEGER,
+                    last_pruned_count INTEGER NOT NULL DEFAULT 0,
+                    pruned_total INTEGER NOT NULL DEFAULT 0
+                );
+                PRAGMA user_version = 2;
+                COMMIT;",
+            )
+            .map_err(|err| format!("Failed to apply SQLite migration v2: {err}"))?;
+            conn.execute(
+                "INSERT OR IGNORE INTO audit_meta (id, retention_days, max_events, recording_started_at, last_pruned_at, last_pruned_count, pruned_total)
+                 VALUES (1, ?1, ?2, ?3, NULL, 0, 0)",
+                params![DEFAULT_RETENTION_DAYS, DEFAULT_MAX_EVENTS, now],
+            )
+            .map_err(|err| format!("Failed to seed audit metadata: {err}"))?;
+        }
+
+        Ok(())
+    }
+
+    pub fn with_conn<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&Connection) -> Result<T, String>,
+    {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Memory database lock poisoned".to_string())?;
+        f(&conn)
+    }
+
+    #[cfg(test)]
+    pub fn schema_version(&self) -> Result<i64, String> {
+        self.with_conn(|conn| {
+            conn.query_row("PRAGMA user_version;", [], |row| row.get(0))
+                .map_err(|err| format!("Failed to read SQLite schema version: {err}"))
         })
     }
 
@@ -164,6 +296,21 @@ impl MemoryDb {
         })
     }
 
+    pub fn delete_thread_inner(&self, id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Memory database lock poisoned".to_string())?;
+        // Remove the deleted chat's ID and title link while keeping the anonymized security record.
+        let _ = conn.execute(
+            "UPDATE audit_events SET thread_id = NULL, thread_deleted = 1 WHERE thread_id = ?1",
+            params![id],
+        );
+        conn.execute("DELETE FROM chat_threads WHERE id = ?1", params![id])
+            .map_err(|err| format!("Failed to delete thread: {err}"))?;
+        Ok(())
+    }
+
     pub fn clear_memories_inner(&self) -> Result<(), String> {
         let mut conn = self
             .conn
@@ -193,7 +340,19 @@ pub fn memory_save(
     key: String,
     content: String,
 ) -> Result<MemoryRecord, String> {
-    db.save_memory_inner(&key, &content)
+    let saved = db.save_memory_inner(&key, &content)?;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.saved".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Saved memory key \"{}\"", saved.key),
+            ..Default::default()
+        },
+    );
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -234,6 +393,18 @@ pub fn memory_update(
         )
         .unwrap_or(now);
 
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.updated".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Updated memory key \"{trimmed_key}\""),
+            ..Default::default()
+        },
+    );
+
     Ok(MemoryRecord {
         id,
         key: trimmed_key.to_string(),
@@ -252,13 +423,38 @@ pub fn memory_delete(db: State<MemoryDb>, id: i64) -> Result<(), String> {
 
     conn.execute("DELETE FROM memories WHERE id = ?1", params![id])
         .map_err(|err| format!("Failed to delete memory: {err}"))?;
+    drop(conn);
+
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.deleted".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: format!("Deleted memory entry #{id}"),
+            ..Default::default()
+        },
+    );
 
     Ok(())
 }
 
 #[tauri::command]
 pub fn memory_clear(db: State<MemoryDb>) -> Result<(), String> {
-    db.clear_memories_inner()
+    db.clear_memories_inner()?;
+    log_event(
+        &db,
+        AuditEventInput {
+            category: "memory".to_string(),
+            event_type: "memory.cleared".to_string(),
+            actor: "user_direct".to_string(),
+            status: "success".to_string(),
+            summary: "Cleared all saved memories".to_string(),
+            ..Default::default()
+        },
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -377,13 +573,13 @@ pub fn chat_rename_thread(db: State<MemoryDb>, id: String, title: String) -> Res
 }
 
 #[tauri::command]
-pub fn chat_delete_thread(db: State<MemoryDb>, id: String) -> Result<(), String> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|_| "Memory database lock poisoned".to_string())?;
-    conn.execute("DELETE FROM chat_threads WHERE id = ?1", params![id])
-        .map_err(|err| format!("Failed to delete thread: {err}"))?;
+pub fn chat_delete_thread(
+    db: State<MemoryDb>,
+    attachments: State<AttachmentsState>,
+    id: String,
+) -> Result<(), String> {
+    db.delete_thread_inner(&id)?;
+    let _ = attachments.gc_orphans_inner(&db);
     Ok(())
 }
 
@@ -470,16 +666,23 @@ pub fn chat_upsert_message(db: State<MemoryDb>, message: ChatMessageRecord) -> R
 }
 
 #[tauri::command]
-pub fn chat_clear_thread(db: State<MemoryDb>, thread_id: String) -> Result<(), String> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|_| "Memory database lock poisoned".to_string())?;
-    conn.execute(
-        "DELETE FROM chat_messages WHERE thread_id = ?1",
-        params![thread_id],
-    )
-    .map_err(|err| format!("Failed to clear thread messages: {err}"))?;
+pub fn chat_clear_thread(
+    db: State<MemoryDb>,
+    attachments: State<AttachmentsState>,
+    thread_id: String,
+) -> Result<(), String> {
+    {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|_| "Memory database lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM chat_messages WHERE thread_id = ?1",
+            params![thread_id],
+        )
+        .map_err(|err| format!("Failed to clear thread messages: {err}"))?;
+    }
+    let _ = attachments.gc_orphans_inner(&db);
     Ok(())
 }
 
@@ -561,5 +764,80 @@ mod tests {
         assert!(after.is_empty());
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn migration_v1_preserves_legacy_v2_data_creates_backup_and_is_idempotent() {
+        let dir = temp_dir().join(format!("studio_ai_mig_test_{}", now_epoch_ms()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("memory.db");
+        let backup_path = dir.join("memory.db.bak-v2");
+
+        // Create a real 2.0.x schema database (user_version = 0) with existing rows.
+        {
+            let conn = Connection::open(&db_path).expect("create legacy db");
+            conn.execute_batch(
+                "CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+                 CREATE TABLE chat_threads (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+                 CREATE TABLE chat_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, thinking TEXT, thinking_ms INTEGER, status TEXT NOT NULL, model TEXT, steps_json TEXT, created_at INTEGER NOT NULL);
+                 INSERT INTO memories (key, content, created_at, updated_at) VALUES ('lang', 'Tamil & English', 100, 100);
+                 INSERT INTO chat_threads (id, title, created_at, updated_at) VALUES ('t1', 'Legacy Thread', 200, 200);
+                 INSERT INTO chat_messages (id, thread_id, role, content, status, created_at) VALUES ('m1', 't1', 'user', 'Hello 2.0.2', 'complete', 201);"
+            ).expect("seed legacy db");
+        }
+
+        // Open with v3 MemoryDb -> backs up and migrates to latest version.
+        {
+            let db = MemoryDb::open(&db_path).expect("migrate legacy db");
+            assert_eq!(db.schema_version().expect("version"), LATEST_SCHEMA_VERSION);
+            assert!(backup_path.is_file(), "expected memory.db.bak-v2 backup");
+            let mems = db.list_memories_inner().expect("list memories");
+            assert_eq!(mems.len(), 1);
+            assert_eq!(mems[0].key, "lang");
+            db.with_conn(|conn| {
+                let count: i64 = conn
+                    .query_row("SELECT COUNT(*) FROM chat_attachments", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(count, 0);
+                let audit_count: i64 = conn
+                    .query_row("SELECT COUNT(*) FROM audit_events", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(audit_count, 0);
+                let msg_count: i64 = conn
+                    .query_row("SELECT COUNT(*) FROM chat_messages", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(msg_count, 1);
+                Ok(())
+            })
+            .expect("verify tables");
+        }
+
+        let backup_len_first = std::fs::metadata(&backup_path).expect("backup meta").len();
+
+        // Re-opening is idempotent and does not fail or delete backup.
+        {
+            let db = MemoryDb::open(&db_path).expect("reopen migrated db");
+            assert_eq!(db.schema_version().expect("version"), LATEST_SCHEMA_VERSION);
+            assert_eq!(
+                std::fs::metadata(&backup_path).expect("backup meta").len(),
+                backup_len_first
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fresh_db_opens_at_latest_version_without_backup() {
+        let dir = temp_dir().join(format!("studio_ai_fresh_test_{}", now_epoch_ms()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("memory.db");
+        let backup_path = dir.join("memory.db.bak-v2");
+
+        let db = MemoryDb::open(&db_path).expect("open fresh db");
+        assert_eq!(db.schema_version().expect("version"), LATEST_SCHEMA_VERSION);
+        assert!(!backup_path.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
