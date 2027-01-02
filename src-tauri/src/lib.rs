@@ -1,3 +1,4 @@
+mod attachments;
 mod audit;
 mod browser;
 mod memory;
@@ -13,6 +14,7 @@ pub fn run() {
         .manage(ollama::ActiveChats::default())
         .manage(tools::ToolsState::default())
         .manage(browser::BrowserState::default())
+        .manage(attachments::AttachmentsState::default())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -22,6 +24,9 @@ pub fn run() {
             let db = memory::MemoryDb::open(&db_path)
                 .map_err(Box::<dyn std::error::Error>::from)?;
             let _ = db.with_conn(audit::prune_locked);
+            let att_state = app.state::<attachments::AttachmentsState>();
+            att_state.init_from_data_dir(&data_dir);
+            let _ = att_state.gc_orphans_inner(&db);
             app.manage(db);
             app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
             app.state::<browser::BrowserState>().init_from_data_dir(&data_dir);
@@ -78,6 +83,12 @@ pub fn run() {
             audit::audit_export,
             audit::audit_clear,
             audit::audit_record_ui_decision,
+            attachments::attachment_pick_and_stage,
+            attachments::attachment_stage_bytes,
+            attachments::attachment_remove_staged,
+            attachments::attachment_list_staged,
+            attachments::attachment_gc_orphans,
+            attachments::attachment_storage_stats,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

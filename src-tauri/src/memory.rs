@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
+use crate::attachments::AttachmentsState;
 use crate::audit::{log_event, AuditEventInput, DEFAULT_MAX_EVENTS, DEFAULT_RETENTION_DAYS};
 
 pub struct MemoryDb {
@@ -572,8 +573,14 @@ pub fn chat_rename_thread(db: State<MemoryDb>, id: String, title: String) -> Res
 }
 
 #[tauri::command]
-pub fn chat_delete_thread(db: State<MemoryDb>, id: String) -> Result<(), String> {
-    db.delete_thread_inner(&id)
+pub fn chat_delete_thread(
+    db: State<MemoryDb>,
+    attachments: State<AttachmentsState>,
+    id: String,
+) -> Result<(), String> {
+    db.delete_thread_inner(&id)?;
+    let _ = attachments.gc_orphans_inner(&db);
+    Ok(())
 }
 
 #[tauri::command]
@@ -659,16 +666,23 @@ pub fn chat_upsert_message(db: State<MemoryDb>, message: ChatMessageRecord) -> R
 }
 
 #[tauri::command]
-pub fn chat_clear_thread(db: State<MemoryDb>, thread_id: String) -> Result<(), String> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|_| "Memory database lock poisoned".to_string())?;
-    conn.execute(
-        "DELETE FROM chat_messages WHERE thread_id = ?1",
-        params![thread_id],
-    )
-    .map_err(|err| format!("Failed to clear thread messages: {err}"))?;
+pub fn chat_clear_thread(
+    db: State<MemoryDb>,
+    attachments: State<AttachmentsState>,
+    thread_id: String,
+) -> Result<(), String> {
+    {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|_| "Memory database lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM chat_messages WHERE thread_id = ?1",
+            params![thread_id],
+        )
+        .map_err(|err| format!("Failed to clear thread messages: {err}"))?;
+    }
+    let _ = attachments.gc_orphans_inner(&db);
     Ok(())
 }
 
