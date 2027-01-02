@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
@@ -1286,6 +1286,7 @@ pub async fn browser_submit(
 
 #[tauri::command]
 pub async fn browser_download(
+    app: AppHandle,
     state: State<'_, BrowserState>,
     db: State<'_, MemoryDb>,
     url: String,
@@ -1379,8 +1380,9 @@ pub async fn browser_download(
         .and_then(|u| u.path_segments().and_then(|s| s.last()).map(|s| s.to_string()))
         .unwrap_or_else(|| "download.bin".to_string());
     let file_name = sanitize_filename(&raw_name);
-    let target_dir = std::env::var("USERPROFILE")
-        .map(|p| PathBuf::from(p).join("Downloads"))
+    let target_dir = app
+        .path()
+        .download_dir()
         .unwrap_or_else(|_| std::env::temp_dir());
     fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed to access Downloads directory: {e}"))?;

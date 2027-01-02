@@ -11,24 +11,31 @@ Studio AI is a Tauri 2 desktop application combining a React 19 + TypeScript fro
 |  - src/home/     Home view, greeting, composer, SearchChatsModal  |
 |  - src/orb/      210-dot SVG DotSphere (+ legacy particle shaders |
 |                  kept for future orb choice), StageModeOverlay    |
-|  - src/chat/     ChatPanel, MarkdownContent, toolRunner, store    |
+|  - src/chat/     ChatPanel, AttachmentChips, MarkdownContent,     |
+|                  toolRunner, store                                |
 |  - src/dock/     Sidebar & views (Agents/Tools/Models/Memory/     |
-|                  Settings)                                        |
+|                  History/Security/Settings)                       |
 |  - src/registry/ Agent & custom-tool registries and manifests     |
 |  - src/core/     Provider-neutral types, agent & format helpers   |
-|  - src/adapters/ Tauri IPC wrappers (providers, tools, browser,   |
-|                  memory, chatDb, voice)                           |
+|  - src/adapters/ Tauri IPC wrappers (attachments, audit,          |
+|                  providers, tools, browser, memory, chatDb, voice)|
 +-------------------------------------------------------------------+
                          | Tauri IPC (invoke / events)
 +-------------------------------------------------------------------+
 | Rust Backend (src-tauri/src/)                                     |
 |  - lib.rs        App state, DB init, command registration         |
+|  - attachments.rs Safe text/code/PDF/DOCX/image extraction & GC   |
+|  - audit.rs      Local event log, retention, CSV/JSON export      |
 |  - providers.rs  Ollama, OpenAI-compat, Anthropic, Gemini streams |
 |  - ollama.rs     Ollama compatibility & cancellation              |
-|  - tools.rs      Approval-gated folder read/write/delete, Brave   |
-|                  search, Chrome launcher, custom HTTP proxy       |
-|  - browser.rs    Isolated Chrome/Edge CDP agent & SSRF guards     |
-|  - memory.rs     SQLite (memory.db) threads, messages, & facts    |
+|  - tools.rs      Approval-gated folder read/write/delete          |
+|                  (single-use tokens), Brave search, Chrome        |
+|                  launcher, custom HTTP proxy                      |
+|  - browser.rs    Isolated Chrome/Edge CDP agent, cookies metadata |
+|                  & SSRF guards (app.path().download_dir())        |
+|  - voice.rs      Windows-only TTS (WAV) & on-demand whisper.cpp   |
+|                  offline STT (SHA-256 verified)                   |
+|  - memory.rs     SQLite (memory.db) migrations, threads & facts   |
 +-------------------------------------------------------------------+
 ```
 

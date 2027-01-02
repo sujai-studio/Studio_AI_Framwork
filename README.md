@@ -12,13 +12,19 @@
   - **Active model** hero panel, guided **Add provider** flow, explicit **Local / Cloud** indicator, and one-time consent prompt before sending data to a cloud provider.
 - **Monochrome DotSphere Orb**
   - Lightweight 210-dot Fibonacci sphere SVG (`128px` Home, `160px` Inspector, `256px` Stage Mode) reacting to `idle`, `listening`, `thinking`, `acting`, `speaking`, `error`, and reduced-motion states.
-- **Calm V2 Workspace**
-  - Borderless 44px custom title bar, collapsible left sidebar (`New chat`, grouped threads, **Agents**, **Tools**, **Models**, **Memory**, **Settings**), and **Dark / Light** themes with accessible semantic status colours (`--status-success`, `--status-error`).
+- **Calm Workspace (v3 branch)**
+  - Borderless 44px custom title bar, collapsible left sidebar (`New chat`, grouped threads, **Agents**, **Tools**, **Models**, **Memory**, **History**, **Security**, **Settings**), and **Dark / Light** themes with accessible semantic status colours (`--status-success`, `--status-error`).
   - Self-hosted typography (`Bricolage Grotesque`, `Inter`, `JetBrains Mono`) plus an optional **Easy-reading font** (`Atkinson Hyperlegible`).
+- **Safe File Attachments & Vision**
+  - Attach text, code, PDF (including Tamil PDFs; scanned PDFs rejected clearly), DOCX (zip-bomb safe), and images (magic-byte validated and resized `≤ 1536px`) via `+` or drag-and-drop.
+  - Every-send cloud warning listing files and provider before any attachment leaves your device.
+- **Voice (Windows-Only TTS + Optional Offline STT)**
+  - Read-aloud uses installed **Windows OneCore / SAPI** voices only (zero GPL-3.0 dependencies) and drives real `low`/`mid`/`high` audio bands on the orb.
+  - Optional on-demand multilingual `whisper.cpp` models (`base` / `small` recommended for Tamil) with SHA-256 verification, cancel, delete, and barge-in interruption.
 - **Agents, Custom Tools & Browser Control**
   - **Agents:** Card gallery with starter templates (`Writer`, `Research`, `Coder`), plain-English capability summary, and per-agent model/tool controls.
-  - **Tools:** Connected folder access (read, write, and delete with approval), Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) executed safely in Rust with live testing.
-  - **Memory:** Local SQLite fact storage with quick `"Remember that..."` bar, date grouping, inline edit, and delete with 5-second Undo.
+  - **Tools:** Connected folder access (read, write, and delete with Rust-enforced single-use approval tokens), Brave Web Search, Google Chrome launcher (`open_in_chrome`), isolated **Browser Agent (CDP)** for Chrome/Edge with per-step approval, and **Create custom tool** (`HTTP GET`, `HTTP POST`, `Open URL in Chrome`) executed safely in Rust with live testing.
+  - **Memory, History & Security:** Local SQLite fact storage, privacy-safe event log (`90d` / `10,000` events, formula-safe CSV/JSON export), data sent/received summaries, and isolated app browser cookie metadata (no values).
 - **Local Persistence & Security**
   - Chat threads and persistent facts stored locally in SQLite (`memory.db`).
   - Provider and Brave Search API keys stored in the OS keychain (`com.studioai.app`), never returned to the frontend.

@@ -1,7 +1,7 @@
 # Studio AI v3.0.0 — Backend Audit & Feature Plan
 
 > **Branch:** `v3` (branched from `main` at `729b6f3`, Studio AI `2.0.2`).
-> **Current Status:** Phase 0 (`785b91b`), Phase 1 DB migrations (`eb37f9e`), local Rust event logging (`52f67be`), **History & Security pages** (`996e10d`), and **Phase 1 Rust single-use write/delete approvals** are complete. Next up: **Phase 2 (Attachment Backend)**.
+> **Current Status:** Phases 0–6 complete (`785b91b`, `eb37f9e`, `52f67be`, `996e10d`, `2b85956`, `a14417e`, `6a3dbbc`, `d126f09`, `5d505f1`, `06185cc`). **Phase 7 (Final QA & Release Gate)** complete — awaiting user approval to bump version, merge, tag, or release.
 > **Release gate:** Do not merge, tag, or release without explicit user approval.
 
 ---
@@ -80,9 +80,9 @@
 | **0. Baseline & Hygiene + Rust Custom HTTP**                   | MSVC check, `custom_http_request`, read-only wording fixes, CSP `media-src`, keep legacy orb code                                       | **Done** (`785b91b`)                  |
 | **1. DB Migrations, 2.0.x Backup & Single-Use File Approvals** | `PRAGMA user_version` runner, `memory.db.bak-v2`, attachment & audit tables, Rust single-use `write_file`/`delete_file` approval tokens | **Done** (`eb37f9e` + current commit) |
 | **Early (Done): Backend Event Log + History & Security Pages** | `audit.rs`, `90d`/`10,000` retention, formula-safe CSV/JSON export, isolated cookies IPC, Stitch-based History & Security UI            | **Done** (`52f67be`, `996e10d`)       |
-| **2. Attachment Backend**                                      | `attachments.rs` (text/code/PDF/DOCX/image extraction, limits, clear scanned-PDF reject, GC, `[UNTRUSTED_ATTACHMENT]` framing)          | **Next**                              |
-| **3. Vision & Provider Integration**                           | Multimodal payloads for Ollama/OpenAI/Anthropic/Gemini + shared `reqwest::Client`                                                       | Pending                               |
-| **4. Attachment UI & Cloud Warnings**                          | Enable `+` button, chips, every-send cloud warning, non-vision guard                                                                    | Pending                               |
-| **5. Voice Foundation & Windows TTS Orb Sync**                 | Windows OneCore/SAPI WAV → `AnalyserNode` → `DotSphere`, remove fake bands, missing-Tamil notice, interrupt                             | Pending                               |
-| **6. Offline STT, Tamil & Barge-in**                           | On-demand whisper.cpp + Silero VAD, SHA-256 verify, delete, language selector                                                           | Pending                               |
-| **7. Final QA & v3.0.0 Release Gate**                          | End-to-end 2.0.2 upgrade check, cross-platform `download_dir()`, docs/license audit, `npm run tauri build`                              | Pending                               |
+| **2. Attachment Backend**                                      | `attachments.rs` (text/code/PDF/DOCX/image extraction, limits, clear scanned-PDF reject, GC, `[UNTRUSTED_ATTACHMENT]` framing)          | **Done** (`a14417e`)                  |
+| **3. Vision & Provider Integration**                           | Multimodal payloads for Ollama/OpenAI/Anthropic/Gemini + shared `reqwest::Client`                                                       | **Done** (`6a3dbbc`)                  |
+| **4. Attachment UI & Cloud Warnings**                          | Enable `+` button, chips, every-send cloud warning, non-vision guard                                                                    | **Done** (`d126f09`)                  |
+| **5. Voice Foundation & Windows TTS Orb Sync**                 | Windows OneCore/SAPI WAV → `AnalyserNode` → `DotSphere`, remove fake bands, missing-Tamil notice, interrupt                             | **Done** (`5d505f1`)                  |
+| **6. Offline STT, Tamil & Barge-in**                           | On-demand whisper.cpp multilingual models (`base`/`small`), SHA-256 verify, cancel/delete, language selector, barge-in                  | **Done** (`06185cc`)                  |
+| **7. Final QA & v3.0.0 Release Gate**                          | End-to-end 2.0.2 upgrade check, cross-platform `download_dir()`, docs/license audit, `npm run tauri build`                              | **Done (awaiting release approval)**  |
