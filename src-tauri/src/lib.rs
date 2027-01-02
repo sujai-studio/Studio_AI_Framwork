@@ -32,6 +32,7 @@ pub fn run() {
             app.manage(db);
             app.state::<tools::ToolsState>().init_from_data_dir(&data_dir);
             app.state::<browser::BrowserState>().init_from_data_dir(&data_dir);
+            app.state::<voice::VoiceState>().init_from_data_dir(&data_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -96,6 +97,12 @@ pub fn run() {
             voice::voice_list_windows_voices,
             voice::voice_synthesize_windows,
             voice::voice_cancel_tts,
+            voice::voice_list_stt_models,
+            voice::voice_download_stt_model,
+            voice::voice_cancel_model_download,
+            voice::voice_delete_stt_model,
+            voice::voice_transcribe_wav,
+            voice::voice_cancel_stt,
             memory::memory_list,
             memory::memory_save,
             memory::memory_update,

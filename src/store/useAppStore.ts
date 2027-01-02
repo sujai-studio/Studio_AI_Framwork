@@ -22,6 +22,34 @@ const EASY_READING_KEY = 'studio-ai.easy-reading.v2';
 const THEME_KEY = 'studio-ai.theme.v2';
 const BROWSER_MAX_STEPS_KEY = 'studio-ai.browser-max-steps.v1';
 const TTS_VOICE_KEY = 'studio-ai.tts-voice.v3';
+const STT_LANGUAGE_KEY = 'studio-ai.stt-language.v3';
+const STT_MODEL_KEY = 'studio-ai.stt-model.v3';
+
+export type SttLanguagePref = 'auto' | 'en' | 'ta';
+
+function loadSttLanguage(): SttLanguagePref {
+  if (typeof window === 'undefined') {
+    return 'auto';
+  }
+  try {
+    const raw = window.localStorage.getItem(STT_LANGUAGE_KEY);
+    return raw === 'en' || raw === 'ta' ? raw : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function loadSttModelId(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(STT_MODEL_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 function loadTtsVoiceId(): string | null {
   if (typeof window === 'undefined') {
@@ -160,6 +188,8 @@ export interface AppState {
   hasPromptedName: boolean;
   browserMaxSteps: number;
   ttsVoiceId: string | null;
+  sttLanguage: SttLanguagePref;
+  sttModelId: string | null;
   cloudConsentByProvider: Readonly<Record<string, boolean>>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -180,6 +210,8 @@ export interface AppState {
   setUserName: (name: string) => void;
   setBrowserMaxSteps: (steps: number) => void;
   setTtsVoiceId: (voiceId: string | null) => void;
+  setSttLanguage: (language: SttLanguagePref) => void;
+  setSttModelId: (modelId: string | null) => void;
   dismissNamePrompt: () => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
@@ -206,6 +238,8 @@ export const useAppStore = create<AppState>()((set) => ({
   hasPromptedName: loadNamePrompted(),
   browserMaxSteps: loadBrowserMaxSteps(),
   ttsVoiceId: loadTtsVoiceId(),
+  sttLanguage: loadSttLanguage(),
+  sttModelId: loadSttModelId(),
   cloudConsentByProvider: loadCloudConsent(),
 
   setTheme: (theme) => {
@@ -296,6 +330,31 @@ export const useAppStore = create<AppState>()((set) => ({
       }
     }
     set({ ttsVoiceId: clean });
+  },
+  setSttLanguage: (language) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(STT_LANGUAGE_KEY, language);
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ sttLanguage: language });
+  },
+  setSttModelId: (modelId) => {
+    const clean = modelId && modelId.trim() ? modelId.trim() : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (clean) {
+          window.localStorage.setItem(STT_MODEL_KEY, clean);
+        } else {
+          window.localStorage.removeItem(STT_MODEL_KEY);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ sttModelId: clean });
   },
   setUserName: (rawName) => {
     const userName = rawName.trim();

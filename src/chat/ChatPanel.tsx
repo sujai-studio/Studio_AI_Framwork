@@ -37,11 +37,18 @@ import {
   type ReactElement,
 } from 'react';
 import {
+  cancelStt,
+  formatMicError,
   getVoiceCapabilities,
+  isTauriRuntime,
+  listSttModels,
   speakReplyText,
   startMicAudioMonitor,
+  startOfflineMicRecorder,
   stopSpeakingReply,
+  transcribeWavOffline,
   type MicAudioMonitorHandle,
+  type OfflineMicRecorderHandle,
 } from '../adapters';
 import { DotSphere, useOrbStore } from '../orb';
 import { useAgentStore, useRegistryStore } from '../registry';
@@ -125,6 +132,7 @@ export function ChatPanel(): ReactElement {
   const pendingConsentClearRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const micMonitorRef = useRef<MicAudioMonitorHandle | null>(null);
+  const offlineRecorderRef = useRef<OfflineMicRecorderHandle | null>(null);
 
   const isSheetOpen = useAppStore((state) => state.isSheetOpen);
   const toggleSheet = useAppStore((state) => state.toggleSheet);
@@ -132,6 +140,8 @@ export function ChatPanel(): ReactElement {
   const setStageModeOpen = useAppStore((state) => state.setStageModeOpen);
   const cloudConsentByProvider = useAppStore((state) => state.cloudConsentByProvider);
   const ttsVoiceId = useAppStore((state) => state.ttsVoiceId);
+  const sttLanguage = useAppStore((state) => state.sttLanguage);
+  const sttModelId = useAppStore((state) => state.sttModelId);
 
   const agents = useAgentStore((state) => state.agents);
   const activeAgentId = useAgentStore((state) => state.activeAgentId);
@@ -242,6 +252,8 @@ export function ChatPanel(): ReactElement {
     return () => {
       recognitionRef.current?.stop();
       micMonitorRef.current?.stop();
+      offlineRecorderRef.current?.cancel();
+      cancelStt();
       stopSpeakingReply();
     };
   }, [initializeChatStore]);
@@ -362,22 +374,114 @@ export function ChatPanel(): ReactElement {
     }
   };
 
-  const stopMic = (): void => {
+  const stopMic = (keepNote = false): void => {
     recognitionRef.current?.stop();
     recognitionRef.current = null;
     micMonitorRef.current?.stop();
     micMonitorRef.current = null;
+    offlineRecorderRef.current?.cancel();
+    offlineRecorderRef.current = null;
     setIsMicListening(false);
-    setVoiceNote(null);
+    setAudioBands({ low: 0, mid: 0, high: 0 });
+    if (!keepNote) {
+      setVoiceNote(null);
+    }
     if (!isStreaming) {
       setOrbState('idle');
     }
   };
 
+  const transcribeRecordedWav = async (wavBytes: Uint8Array, modelId: string): Promise<void> => {
+    if (wavBytes.length <= 44) {
+      return;
+    }
+    setVoiceNote('Transcribing locally...');
+    setOrbState('thinking');
+    try {
+      const res = await transcribeWavOffline(wavBytes, modelId, sttLanguage);
+      if (res.text) {
+        setDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.text}` : res.text));
+        setVoiceNote(null);
+      } else {
+        setVoiceNote('No speech detected.');
+      }
+    } catch (err) {
+      setVoiceNote(err instanceof Error ? err.message : 'Offline transcription failed.');
+    } finally {
+      if (!isStreaming) {
+        setOrbState('idle');
+      }
+    }
+  };
+
   const handleMicClick = async (): Promise<void> => {
+    // Barge-in: immediately interrupt TTS read-aloud when user clicks mic.
+    if (speakingMsgId !== null || orbState === 'speaking') {
+      stopSpeakingReply();
+      setSpeakingMsgId(null);
+      setAudioBands({ low: 0, mid: 0, high: 0 });
+      if (!isStreaming) {
+        setOrbState('idle');
+      }
+    }
+
     if (isMicListening) {
+      if (offlineRecorderRef.current) {
+        const rec = offlineRecorderRef.current;
+        offlineRecorderRef.current = null;
+        setIsMicListening(false);
+        const wav = await rec.stopAndGetWav();
+        const st = await listSttModels().catch(() => null);
+        const chosen =
+          (sttModelId && st?.models.find((m) => m.id === sttModelId && m.installed)?.id) ??
+          st?.models.find((m) => m.installed)?.id ??
+          null;
+        if (chosen && st?.whisperCliAvailable) {
+          await transcribeRecordedWav(wav, chosen);
+        } else {
+          setVoiceNote(
+            'Offline speech-to-text is not configured yet. Open Settings → Voice to install a model and whisper-cli.',
+          );
+          if (!isStreaming) {
+            setOrbState('idle');
+          }
+        }
+        return;
+      }
       stopMic();
       return;
+    }
+
+    setVoiceNote(null);
+
+    if (isTauriRuntime()) {
+      const st = await listSttModels().catch(() => null);
+      const chosen =
+        (sttModelId && st?.models.find((m) => m.id === sttModelId && m.installed)?.id) ??
+        st?.models.find((m) => m.installed)?.id ??
+        null;
+      if (chosen && st?.whisperCliAvailable) {
+        try {
+          const recorder = await startOfflineMicRecorder({
+            onBands: (bands) => {
+              setAudioBands(bands);
+            },
+            onAutoStop: (wav) => {
+              offlineRecorderRef.current = null;
+              setIsMicListening(false);
+              void transcribeRecordedWav(wav, chosen);
+            },
+          });
+          offlineRecorderRef.current = recorder;
+          setIsMicListening(true);
+          setOrbState('listening');
+          return;
+        } catch (err) {
+          setVoiceNote(formatMicError(err));
+          stopMic(true);
+          return;
+        }
+      }
     }
 
     try {
@@ -393,7 +497,8 @@ export function ChatPanel(): ReactElement {
         const recognition = new SpeechCtor();
         recognition.continuous = false;
         recognition.interimResults = false;
-        recognition.lang = 'en-US';
+        recognition.lang =
+          sttLanguage === 'ta' ? 'ta-IN' : sttLanguage === 'en' ? 'en-US' : 'en-US';
         recognition.onresult = (event) => {
           const firstResult = event.results[0]?.[0]?.transcript ?? '';
           if (firstResult) {
@@ -401,20 +506,24 @@ export function ChatPanel(): ReactElement {
           }
         };
         recognition.onerror = () => {
-          setVoiceNote('Voice reaction only (no speech-to-text in this WebView).');
+          setVoiceNote(
+            'Voice reaction only (no speech-to-text available). Install whisper-cli + a model in Settings → Voice.',
+          );
+          stopMic(true);
         };
         recognition.onend = () => {
-          stopMic();
+          stopMic(true);
         };
         recognitionRef.current = recognition;
         recognition.start();
       } else {
-        setVoiceNote('Voice reaction only (no speech-to-text installed).');
+        setVoiceNote(
+          'Voice reaction only. For offline speech-to-text, install a model and whisper-cli in Settings → Voice.',
+        );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Microphone access denied.';
-      setVoiceNote(msg);
-      stopMic();
+      setVoiceNote(formatMicError(err));
+      stopMic(true);
     }
   };
 
