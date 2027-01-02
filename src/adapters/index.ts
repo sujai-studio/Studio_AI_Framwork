@@ -21,10 +21,13 @@ export type {
 export {
   browserBack,
   browserCheckAvailable,
+  browserClearCookies,
   browserClick,
   browserClose,
+  browserDeleteCookie,
   browserDownload,
   browserExtractData,
+  browserListCookies,
   browserListElements,
   browserOpen,
   browserReadPage,
@@ -36,7 +39,36 @@ export {
   browserSwitchTab,
   browserType,
 } from './browser';
-export type { BrowserElement, BrowserPageResult, BrowserTabInfo } from './browser';
+export type {
+  BrowserCookieInfo,
+  BrowserCookiesResult,
+  BrowserElement,
+  BrowserPageResult,
+  BrowserTabInfo,
+} from './browser';
+export {
+  auditClear,
+  auditExport,
+  auditList,
+  auditRecordUiDecision,
+  auditSecuritySummary,
+  auditSetRetention,
+} from './audit';
+export type {
+  AuditActor,
+  AuditCategory,
+  AuditChatOption,
+  AuditEventRecord,
+  AuditListFilter,
+  AuditListResponse,
+  AuditMeta,
+  AuditStatus,
+  DestinationStat,
+  ModelSharingStat,
+  RetentionDays,
+  SecuritySummary,
+  UiAuditDecisionInput,
+} from './audit';
 export {
   checkChromeAvailable,
   clearAllowedFolder,

@@ -42,7 +42,13 @@ describe('toolRunner safety & Rust custom HTTP delegation', () => {
 
     const getOut = await runCustomToolAction(getTool, { service: 'api main' });
     expect(getOut).toBe('ok from rust');
-    expect(rustSpy).toHaveBeenCalledWith('https://example.com/status/api%20main', 'GET', undefined);
+    expect(rustSpy).toHaveBeenCalledWith(
+      'https://example.com/status/api%20main',
+      'GET',
+      undefined,
+      undefined,
+      undefined,
+    );
 
     const postTool = useCustomToolsStore.getState().addCustomTool({
       name: 'Send Webhook',
@@ -60,6 +66,8 @@ describe('toolRunner safety & Rust custom HTTP delegation', () => {
       'https://example.com/hook',
       'POST',
       '{"text":"hello \\"world\\""}',
+      undefined,
+      undefined,
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });

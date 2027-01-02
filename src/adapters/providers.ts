@@ -30,6 +30,7 @@ export interface ProviderChatRequest {
   stream?: boolean;
   think?: boolean;
   keepAlive?: string;
+  threadId?: string | null;
 }
 
 function assertTauri(): void {
@@ -130,6 +131,7 @@ export async function chatWithProvider(
         stream: request.stream,
         think: request.think,
         keep_alive: request.keepAlive,
+        thread_id: request.threadId ?? null,
       },
     });
   } finally {

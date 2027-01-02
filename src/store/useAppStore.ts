@@ -3,7 +3,15 @@ import { create } from 'zustand';
 export type ThemeMode = 'dark' | 'light';
 export type AppView = 'home' | 'chat';
 export type AppScreen =
-  'start' | 'conversation' | 'agents' | 'tools' | 'models' | 'memory' | 'settings';
+  | 'start'
+  | 'conversation'
+  | 'agents'
+  | 'tools'
+  | 'models'
+  | 'memory'
+  | 'history'
+  | 'security'
+  | 'settings';
 export type RequestedDrawer = 'models' | 'chats' | 'settings' | null;
 
 const ONBOARDING_KEY = 'studio-ai.onboarding.v1';
@@ -161,6 +169,8 @@ export interface AppState {
   completeOnboarding: () => void;
   resetOnboarding: () => void;
   grantCloudConsent: (providerId: string) => void;
+  revokeCloudConsent: (providerId: string) => void;
+  revokeAllCloudConsents: () => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -314,5 +324,30 @@ export const useAppStore = create<AppState>()((set) => ({
       }
       return { cloudConsentByProvider: next };
     });
+  },
+  revokeCloudConsent: (providerId) => {
+    set((state) => {
+      const next = Object.fromEntries(
+        Object.entries(state.cloudConsentByProvider).filter(([key]) => key !== providerId),
+      );
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(CLOUD_CONSENT_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return { cloudConsentByProvider: next };
+    });
+  },
+  revokeAllCloudConsents: () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(CLOUD_CONSENT_KEY);
+      } catch {
+        // Ignore storage error
+      }
+    }
+    set({ cloudConsentByProvider: {} });
   },
 }));

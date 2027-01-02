@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  auditRecordUiDecision,
   browserCheckAvailable,
   browserStop,
   cancelOllamaChat,
@@ -565,6 +566,16 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   respondToApproval: (approved) => {
     const pending = get().pendingApproval;
     if (pending) {
+      const model = resolveActiveProviderModel(get().activeModel);
+      void auditRecordUiDecision({
+        eventType: approved ? 'approval.approved' : 'approval.denied',
+        threadId: get().activeThreadId,
+        toolOrProvider: pending.toolName,
+        model: model?.name ?? null,
+        isLocal: model?.isLocal ?? null,
+        targetPath: typeof pending.args.path === 'string' ? pending.args.path : null,
+        destinationHost: typeof pending.args.url === 'string' ? pending.args.url : null,
+      });
       set({ pendingApproval: null });
       pending.resolve(approved);
     }
@@ -575,6 +586,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     if (pending) {
       if (agreed) {
         useAppStore.getState().grantCloudConsent(pending.providerId);
+        void auditRecordUiDecision({
+          eventType: 'consent.cloud_granted',
+          threadId: get().activeThreadId,
+          toolOrProvider: pending.providerName,
+          model: pending.modelName,
+          isLocal: false,
+        });
       }
       set({ pendingCloudConsent: null });
       pending.resolve(agreed);
@@ -941,6 +959,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             stream: true,
             think: thinkEnabled,
             keepAlive: '15m',
+            threadId,
             ...(effectiveToolsEnabled ? { tools: [...effectiveAllowedTools] } : {}),
           },
           (chunk) => {
@@ -1158,6 +1177,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           try {
             const output = await executeStudioTool(toolName, args, {
               activeModel: model.name,
+              threadId,
               ...(lastBrowserUrl ? { expectedUrl: lastBrowserUrl } : {}),
               ...(lastBrowserSnapshotId ? { expectedSnapshotId: lastBrowserSnapshotId } : {}),
               onBrowserSnapshot: (page) => {
@@ -1208,6 +1228,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                 try {
                   const retryOutput = await executeStudioTool(toolName, args, {
                     activeModel: model.name,
+                    threadId,
                     onBrowserSnapshot: (page) => {
                       lastBrowserUrl = page.url;
                       lastBrowserSnapshotId = page.snapshotId;
