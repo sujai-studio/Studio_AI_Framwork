@@ -1,6 +1,6 @@
 [package]
 name = "studio-ai"
-version = "2.0.2"
+version = "3.0.0"
 description = "Studio AI desktop workspace"
 authors = ["Studio"]
 edition = "2021"

@@ -2,6 +2,41 @@
 
 All notable changes to **Studio AI** are documented in this file.
 
+## [3.0.0] - 2027-01-02
+
+### Added
+
+- **Safe File Attachments & Vision (`attachments.rs`):**
+  - Enabled the **Add (`+`)** button and drag-and-drop in both **Home** and **Chat** composers for text, code (`.env` warning), PDF (including Tamil `ToUnicode` CMap extraction; scanned/image-only PDFs rejected clearly), Word (`.docx`, zip-bomb protected; legacy `.doc` rejected), and images (magic-byte validated, bomb-capped, resized `≤ 1536px`).
+  - Limits enforced in Rust: `5` files/message, `2 MB` text/code, `15 MB` PDF/DOCX, `10 MB` image, `48k` chars/file, `96k` chars/message.
+  - Extracted text is framed inside `[UNTRUSTED_ATTACHMENT]` tags with closing-tag neutralization so file content cannot act as instructions.
+  - Multimodal image payloads mapped for Ollama, OpenAI-compatible, Anthropic, and Gemini providers, with a non-vision model guard.
+  - **Every-send cloud warning:** Lists attached files and provider every time new attachments are sent to a cloud model (no "Remember" option).
+  - Local attachment storage (`<app_data_dir>/attachments/`) with automatic deletion on chat delete and orphan cleanup in **Settings**.
+- **Privacy-Safe Event Log, History & Security Pages (`audit.rs`):**
+  - Local SQLite event log (`audit_events` + `audit_meta`, default `90` days / max `10,000` events, adjustable `7d` / `30d` / `90d`) recording real model requests, cancellations, approvals/denials, cloud consents, file actions/blocks, web searches, custom HTTP calls, browser actions, memory events (keys only), and errors. Never stores API keys, passwords, cookie values, prompts, file contents, audio bytes, or raw transcripts.
+  - **History** page grouped by chat, showing deleted chats anonymously as `"Deleted chat"`, retention prune notices, clear history, and JSON + formula-safe CSV export.
+  - **Security** page showing data sent/received summaries, per-model sharing stats, permissions, revoke controls, and **isolated app browser cookies** (metadata only, no values, delete/clear controls).
+  - Honesty notices explain that pre-3.0 activity was not recorded and cloud providers' internal handling is not visible.
+- **Voice: Windows-Only TTS & Real Orb Sync (`voice.rs`):**
+  - Synthesizes speech using installed **Windows OneCore / SAPI** voices only (no Piper TTS, no `espeak-ng`, no MMS-TTS, zero GPL-3.0 dependencies), piped via Web Audio `AnalyserNode` to drive real `low`/`mid`/`high` audio bands on the `DotSphere` orb.
+  - Removed fake text-length orb bands during streaming.
+  - Clear missing-Tamil warning when no Windows Tamil (`ta-IN`) voice is installed on the PC.
+  - Immediate interrupt on **Stop**, `Escape`, and clicking the microphone while speaking (**barge-in**).
+- **Optional Offline Speech-to-Text (whisper.cpp):**
+  - On-demand downloadable multilingual models (`ggml-base.bin` ~141 MB, `ggml-small.bin` ~465 MB recommended for Tamil; no English-only `.en` models) with live progress, **Cancel**, **SHA-256 verification** before commit, and **Delete**.
+  - Local recording uses `MediaRecorder` + `AnalyserNode` (16 kHz mono PCM16 WAV, `10 MB` cap, silence auto-stop) and invokes a user-supplied MIT-licensed `whisper-cli` binary without shell interpolation. Temporary WAV files are deleted immediately.
+  - Friendly Windows microphone permission recovery guidance (`Settings → Privacy & security → Microphone`).
+- **Database Migration Framework & 2.0.x Backup (`memory.rs`):**
+  - `PRAGMA user_version` migrations with an automatic one-time `memory.db.bak-v2` backup when upgrading from `2.0.x`.
+
+### Security
+
+- **Rust-Enforced Single-Use File Approval Tokens:** `write_file` and `delete_file` in the connected folder require explicit user approval bound to action, normalized relative path, and byte-exact content (5-minute TTL, consumed before disk access).
+- **Rust Custom HTTP Proxy (`custom_http_request`):** Moved user-defined custom HTTP tools into Rust with approval, `15s` timeout, `256 KB` request/response caps, `5`-redirect cap, and private/local IP blocking (including on redirects).
+- **Cross-Platform Browser Downloads:** Replaced hardcoded `USERPROFILE\Downloads` in `browser_download` with `app.path().download_dir()`.
+- **License Audit:** Confirmed zero GPL-only or AGPL crates in `Cargo.lock`.
+
 ## [2.0.2] - 2027-01-01
 
 ### Added
